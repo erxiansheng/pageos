@@ -1,230 +1,312 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import type { AppProps } from '@/types/app.types';
-import { Plus, Trash2, Palette, Search } from 'lucide-react';
+import {
+  Plus, Search, Trash2, Star, Bold, Italic, Underline, List as ListIcon,
+  ListOrdered, Heading1, Heading2, Heading3, Image as ImageIcon, Link2,
+  Folder, BookOpen, Tag as TagIcon, RotateCcw,
+} from 'lucide-react';
 
-interface StickyNote {
+interface Note {
   id: string;
   title: string;
-  content: string;
-  color: string;
-  pinned: boolean;
-  updatedAt: number;
+  content: string; // HTML
+  notebook: string;
+  tags: string[];
+  starred: boolean;
+  trashed: boolean;
+  createdAt: number;
+  modifiedAt: number;
 }
 
-const STORAGE_KEY = 'pageos:sticky-notes';
+const STORAGE = 'pageos:notes:v2';
+const NB_STORAGE = 'pageos:notes:notebooks';
 
-const COLORS = [
-  { name: '黄', value: '#fff59d' },
-  { name: '粉', value: '#f8bbd0' },
-  { name: '蓝', value: '#bbdefb' },
-  { name: '绿', value: '#c8e6c9' },
-  { name: '紫', value: '#e1bee7' },
-  { name: '橙', value: '#ffcc80' },
-];
-
-function loadNotes(): StickyNote[] {
+function loadNotes(): Note[] {
+  try { return JSON.parse(localStorage.getItem(STORAGE) ?? '[]'); } catch { return []; }
+}
+function saveNotes(notes: Note[]) {
+  localStorage.setItem(STORAGE, JSON.stringify(notes));
+}
+function loadNotebooks(): string[] {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return [];
-    return JSON.parse(raw);
-  } catch {
-    return [];
-  }
+    const raw = localStorage.getItem(NB_STORAGE);
+    if (raw) return JSON.parse(raw);
+  } catch { /* ignore */ }
+  return ['默认笔记本', '工作', '学习', '生活'];
 }
 
-function saveNotes(notes: StickyNote[]) {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(notes));
-  } catch {
-    /* quota exceeded - silently ignore */
-  }
-}
+type FilterMode = { type: 'all' } | { type: 'starred' } | { type: 'trash' } | { type: 'notebook'; name: string } | { type: 'tag'; name: string };
 
 export const StickyNotes: React.FC<AppProps> = () => {
-  const [notes, setNotes] = useState<StickyNote[]>(() => loadNotes());
+  const [notes, setNotes] = useState<Note[]>(() => loadNotes());
+  const [notebooks, setNotebooks] = useState<string[]>(() => loadNotebooks());
+  const [filter, setFilter] = useState<FilterMode>({ type: 'all' });
   const [activeId, setActiveId] = useState<string | null>(null);
   const [search, setSearch] = useState('');
+  const [sortBy, setSortBy] = useState<'modified' | 'created' | 'title'>('modified');
+  const editorRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => { saveNotes(notes); }, [notes]);
+  useEffect(() => { localStorage.setItem(NB_STORAGE, JSON.stringify(notebooks)); }, [notebooks]);
 
-  const sorted = [...notes].sort((a, b) =>
-    (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || b.updatedAt - a.updatedAt
-  );
-  const filtered = sorted.filter(n =>
-    !search ||
-    n.title.toLowerCase().includes(search.toLowerCase()) ||
-    n.content.toLowerCase().includes(search.toLowerCase())
-  );
-  const active = notes.find(n => n.id === activeId) ?? filtered[0] ?? null;
+  const allTags = useMemo(() => {
+    const s = new Set<string>();
+    notes.forEach(n => !n.trashed && n.tags.forEach(t => s.add(t)));
+    return Array.from(s).sort();
+  }, [notes]);
 
-  const create = () => {
-    const id = crypto.randomUUID();
-    const note: StickyNote = {
-      id, title: '新便签', content: '',
-      color: COLORS[Math.floor(Math.random() * COLORS.length)].value,
-      pinned: false, updatedAt: Date.now(),
+  const filtered = useMemo(() => {
+    let list = notes;
+    if (filter.type === 'all') list = list.filter(n => !n.trashed);
+    else if (filter.type === 'starred') list = list.filter(n => !n.trashed && n.starred);
+    else if (filter.type === 'trash') list = list.filter(n => n.trashed);
+    else if (filter.type === 'notebook') list = list.filter(n => !n.trashed && n.notebook === filter.name);
+    else if (filter.type === 'tag') list = list.filter(n => !n.trashed && n.tags.includes(filter.name));
+    if (search) {
+      const q = search.toLowerCase();
+      list = list.filter(n => n.title.toLowerCase().includes(q) || n.content.toLowerCase().includes(q));
+    }
+    list = [...list].sort((a, b) => {
+      if (sortBy === 'title') return a.title.localeCompare(b.title);
+      if (sortBy === 'created') return b.createdAt - a.createdAt;
+      return b.modifiedAt - a.modifiedAt;
+    });
+    return list;
+  }, [notes, filter, search, sortBy]);
+
+  const active = notes.find(n => n.id === activeId) ?? null;
+
+  // Keep editor content synced when switching notes (without dispatching cursor jumps mid-typing)
+  useEffect(() => {
+    if (editorRef.current && active) {
+      if (editorRef.current.innerHTML !== active.content) {
+        editorRef.current.innerHTML = active.content;
+      }
+    }
+  }, [activeId, active?.id]);
+
+  const createNote = () => {
+    const nb = filter.type === 'notebook' ? filter.name : (notebooks[0] ?? '默认笔记本');
+    const note: Note = {
+      id: crypto.randomUUID(), title: '无标题笔记', content: '',
+      notebook: nb, tags: [], starred: false, trashed: false,
+      createdAt: Date.now(), modifiedAt: Date.now(),
     };
-    setNotes(prev => [note, ...prev]);
-    setActiveId(id);
+    setNotes(n => [note, ...n]);
+    setActiveId(note.id);
   };
 
-  const update = (id: string, patch: Partial<StickyNote>) => {
-    setNotes(prev => prev.map(n => n.id === id ? { ...n, ...patch, updatedAt: Date.now() } : n));
+  const updateActive = (patch: Partial<Note>) => {
+    if (!active) return;
+    setNotes(arr => arr.map(n => n.id === active.id ? { ...n, ...patch, modifiedAt: Date.now() } : n));
   };
 
-  const remove = (id: string) => {
-    if (!confirm('确定删除这个便签？')) return;
-    setNotes(prev => prev.filter(n => n.id !== id));
+  const trashNote = (id: string) => {
+    setNotes(arr => arr.map(n => n.id === id ? { ...n, trashed: true, modifiedAt: Date.now() } : n));
+    if (activeId === id) setActiveId(null);
+  };
+  const restoreNote = (id: string) => {
+    setNotes(arr => arr.map(n => n.id === id ? { ...n, trashed: false, modifiedAt: Date.now() } : n));
+  };
+  const purgeNote = (id: string) => {
+    if (!confirm('永久删除该笔记？')) return;
+    setNotes(arr => arr.filter(n => n.id !== id));
     if (activeId === id) setActiveId(null);
   };
 
+  const exec = (cmd: string, val?: string) => {
+    document.execCommand(cmd, false, val);
+    if (editorRef.current && active) updateActive({ content: editorRef.current.innerHTML });
+  };
+
+  const insertImage = () => {
+    const url = prompt('图片 URL（或粘贴 data: 链接）：');
+    if (url) exec('insertImage', url);
+  };
+
+  const insertLink = () => {
+    const url = prompt('链接 URL：');
+    if (url) exec('createLink', url);
+  };
+
+  const addTag = () => {
+    if (!active) return;
+    const t = prompt('添加标签：');
+    if (t && !active.tags.includes(t)) updateActive({ tags: [...active.tags, t] });
+  };
+  const removeTag = (t: string) => {
+    if (!active) return;
+    updateActive({ tags: active.tags.filter(x => x !== t) });
+  };
+
+  const addNotebook = () => {
+    const name = prompt('新建笔记本名称：');
+    if (!name || notebooks.includes(name)) return;
+    setNotebooks(nb => [...nb, name]);
+  };
+
+  const fmt = (ts: number) => {
+    const d = new Date(ts);
+    return `${d.getFullYear()}-${(d.getMonth()+1).toString().padStart(2,'0')}-${d.getDate().toString().padStart(2,'0')} ${d.getHours().toString().padStart(2,'0')}:${d.getMinutes().toString().padStart(2,'0')}`;
+  };
+
+  const stripHtml = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+
   return (
-    <div style={{ display: 'flex', height: '100%', background: 'var(--win-surface)' }}>
-      {/* Sidebar */}
-      <div style={{ width: 240, borderRight: '1px solid var(--win-surface-stroke)', display: 'flex', flexDirection: 'column' }}>
-        <div style={{ padding: '8px 10px', display: 'flex', gap: 6, borderBottom: '1px solid var(--win-surface-stroke)' }}>
-          <button
-            onClick={create}
-            className="btn-accent"
-            style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 4, fontSize: 12, padding: '6px 8px' }}
-          >
-            <Plus size={14} /> 新建
+    <div style={{ display: 'flex', height: '100%', background: '#fff', color: '#333', fontSize: 13 }}>
+      {/* Left categories */}
+      <div style={{ width: 180, background: '#f4f5f7', borderRight: '1px solid #e0e0e0', overflowY: 'auto', padding: '8px 0' }}>
+        <Cat icon={<BookOpen size={14} />} label="全部笔记" active={filter.type === 'all'} onClick={() => setFilter({ type: 'all' })} count={notes.filter(n => !n.trashed).length} />
+        <Cat icon={<Star size={14} />} label="星标" active={filter.type === 'starred'} onClick={() => setFilter({ type: 'starred' })} count={notes.filter(n => !n.trashed && n.starred).length} />
+        <Cat icon={<Trash2 size={14} />} label="回收站" active={filter.type === 'trash'} onClick={() => setFilter({ type: 'trash' })} count={notes.filter(n => n.trashed).length} />
+
+        <SectionTitle label="笔记本" action={<button onClick={addNotebook} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#888' }}><Plus size={12} /></button>} />
+        {notebooks.map(nb => (
+          <Cat key={nb} icon={<Folder size={14} />} label={nb} active={filter.type === 'notebook' && filter.name === nb}
+            onClick={() => setFilter({ type: 'notebook', name: nb })}
+            count={notes.filter(n => !n.trashed && n.notebook === nb).length} />
+        ))}
+
+        <SectionTitle label="标签" />
+        {allTags.length === 0 && <div style={{ padding: '4px 16px', fontSize: 11, color: '#aaa' }}>暂无标签</div>}
+        {allTags.map(t => (
+          <Cat key={t} icon={<TagIcon size={14} />} label={t} active={filter.type === 'tag' && filter.name === t}
+            onClick={() => setFilter({ type: 'tag', name: t })}
+            count={notes.filter(n => !n.trashed && n.tags.includes(t)).length} />
+        ))}
+      </div>
+
+      {/* Note list */}
+      <div style={{ width: 280, background: '#fafafa', borderRight: '1px solid #e0e0e0', display: 'flex', flexDirection: 'column' }}>
+        <div style={{ padding: 8, display: 'flex', gap: 6, borderBottom: '1px solid #e0e0e0' }}>
+          <div style={{ flex: 1, display: 'flex', alignItems: 'center', background: 'white', border: '1px solid #ddd', borderRadius: 4, padding: '0 8px' }}>
+            <Search size={12} color="#888" />
+            <input value={search} onChange={e => setSearch(e.target.value)} placeholder="搜索笔记"
+              style={{ flex: 1, border: 'none', outline: 'none', padding: '6px 4px', fontSize: 12, background: 'transparent' }} />
+          </div>
+          <button onClick={createNote} title="新建笔记"
+            style={{ background: '#0078d4', color: 'white', border: 'none', borderRadius: 4, padding: '0 10px', cursor: 'pointer' }}>
+            <Plus size={14} />
           </button>
         </div>
-        <div style={{ padding: '6px 10px', display: 'flex', alignItems: 'center', gap: 6, background: 'rgba(0,0,0,0.04)' }}>
-          <Search size={12} style={{ opacity: 0.5 }} />
-          <input
-            value={search}
-            onChange={e => setSearch(e.target.value)}
-            placeholder="搜索便签..."
-            style={{ border: 'none', background: 'transparent', flex: 1, outline: 'none', fontSize: 12 }}
-          />
+        <div style={{ padding: '4px 8px', borderBottom: '1px solid #e0e0e0', fontSize: 11, color: '#666', display: 'flex', gap: 6, alignItems: 'center' }}>
+          <span>共 {filtered.length} 条</span>
+          <div style={{ flex: 1 }} />
+          排序：
+          <select value={sortBy} onChange={e => setSortBy(e.target.value as 'modified' | 'created' | 'title')}
+            style={{ fontSize: 11, border: 'none', background: 'transparent', cursor: 'pointer' }}>
+            <option value="modified">修改时间</option>
+            <option value="created">创建时间</option>
+            <option value="title">标题</option>
+          </select>
         </div>
         <div style={{ flex: 1, overflowY: 'auto' }}>
-          {filtered.length === 0 && (
-            <div style={{ padding: 20, color: 'var(--win-text-secondary)', fontSize: 12, textAlign: 'center' }}>
-              {notes.length === 0 ? '暂无便签，点击"新建"开始' : '无匹配结果'}
-            </div>
-          )}
+          {filtered.length === 0 && <div style={{ padding: 24, color: '#999', textAlign: 'center', fontSize: 12 }}>暂无笔记</div>}
           {filtered.map(n => (
-            <div
-              key={n.id}
-              onClick={() => setActiveId(n.id)}
+            <div key={n.id} onClick={() => setActiveId(n.id)}
               style={{
-                padding: '10px 12px',
-                borderLeft: active?.id === n.id ? '3px solid var(--win-accent)' : '3px solid transparent',
-                background: active?.id === n.id ? 'rgba(0,120,212,0.08)' : 'transparent',
-                cursor: 'pointer',
-                borderBottom: '1px solid var(--win-surface-stroke)',
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                <span style={{
-                  display: 'inline-block', width: 8, height: 8, borderRadius: 4,
-                  background: n.color, flexShrink: 0,
-                }} />
-                <span style={{
-                  fontSize: 13, fontWeight: 500, color: 'var(--win-text)',
-                  overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: 1,
-                }}>
-                  {n.pinned && '📌 '}{n.title || '无标题'}
-                </span>
-              </div>
-              <div style={{
-                fontSize: 11, color: 'var(--win-text-secondary)', marginTop: 2,
-                overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+                padding: '10px 12px', borderBottom: '1px solid #eee', cursor: 'pointer',
+                background: n.id === activeId ? '#e6f3ff' : 'transparent',
+                borderLeft: n.id === activeId ? '3px solid #0078d4' : '3px solid transparent',
               }}>
-                {n.content.split('\n')[0] || '空'}
+              <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                {n.starred && <Star size={11} fill="#ffb900" color="#ffb900" />}
+                <div style={{ fontWeight: 600, fontSize: 13, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: 1 }}>{n.title || '无标题'}</div>
               </div>
-              <div style={{ fontSize: 10, color: 'var(--win-text-secondary)', marginTop: 4, opacity: 0.7 }}>
-                {new Date(n.updatedAt).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })}
+              <div style={{ fontSize: 11, color: '#777', marginTop: 4, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                {stripHtml(n.content).slice(0, 60) || '(空白笔记)'}
+              </div>
+              <div style={{ fontSize: 10, color: '#aaa', marginTop: 4, display: 'flex', gap: 8 }}>
+                <span>{fmt(n.modifiedAt)}</span>
+                <span>·</span>
+                <span>{n.notebook}</span>
               </div>
             </div>
           ))}
         </div>
-        <div style={{ padding: '6px 10px', borderTop: '1px solid var(--win-surface-stroke)', fontSize: 11, color: 'var(--win-text-secondary)' }}>
-          共 {notes.length} 条
-        </div>
       </div>
 
       {/* Editor */}
-      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', background: active?.color ?? '#fafafa' }}>
+      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', background: '#fff' }}>
         {!active ? (
-          <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', flexDirection: 'column', gap: 12, color: 'var(--win-text-secondary)' }}>
-            <span style={{ fontSize: 64 }}>📝</span>
-            <span>选择或新建一个便签开始编辑</span>
+          <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#aaa', flexDirection: 'column', gap: 12 }}>
+            <BookOpen size={64} strokeWidth={1} />
+            <div>选择一篇笔记，或新建一篇笔记开始记录</div>
           </div>
         ) : (
           <>
-            <div style={{
-              display: 'flex', alignItems: 'center', gap: 8, padding: '8px 12px',
-              borderBottom: '1px solid rgba(0,0,0,0.08)', background: 'rgba(255,255,255,0.4)',
-            }}>
-              <input
-                value={active.title}
-                onChange={e => update(active.id, { title: e.target.value })}
-                placeholder="标题"
-                style={{
-                  flex: 1, border: 'none', background: 'transparent',
-                  outline: 'none', fontSize: 16, fontWeight: 600, color: '#222',
-                }}
-              />
-              <button
-                onClick={() => update(active.id, { pinned: !active.pinned })}
-                title={active.pinned ? '取消置顶' : '置顶'}
-                style={{ background: 'transparent', border: 'none', cursor: 'pointer', padding: 4, fontSize: 14 }}
-              >
-                {active.pinned ? '📌' : '📍'}
-              </button>
-              <div style={{ position: 'relative' }}>
-                <details style={{ position: 'relative' }}>
-                  <summary style={{ cursor: 'pointer', listStyle: 'none', padding: 4, color: '#444' }}>
-                    <Palette size={14} />
-                  </summary>
-                  <div style={{
-                    position: 'absolute', right: 0, top: 28, zIndex: 10,
-                    background: 'white', boxShadow: '0 4px 16px rgba(0,0,0,0.15)',
-                    borderRadius: 6, padding: 6, display: 'flex', gap: 4,
-                  }}>
-                    {COLORS.map(c => (
-                      <button
-                        key={c.value}
-                        onClick={() => update(active.id, { color: c.value })}
-                        title={c.name}
-                        style={{
-                          width: 24, height: 24, borderRadius: 12, border: active.color === c.value ? '2px solid #333' : '1px solid rgba(0,0,0,0.15)',
-                          background: c.value, cursor: 'pointer',
-                        }}
-                      />
-                    ))}
-                  </div>
-                </details>
+            <div style={{ padding: '14px 24px 8px' }}>
+              <input value={active.title} onChange={e => updateActive({ title: e.target.value })}
+                style={{ width: '100%', fontSize: 22, fontWeight: 600, border: 'none', outline: 'none', padding: '4px 0' }} />
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 4, fontSize: 11, color: '#888', flexWrap: 'wrap' }}>
+                <select value={active.notebook} onChange={e => updateActive({ notebook: e.target.value })}
+                  style={{ border: '1px solid #ddd', borderRadius: 3, padding: '2px 6px', fontSize: 11 }}>
+                  {notebooks.map(nb => <option key={nb} value={nb}>{nb}</option>)}
+                </select>
+                <button onClick={() => updateActive({ starred: !active.starred })}
+                  style={{ background: 'none', border: 'none', cursor: 'pointer', color: active.starred ? '#ffb900' : '#888', padding: 2 }}>
+                  <Star size={14} fill={active.starred ? '#ffb900' : 'none'} />
+                </button>
+                {active.tags.map(t => (
+                  <span key={t} style={{ background: '#f0f7ff', color: '#0078d4', padding: '2px 8px', borderRadius: 10, fontSize: 11 }}>
+                    #{t} <span onClick={() => removeTag(t)} style={{ cursor: 'pointer', marginLeft: 4 }}>×</span>
+                  </span>
+                ))}
+                <button onClick={addTag} style={{ background: 'none', border: '1px dashed #ccc', borderRadius: 10, padding: '2px 8px', cursor: 'pointer', fontSize: 11, color: '#888' }}>
+                  + 标签
+                </button>
+                <div style={{ flex: 1 }} />
+                {active.trashed ? (
+                  <>
+                    <button onClick={() => restoreNote(active.id)} style={{ background: 'none', border: '1px solid #ddd', borderRadius: 3, padding: '3px 10px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 4, fontSize: 11 }}>
+                      <RotateCcw size={11} /> 还原
+                    </button>
+                    <button onClick={() => purgeNote(active.id)} style={{ background: '#d13438', color: 'white', border: 'none', borderRadius: 3, padding: '3px 10px', cursor: 'pointer', fontSize: 11 }}>
+                      永久删除
+                    </button>
+                  </>
+                ) : (
+                  <button onClick={() => trashNote(active.id)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#888', display: 'flex', alignItems: 'center', gap: 4, fontSize: 11 }}>
+                    <Trash2 size={12} /> 删除
+                  </button>
+                )}
               </div>
-              <button
-                onClick={() => remove(active.id)}
-                title="删除"
-                style={{ background: 'transparent', border: 'none', cursor: 'pointer', padding: 4, color: '#c42b1c' }}
-              >
-                <Trash2 size={14} />
-              </button>
             </div>
-            <textarea
-              value={active.content}
-              onChange={e => update(active.id, { content: e.target.value })}
-              placeholder="开始记录..."
+
+            {/* Toolbar */}
+            <div style={{ padding: '4px 16px', borderBottom: '1px solid #e0e0e0', borderTop: '1px solid #e0e0e0', display: 'flex', gap: 2, background: '#f9f9f9' }}>
+              <TbBtn onClick={() => exec('formatBlock', '<h1>')} icon={<Heading1 size={14} />} title="标题1" />
+              <TbBtn onClick={() => exec('formatBlock', '<h2>')} icon={<Heading2 size={14} />} title="标题2" />
+              <TbBtn onClick={() => exec('formatBlock', '<h3>')} icon={<Heading3 size={14} />} title="标题3" />
+              <Sep />
+              <TbBtn onClick={() => exec('bold')} icon={<Bold size={14} />} title="加粗" />
+              <TbBtn onClick={() => exec('italic')} icon={<Italic size={14} />} title="斜体" />
+              <TbBtn onClick={() => exec('underline')} icon={<Underline size={14} />} title="下划线" />
+              <Sep />
+              <TbBtn onClick={() => exec('insertUnorderedList')} icon={<ListIcon size={14} />} title="无序列表" />
+              <TbBtn onClick={() => exec('insertOrderedList')} icon={<ListOrdered size={14} />} title="有序列表" />
+              <Sep />
+              <TbBtn onClick={insertImage} icon={<ImageIcon size={14} />} title="插入图片" />
+              <TbBtn onClick={insertLink} icon={<Link2 size={14} />} title="插入链接" />
+            </div>
+
+            {/* Content */}
+            <div
+              ref={editorRef}
+              contentEditable={!active.trashed}
+              suppressContentEditableWarning
+              onInput={(e) => updateActive({ content: (e.target as HTMLDivElement).innerHTML })}
               style={{
-                flex: 1, border: 'none', background: 'transparent', outline: 'none',
-                padding: '14px 16px', fontSize: 14, lineHeight: 1.6, color: '#222',
-                fontFamily: '"Segoe UI", system-ui, sans-serif', resize: 'none',
+                flex: 1, padding: '20px 28px', overflowY: 'auto', outline: 'none',
+                fontSize: 14, lineHeight: 1.7, color: '#333', background: '#fff',
               }}
             />
-            <div style={{
-              padding: '6px 12px', fontSize: 11, color: '#666',
-              borderTop: '1px solid rgba(0,0,0,0.06)', background: 'rgba(255,255,255,0.3)',
-              display: 'flex', justifyContent: 'space-between',
-            }}>
-              <span>{active.content.length} 字符</span>
-              <span>更新于 {new Date(active.updatedAt).toLocaleString('zh-CN')}</span>
+
+            <div style={{ padding: '4px 24px', borderTop: '1px solid #eee', fontSize: 10, color: '#aaa', display: 'flex', gap: 12 }}>
+              <span>创建：{fmt(active.createdAt)}</span>
+              <span>修改：{fmt(active.modifiedAt)}</span>
+              <div style={{ flex: 1 }} />
+              <span>{stripHtml(active.content).length} 字</span>
             </div>
           </>
         )}
@@ -232,3 +314,32 @@ export const StickyNotes: React.FC<AppProps> = () => {
     </div>
   );
 };
+
+const Cat: React.FC<{ icon: React.ReactNode; label: string; active: boolean; onClick: () => void; count?: number }> = ({ icon, label, active, onClick, count }) => (
+  <div onClick={onClick}
+    style={{
+      display: 'flex', alignItems: 'center', gap: 8, padding: '6px 16px', cursor: 'pointer',
+      background: active ? '#e6f3ff' : 'transparent',
+      borderLeft: active ? '3px solid #0078d4' : '3px solid transparent',
+      color: active ? '#0078d4' : '#444', fontSize: 12,
+    }}>
+    {icon}
+    <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{label}</span>
+    {count !== undefined && count > 0 && <span style={{ fontSize: 10, color: '#999' }}>{count}</span>}
+  </div>
+);
+
+const SectionTitle: React.FC<{ label: string; action?: React.ReactNode }> = ({ label, action }) => (
+  <div style={{ display: 'flex', alignItems: 'center', padding: '12px 16px 4px', fontSize: 10, fontWeight: 700, color: '#999', textTransform: 'uppercase' }}>
+    <span style={{ flex: 1 }}>{label}</span>{action}
+  </div>
+);
+
+const TbBtn: React.FC<{ icon: React.ReactNode; title: string; onClick: () => void }> = ({ icon, title, onClick }) => (
+  <button title={title} onMouseDown={(e) => e.preventDefault()} onClick={onClick}
+    style={{ background: 'none', border: 'none', padding: '4px 6px', cursor: 'pointer', color: '#444', borderRadius: 3 }}>
+    {icon}
+  </button>
+);
+
+const Sep: React.FC = () => <div style={{ width: 1, background: '#ddd', margin: '4px 4px' }} />;

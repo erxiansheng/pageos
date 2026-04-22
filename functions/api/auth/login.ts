@@ -50,19 +50,32 @@ export const onRequestPost: (ctx: EventContext<Env, string, unknown>) => Promise
 
 async function ensureRootDirs(kv: KVNamespace) {
   const rootIndex = await kv.get('fs:index:/');
-  if (rootIndex) return; // already initialized
+  const existingUuids: string[] = rootIndex ? JSON.parse(rootIndex) : [];
 
-  const rootDirs = ['Desktop', 'Documents', 'Pictures', 'Music', 'Videos', 'Downloads'];
-  const rootUuids: string[] = [];
+  const expected = ['Desktop', 'Documents', 'Pictures', 'Music', 'Videos', 'Downloads', 'Recycle Bin'];
 
-  for (const name of rootDirs) {
+  // Find which expected dirs already exist (by name) so we don't duplicate.
+  const existingNames = new Set<string>();
+  for (const uuid of existingUuids) {
+    const m = await kv.get(`fs:meta:${uuid}`);
+    if (m) {
+      try { existingNames.add(JSON.parse(m).name); } catch { /* skip */ }
+    }
+  }
+
+  let changed = false;
+  for (const name of expected) {
+    if (existingNames.has(name)) continue;
     const uuid = crypto.randomUUID();
     const now = Date.now();
     const meta = { uuid, name, type: 'directory', parent: '/', size: 0, mimeType: 'inode/directory', createdAt: now, modifiedAt: now };
     await kv.put(`fs:meta:${uuid}`, JSON.stringify(meta));
     await kv.put(`fs:index:/${name}`, JSON.stringify([]));
-    rootUuids.push(uuid);
+    existingUuids.push(uuid);
+    changed = true;
   }
 
-  await kv.put('fs:index:/', JSON.stringify(rootUuids));
+  if (changed) {
+    await kv.put('fs:index:/', JSON.stringify(existingUuids));
+  }
 }

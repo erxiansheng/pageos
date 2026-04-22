@@ -86,4 +86,16 @@ export const fsApi = {
     const data = await res.json();
     return data.item ?? data.meta ?? null;
   },
+
+  async move(uuid: string, newParent: string, opts: { newName?: string; setOriginalParent?: boolean; clearOriginalParent?: boolean } = {}): Promise<FSMeta | null> {
+    const res = await fetch(`${BASE}/move`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ uuid, newParent, ...opts }),
+      credentials: 'include',
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    return data.item ?? null;
+  },
 };

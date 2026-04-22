@@ -7,6 +7,8 @@ export interface FSMeta {
   mimeType: string;
   createdAt: number;
   modifiedAt: number;
+  /** Original parent path before being moved to Recycle Bin. */
+  originalParent?: string;
 }
 
 export interface FSIndex {

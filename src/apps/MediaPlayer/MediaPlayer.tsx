@@ -1,9 +1,11 @@
-import React, { useRef, useState, useEffect, useCallback } from 'react';
+import React, { useRef, useState, useEffect, useCallback, useMemo } from 'react';
 import type { AppProps } from '@/types/app.types';
 import {
-  Play, Pause, SkipBack, SkipForward, Volume2, VolumeX, Repeat, Shuffle,
-  Upload, Music, Trash2, ListMusic,
+  Play, Pause, SkipBack, SkipForward, Volume2, VolumeX, Repeat, Repeat1, Shuffle,
+  Music, Heart, ListMusic, Search,
 } from 'lucide-react';
+import { fsApi } from '@/api/fs.api';
+import type { FSMeta } from '@/types/fs.types';
 
 interface PlaylistItem {
   id: string;
@@ -11,13 +13,26 @@ interface PlaylistItem {
   url: string;
   mimeType: string;
   isVideo: boolean;
-  /** Object URL or data URL — needs revocation on remove if blob: */
-  cleanup?: () => void;
+  uuid?: string;
 }
+
+type Section = 'discover' | 'fav' | 'local';
+
+const ACCENT = '#c20c0c';
+const PANEL_BG = '#1a1a1a';
+const SIDEBAR_BG = '#0f0f0f';
 
 export const MediaPlayer: React.FC<AppProps> = ({ initialFile }) => {
   const mediaRef = useRef<HTMLVideoElement & HTMLAudioElement>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const [section, setSection] = useState<Section>('local');
+  const [search, setSearch] = useState('');
+  const [favorites, setFavorites] = useState<Set<string>>(() => {
+    try { return new Set(JSON.parse(localStorage.getItem('pageos:music:favs') ?? '[]')); }
+    catch { return new Set(); }
+  });
+  const [musicLib, setMusicLib] = useState<FSMeta[]>([]);
+  const [libLoading, setLibLoading] = useState(false);
 
   const [playlist, setPlaylist] = useState<PlaylistItem[]>(() => {
     if (initialFile?.content) {
@@ -42,68 +57,51 @@ export const MediaPlayer: React.FC<AppProps> = ({ initialFile }) => {
   const [muted, setMuted] = useState(false);
   const [shuffle, setShuffle] = useState(false);
   const [repeat, setRepeat] = useState<'none' | 'one' | 'all'>('none');
-  const [showPlaylist, setShowPlaylist] = useState(false);
 
   const current = playlist[currentIdx];
   const isVideo = current?.isVideo ?? false;
 
-  // Cleanup blob URLs on unmount
-  useEffect(() => () => {
-    playlist.forEach(p => p.cleanup?.());
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    setLibLoading(true);
+    fsApi.list('/Music').then(items => {
+      setMusicLib(items.filter(i => i.type === 'file' && (i.mimeType.startsWith('audio/') || i.mimeType.startsWith('video/'))));
+      setLibLoading(false);
+    });
   }, []);
 
-  // Reload media when current changes
+  useEffect(() => {
+    localStorage.setItem('pageos:music:favs', JSON.stringify(Array.from(favorites)));
+  }, [favorites]);
+
   useEffect(() => {
     if (current && mediaRef.current) {
       mediaRef.current.src = current.url;
       mediaRef.current.load();
-      if (playing) {
-        mediaRef.current.play().catch(() => setPlaying(false));
-      }
+      mediaRef.current.play().then(() => setPlaying(true)).catch(() => setPlaying(false));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentIdx]);
 
-  const handleUpload = (files: FileList | null) => {
-    if (!files || files.length === 0) return;
-    const items: PlaylistItem[] = [];
-    for (const file of Array.from(files)) {
-      if (!file.type.startsWith('audio/') && !file.type.startsWith('video/')) continue;
-      const url = URL.createObjectURL(file);
-      items.push({
-        id: crypto.randomUUID(),
-        name: file.name,
-        url,
-        mimeType: file.type,
-        isVideo: file.type.startsWith('video/'),
-        cleanup: () => URL.revokeObjectURL(url),
-      });
+  useEffect(() => {
+    if (mediaRef.current) {
+      mediaRef.current.volume = volume;
+      mediaRef.current.muted = muted;
     }
-    if (items.length === 0) {
-      alert('请选择音频或视频文件');
-      return;
-    }
-    setPlaylist(prev => {
-      const wasEmpty = prev.length === 0;
-      const next = [...prev, ...items];
-      if (wasEmpty) setCurrentIdx(0);
-      return next;
-    });
-  };
+  }, [volume, muted]);
 
-  const removeItem = (id: string) => {
+  const playFromLib = async (meta: FSMeta) => {
+    const content = await fsApi.read(meta.uuid);
+    if (!content) return;
+    const url = content.startsWith('data:') ? content : `data:${meta.mimeType};base64,${content}`;
+    const item: PlaylistItem = {
+      id: meta.uuid, uuid: meta.uuid, name: meta.name, url,
+      mimeType: meta.mimeType, isVideo: meta.mimeType.startsWith('video/'),
+    };
     setPlaylist(prev => {
-      const idx = prev.findIndex(p => p.id === id);
-      if (idx < 0) return prev;
-      prev[idx].cleanup?.();
-      const next = prev.filter(p => p.id !== id);
-      if (idx <= currentIdx && currentIdx > 0) {
-        setCurrentIdx(currentIdx - 1);
-      } else if (next.length === 0) {
-        setCurrentIdx(0);
-        setPlaying(false);
-      }
+      const existing = prev.findIndex(p => p.id === meta.uuid);
+      if (existing >= 0) { setCurrentIdx(existing); return prev; }
+      const next = [...prev, item];
+      setCurrentIdx(next.length - 1);
       return next;
     });
   };
@@ -116,262 +114,199 @@ export const MediaPlayer: React.FC<AppProps> = ({ initialFile }) => {
 
   const playNext = useCallback(() => {
     if (playlist.length === 0) return;
-    if (shuffle) {
-      const next = Math.floor(Math.random() * playlist.length);
-      setCurrentIdx(next);
-    } else {
+    if (shuffle) setCurrentIdx(Math.floor(Math.random() * playlist.length));
+    else {
       const next = currentIdx + 1;
-      if (next >= playlist.length) {
-        if (repeat === 'all') setCurrentIdx(0);
-        else setPlaying(false);
-      } else {
-        setCurrentIdx(next);
-      }
+      if (next >= playlist.length) { if (repeat === 'all') setCurrentIdx(0); else setPlaying(false); }
+      else setCurrentIdx(next);
     }
   }, [playlist.length, currentIdx, shuffle, repeat]);
 
   const playPrev = () => {
     if (playlist.length === 0) return;
-    if (mediaRef.current && mediaRef.current.currentTime > 3) {
-      mediaRef.current.currentTime = 0;
-      return;
-    }
+    if (mediaRef.current && mediaRef.current.currentTime > 3) { mediaRef.current.currentTime = 0; return; }
     setCurrentIdx(idx => (idx === 0 ? playlist.length - 1 : idx - 1));
   };
 
   const onEnded = () => {
-    if (repeat === 'one' && mediaRef.current) {
-      mediaRef.current.currentTime = 0;
-      mediaRef.current.play();
-      return;
-    }
+    if (repeat === 'one' && mediaRef.current) { mediaRef.current.currentTime = 0; mediaRef.current.play(); return; }
     playNext();
   };
 
   const fmt = (s: number) => {
-    if (!isFinite(s)) return '0:00';
-    const m = Math.floor(s / 60);
-    const sec = Math.floor(s % 60);
-    return `${m}:${sec.toString().padStart(2, '0')}`;
+    if (!isFinite(s)) return '00:00';
+    const m = Math.floor(s / 60), sec = Math.floor(s % 60);
+    return `${m.toString().padStart(2, '0')}:${sec.toString().padStart(2, '0')}`;
   };
 
-  const cycleRepeat = () => {
-    setRepeat(r => r === 'none' ? 'all' : r === 'all' ? 'one' : 'none');
+  const toggleFav = (id: string) => {
+    setFavorites(prev => { const next = new Set(prev); if (next.has(id)) next.delete(id); else next.add(id); return next; });
   };
+
+  const cycleRepeat = () => setRepeat(r => r === 'none' ? 'all' : r === 'all' ? 'one' : 'none');
+
+  const filtered = useMemo(() => {
+    let list: { id: string; name: string; meta?: FSMeta }[] = [];
+    if (section === 'local') list = musicLib.map(m => ({ id: m.uuid, name: m.name, meta: m }));
+    else if (section === 'fav') list = musicLib.filter(m => favorites.has(m.uuid)).map(m => ({ id: m.uuid, name: m.name, meta: m }));
+    else list = playlist.map(p => ({ id: p.id, name: p.name }));
+    if (search) list = list.filter(i => i.name.toLowerCase().includes(search.toLowerCase()));
+    return list;
+  }, [section, musicLib, favorites, playlist, search]);
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', background: '#111', color: 'white' }}>
-      {/* Top toolbar */}
-      <div style={{
-        display: 'flex', alignItems: 'center', gap: 6, padding: '6px 10px',
-        background: 'rgba(0,0,0,0.6)', borderBottom: '1px solid rgba(255,255,255,0.08)',
-      }}>
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept="audio/*,video/*"
-          multiple
-          style={{ display: 'none' }}
-          onChange={(e) => handleUpload(e.target.files)}
-        />
-        <button
-          onClick={() => fileInputRef.current?.click()}
-          style={{
-            display: 'flex', alignItems: 'center', gap: 4,
-            background: '#1db954', border: 'none', color: 'white',
-            padding: '4px 10px', borderRadius: 4, cursor: 'pointer', fontSize: 12,
-          }}
-        >
-          <Upload size={12} /> 上传本地音乐/视频
-        </button>
-        <button
-          onClick={() => setShowPlaylist(v => !v)}
-          style={{
-            display: 'flex', alignItems: 'center', gap: 4,
-            background: showPlaylist ? 'rgba(29,185,84,0.3)' : 'rgba(255,255,255,0.1)',
-            border: 'none', color: 'white',
-            padding: '4px 10px', borderRadius: 4, cursor: 'pointer', fontSize: 12,
-          }}
-        >
-          <ListMusic size={12} /> 播放列表 ({playlist.length})
-        </button>
+    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', background: PANEL_BG, color: '#e0e0e0', fontSize: 13 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '8px 14px', background: ACCENT, color: 'white' }}>
+        <Music size={18} />
+        <span style={{ fontWeight: 600, fontSize: 14 }}>云音乐</span>
+        <div style={{ display: 'flex', alignItems: 'center', maxWidth: 280, marginLeft: 12,
+          background: 'rgba(255,255,255,0.18)', borderRadius: 14, padding: '3px 10px' }}>
+          <Search size={12} />
+          <input value={search} onChange={e => setSearch(e.target.value)} placeholder="搜索歌曲"
+            style={{ background: 'transparent', border: 'none', outline: 'none', color: 'white', marginLeft: 6, fontSize: 12 }} />
+        </div>
         <div style={{ flex: 1 }} />
-        <span style={{ fontSize: 11, opacity: 0.7 }}>
-          {current ? `正在播放：${current.name}` : '未播放'}
-        </span>
+        <span style={{ fontSize: 11, opacity: 0.85 }}>媒体来源：文件管理器 /Music</span>
       </div>
 
       <div style={{ flex: 1, display: 'flex', overflow: 'hidden' }}>
-        {/* Media area */}
-        <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', position: 'relative' }}>
-          {!current ? (
-            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12, color: 'rgba(255,255,255,0.6)' }}>
-              <Music size={64} strokeWidth={1} />
-              <span>暂无媒体，请上传音乐或视频</span>
-              <button
-                onClick={() => fileInputRef.current?.click()}
-                style={{
-                  background: '#1db954', border: 'none', color: 'white',
-                  padding: '8px 20px', borderRadius: 20, cursor: 'pointer', fontSize: 13,
-                }}
-              >
-                <Upload size={14} style={{ display: 'inline', marginRight: 6, verticalAlign: 'middle' }} />
-                选择文件
-              </button>
-            </div>
-          ) : isVideo ? (
-            <video
-              ref={mediaRef as React.RefObject<HTMLVideoElement>}
-              style={{ maxWidth: '100%', maxHeight: '100%' }}
-              onTimeUpdate={() => setCurrentTime(mediaRef.current!.currentTime)}
-              onDurationChange={() => setDuration(mediaRef.current!.duration)}
-              onPlay={() => setPlaying(true)}
-              onPause={() => setPlaying(false)}
-              onEnded={onEnded}
-            />
-          ) : (
-            <>
-              <audio
-                ref={mediaRef as React.RefObject<HTMLAudioElement>}
-                onTimeUpdate={() => setCurrentTime(mediaRef.current!.currentTime)}
-                onDurationChange={() => setDuration(mediaRef.current!.duration)}
-                onPlay={() => setPlaying(true)}
-                onPause={() => setPlaying(false)}
-                onEnded={onEnded}
-              />
-              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 16 }}>
-                <div style={{
-                  width: 160, height: 160, borderRadius: 80,
-                  background: 'linear-gradient(135deg, #1db954, #1565c0)',
-                  display: 'flex', alignItems: 'center', justifyContent: 'center',
-                  fontSize: 64, boxShadow: '0 8px 32px rgba(0,0,0,0.5)',
-                  animation: playing ? 'spin 8s linear infinite' : 'none',
-                }}>🎵</div>
-                <div style={{ textAlign: 'center', maxWidth: 320 }}>
-                  <div style={{ fontSize: 18, fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{current.name}</div>
-                </div>
-              </div>
-              <style>{`@keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }`}</style>
-            </>
-          )}
+        <div style={{ width: 180, background: SIDEBAR_BG, padding: 8, display: 'flex', flexDirection: 'column', gap: 2 }}>
+          <div style={{ fontSize: 10, color: '#888', padding: '6px 10px 4px' }}>推荐</div>
+          <SideItem label="发现音乐" icon={<Music size={14} />} active={section === 'discover'} onClick={() => setSection('discover')} />
+          <div style={{ fontSize: 10, color: '#888', padding: '12px 10px 4px' }}>我的音乐</div>
+          <SideItem label={`本地音乐 (${musicLib.length})`} icon={<ListMusic size={14} />} active={section === 'local'} onClick={() => setSection('local')} />
+          <SideItem label={`我喜欢 (${favorites.size})`} icon={<Heart size={14} />} active={section === 'fav'} onClick={() => setSection('fav')} />
+          <div style={{ fontSize: 10, color: '#888', padding: '12px 10px 4px' }}>当前播放</div>
+          <SideItem label={`播放队列 (${playlist.length})`} icon={<ListMusic size={14} />} active={false} onClick={() => {}} />
         </div>
 
-        {/* Playlist sidebar */}
-        {showPlaylist && (
-          <div style={{
-            width: 260, background: '#181818',
-            borderLeft: '1px solid rgba(255,255,255,0.08)',
-            display: 'flex', flexDirection: 'column',
-          }}>
-            <div style={{ padding: '8px 10px', fontSize: 12, fontWeight: 600, borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
-              播放列表 · {playlist.length} 项
+        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+          <div style={{ padding: '14px 20px 10px', borderBottom: '1px solid #2a2a2a' }}>
+            <div style={{ fontSize: 18, fontWeight: 600, color: 'white' }}>
+              {section === 'discover' ? '发现音乐' : section === 'fav' ? '我喜欢的音乐' : '本地音乐'}
             </div>
-            <div style={{ flex: 1, overflowY: 'auto' }}>
-              {playlist.length === 0 && (
-                <div style={{ padding: 16, fontSize: 12, color: 'rgba(255,255,255,0.5)', textAlign: 'center' }}>
-                  列表为空
+            <div style={{ fontSize: 11, color: '#777', marginTop: 4 }}>
+              {section === 'discover' ? '请在文件管理器上传歌曲到 /Music 文件夹，然后从「本地音乐」播放' : `共 ${filtered.length} 首`}
+            </div>
+          </div>
+          <div style={{ flex: 1, overflowY: 'auto' }}>
+            {libLoading && section !== 'discover' && (<div style={{ textAlign: 'center', padding: 24, color: '#666' }}>加载中…</div>)}
+            {!libLoading && filtered.length === 0 && (
+              <div style={{ textAlign: 'center', padding: 40, color: '#666' }}>{section === 'discover' ? '暂无推荐内容' : '列表为空'}</div>
+            )}
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
+              <tbody>
+                {filtered.map((row, idx) => {
+                  const isCurrent = !!current && (current.uuid === row.id || current.id === row.id);
+                  return (
+                    <tr key={row.id}
+                      onDoubleClick={() => {
+                        if (row.meta) { playFromLib(row.meta); return; }
+                        const i = playlist.findIndex(p => p.id === row.id);
+                        if (i >= 0) setCurrentIdx(i);
+                      }}
+                      style={{ cursor: 'pointer', background: isCurrent ? 'rgba(194,12,12,0.12)' : (idx % 2 ? '#1f1f1f' : 'transparent') }}>
+                      <td style={{ padding: '6px 10px', width: 32, color: '#888', textAlign: 'center' }}>{(idx + 1).toString().padStart(2, '0')}</td>
+                      <td style={{ padding: '6px 4px', width: 24 }}>
+                        <Heart size={12}
+                          fill={favorites.has(row.id) ? ACCENT : 'none'}
+                          color={favorites.has(row.id) ? ACCENT : '#666'}
+                          onClick={(e) => { e.stopPropagation(); toggleFav(row.id); }}
+                          style={{ cursor: 'pointer' }} />
+                      </td>
+                      <td style={{ padding: '6px 10px', color: isCurrent ? ACCENT : '#ddd' }}>{row.name}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        {current && (
+          <div style={{ width: 240, background: SIDEBAR_BG, padding: 16, borderLeft: '1px solid #2a2a2a',
+            display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}>
+            {isVideo ? (
+              <video ref={mediaRef as React.RefObject<HTMLVideoElement>} style={{ width: '100%', borderRadius: 6 }}
+                onTimeUpdate={() => setCurrentTime(mediaRef.current!.currentTime)}
+                onDurationChange={() => setDuration(mediaRef.current!.duration)}
+                onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={onEnded} />
+            ) : (
+              <>
+                <audio ref={mediaRef as React.RefObject<HTMLAudioElement>}
+                  onTimeUpdate={() => setCurrentTime(mediaRef.current!.currentTime)}
+                  onDurationChange={() => setDuration(mediaRef.current!.duration)}
+                  onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={onEnded} />
+                <div style={{ width: 180, height: 180, borderRadius: '50%',
+                  background: `radial-gradient(circle at 50% 50%, #444 0%, #222 70%, #111 100%)`,
+                  border: '12px solid #0a0a0a', display: 'flex', alignItems: 'center', justifyContent: 'center',
+                  boxShadow: '0 6px 24px rgba(0,0,0,0.6)', animation: playing ? 'mp-spin 12s linear infinite' : 'none' }}>
+                  <div style={{ width: 44, height: 44, borderRadius: '50%', background: ACCENT,
+                    display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontSize: 18 }}>♪</div>
                 </div>
-              )}
-              {playlist.map((item, idx) => (
-                <div
-                  key={item.id}
-                  onClick={() => { setCurrentIdx(idx); setPlaying(true); }}
-                  style={{
-                    padding: '8px 10px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 8,
-                    background: idx === currentIdx ? 'rgba(29,185,84,0.15)' : 'transparent',
-                    borderLeft: idx === currentIdx ? '3px solid #1db954' : '3px solid transparent',
-                    fontSize: 12,
-                  }}
-                  onMouseEnter={(e) => { if (idx !== currentIdx) e.currentTarget.style.background = 'rgba(255,255,255,0.05)'; }}
-                  onMouseLeave={(e) => { if (idx !== currentIdx) e.currentTarget.style.background = 'transparent'; }}
-                >
-                  <span style={{ width: 16, textAlign: 'center', opacity: 0.6 }}>{item.isVideo ? '🎬' : '🎵'}</span>
-                  <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{item.name}</span>
-                  <button
-                    onClick={(e) => { e.stopPropagation(); removeItem(item.id); }}
-                    title="移除"
-                    style={{ background: 'transparent', border: 'none', color: 'rgba(255,255,255,0.5)', cursor: 'pointer', padding: 2 }}
-                  >
-                    <Trash2 size={12} />
-                  </button>
-                </div>
-              ))}
+                <style>{`@keyframes mp-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }`}</style>
+              </>
+            )}
+            <div style={{ textAlign: 'center', width: '100%' }}>
+              <div style={{ fontSize: 13, color: 'white', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{current.name}</div>
+              <div style={{ fontSize: 10, color: '#888', marginTop: 4 }}>本地媒体</div>
             </div>
           </div>
         )}
       </div>
 
-      {/* Controls */}
-      <div style={{ padding: '12px 20px', background: 'rgba(0,0,0,0.5)', backdropFilter: 'blur(12px)' }}>
-        <div style={{ marginBottom: 12, display: 'flex', alignItems: 'center', gap: 8 }}>
-          <span style={{ fontSize: 11, opacity: 0.7, minWidth: 36 }}>{fmt(currentTime)}</span>
-          <input
-            type="range" min={0} max={duration || 100} value={currentTime} step={0.1}
-            onChange={(e) => {
-              const t = parseFloat(e.target.value);
-              setCurrentTime(t);
-              if (mediaRef.current) mediaRef.current.currentTime = t;
-            }}
-            style={{ flex: 1, accentColor: '#1db954' }}
-            disabled={!current}
-          />
-          <span style={{ fontSize: 11, opacity: 0.7, minWidth: 36 }}>{fmt(duration)}</span>
+      <div style={{ padding: '10px 16px', background: '#0a0a0a', borderTop: '1px solid #2a2a2a' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
+          <span style={{ fontSize: 10, color: '#888', minWidth: 40, textAlign: 'right' }}>{fmt(currentTime)}</span>
+          <input type="range" min={0} max={duration || 100} value={currentTime} step={0.1}
+            onChange={(e) => { const t = parseFloat(e.target.value); setCurrentTime(t); if (mediaRef.current) mediaRef.current.currentTime = t; }}
+            style={{ flex: 1, accentColor: ACCENT }} disabled={!current} />
+          <span style={{ fontSize: 10, color: '#888', minWidth: 40 }}>{fmt(duration)}</span>
         </div>
-
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 20 }}>
-          <button
-            onClick={() => setShuffle(s => !s)}
-            title="随机"
-            style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: shuffle ? '#1db954' : 'rgba(255,255,255,0.6)' }}
-          >
-            <Shuffle size={18} />
-          </button>
-          <button onClick={playPrev} disabled={!current}
-            style={{ background: 'transparent', border: 'none', cursor: current ? 'pointer' : 'not-allowed', color: 'white', opacity: current ? 1 : 0.3 }}>
-            <SkipBack size={20} />
-          </button>
-          <button
-            onClick={togglePlay}
-            disabled={!current}
-            style={{
-              width: 48, height: 48, borderRadius: 24,
-              background: 'white', border: 'none',
-              cursor: current ? 'pointer' : 'not-allowed', opacity: current ? 1 : 0.3,
-              display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'black',
-            }}
-          >
-            {playing ? <Pause size={20} /> : <Play size={20} style={{ marginLeft: 2 }} />}
-          </button>
-          <button onClick={playNext} disabled={!current}
-            style={{ background: 'transparent', border: 'none', cursor: current ? 'pointer' : 'not-allowed', color: 'white', opacity: current ? 1 : 0.3 }}>
-            <SkipForward size={20} />
-          </button>
-          <button onClick={cycleRepeat}
-            title={`重复：${repeat === 'none' ? '关闭' : repeat === 'all' ? '全部' : '单曲'}`}
-            style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: repeat !== 'none' ? '#1db954' : 'rgba(255,255,255,0.6)', position: 'relative' }}>
-            <Repeat size={18} />
-            {repeat === 'one' && (
-              <span style={{ position: 'absolute', top: -2, right: -4, fontSize: 9, fontWeight: 700 }}>1</span>
-            )}
-          </button>
-        </div>
-
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 10, justifyContent: 'flex-end' }}>
-          <button onClick={() => { setMuted(!muted); if (mediaRef.current) mediaRef.current.muted = !muted; }}
-            style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: 'white' }}>
-            {muted || volume === 0 ? <VolumeX size={16} /> : <Volume2 size={16} />}
-          </button>
-          <input
-            type="range" min={0} max={1} value={volume} step={0.01}
-            onChange={(e) => {
-              const v = parseFloat(e.target.value);
-              setVolume(v);
-              if (mediaRef.current) { mediaRef.current.volume = v; }
-            }}
-            style={{ width: 80, accentColor: 'white' }}
-          />
+        <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+          <div style={{ width: 200, fontSize: 12, color: '#bbb', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            {current?.name ?? '尚未选择歌曲'}
+          </div>
+          <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 18 }}>
+            <button onClick={() => setShuffle(s => !s)} title="随机播放"
+              style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: shuffle ? ACCENT : '#999' }}>
+              <Shuffle size={16} />
+            </button>
+            <button onClick={playPrev} disabled={!current} style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: '#ddd' }}>
+              <SkipBack size={20} />
+            </button>
+            <button onClick={togglePlay} disabled={!current} style={{
+              width: 38, height: 38, borderRadius: 19, background: ACCENT, border: 'none', color: 'white',
+              display: 'flex', alignItems: 'center', justifyContent: 'center',
+              cursor: current ? 'pointer' : 'not-allowed', opacity: current ? 1 : 0.5 }}>
+              {playing ? <Pause size={16} /> : <Play size={16} style={{ marginLeft: 1 }} />}
+            </button>
+            <button onClick={playNext} disabled={!current} style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: '#ddd' }}>
+              <SkipForward size={20} />
+            </button>
+            <button onClick={cycleRepeat} title={`重复：${repeat}`}
+              style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: repeat !== 'none' ? ACCENT : '#999' }}>
+              {repeat === 'one' ? <Repeat1 size={16} /> : <Repeat size={16} />}
+            </button>
+          </div>
+          <div style={{ width: 200, display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 8 }}>
+            <button onClick={() => setMuted(m => !m)} style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: '#999' }}>
+              {muted || volume === 0 ? <VolumeX size={16} /> : <Volume2 size={16} />}
+            </button>
+            <input type="range" min={0} max={1} step={0.01} value={muted ? 0 : volume}
+              onChange={(e) => { setVolume(parseFloat(e.target.value)); setMuted(false); }}
+              style={{ width: 90, accentColor: ACCENT }} />
+          </div>
         </div>
       </div>
     </div>
   );
 };
+
+const SideItem: React.FC<{ label: string; icon: React.ReactNode; active: boolean; onClick: () => void }> = ({ label, icon, active, onClick }) => (
+  <button onClick={onClick} style={{
+    display: 'flex', alignItems: 'center', gap: 8, padding: '6px 10px', borderRadius: 4,
+    background: active ? 'rgba(194,12,12,0.18)' : 'transparent', color: active ? '#fff' : '#bbb',
+    border: 'none', cursor: 'pointer', fontSize: 12, textAlign: 'left',
+  }}>{icon}<span>{label}</span></button>
+);

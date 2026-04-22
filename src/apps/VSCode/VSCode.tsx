@@ -1,58 +1,259 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
+import Editor, { loader } from '@monaco-editor/react';
 import type { AppProps } from '@/types/app.types';
-import { Code2, RefreshCw, ExternalLink } from 'lucide-react';
+import type { FSMeta } from '@/types/fs.types';
+import { fsApi } from '@/api/fs.api';
+import {
+  Folder, FolderOpen, FileText, ChevronRight, ChevronDown,
+  X, Save, Files, Search, Plus, RefreshCw,
+} from 'lucide-react';
 
-/**
- * VS Code Web. Loads vscode.dev (Microsoft's official browser-based editor) in an iframe.
- * Note: vscode.dev requires HTTPS and may not work fully inside iframe due to its CSP,
- * so we provide a fallback "open in new tab" button.
- */
-export const VSCode: React.FC<AppProps> = () => {
-  const [src, setSrc] = useState('https://vscode.dev/');
-  const [reloadKey, setReloadKey] = useState(0);
+// Use CDN copy of Monaco to avoid bundling its workers
+loader.config({ paths: { vs: 'https://cdn.jsdelivr.net/npm/monaco-editor@0.52.0/min/vs' } });
+
+interface OpenTab {
+  uuid: string;
+  name: string;
+  language: string;
+  content: string;
+  dirty: boolean;
+  parent: string;
+}
+
+interface TreeNode {
+  meta: FSMeta;
+  expanded: boolean;
+  children?: FSMeta[];
+}
+
+function detectLanguage(name: string): string {
+  const ext = name.split('.').pop()?.toLowerCase() ?? '';
+  const map: Record<string, string> = {
+    ts: 'typescript', tsx: 'typescript', js: 'javascript', jsx: 'javascript',
+    json: 'json', md: 'markdown', html: 'html', htm: 'html', css: 'css',
+    scss: 'scss', less: 'less', xml: 'xml', yml: 'yaml', yaml: 'yaml',
+    py: 'python', java: 'java', c: 'c', cpp: 'cpp', h: 'c', hpp: 'cpp',
+    cs: 'csharp', go: 'go', rs: 'rust', php: 'php', rb: 'ruby',
+    sh: 'shell', bash: 'shell', sql: 'sql', txt: 'plaintext',
+  };
+  return map[ext] ?? 'plaintext';
+}
+
+export const VSCode: React.FC<AppProps> = ({ initialFile }) => {
+  const [tree, setTree] = useState<Map<string, TreeNode>>(new Map());
+  const [rootItems, setRootItems] = useState<FSMeta[]>([]);
+  const [tabs, setTabs] = useState<OpenTab[]>([]);
+  const [activeUuid, setActiveUuid] = useState<string | null>(null);
+  const [search, setSearch] = useState('');
+  const [view, setView] = useState<'explorer' | 'search'>('explorer');
+  const editorRef = useRef<unknown>(null);
+
+  const loadDir = useCallback(async (path: string): Promise<FSMeta[]> => {
+    const items = await fsApi.list(path);
+    return items.sort((a, b) => {
+      if (a.type !== b.type) return a.type === 'directory' ? -1 : 1;
+      return a.name.localeCompare(b.name);
+    });
+  }, []);
+
+  useEffect(() => { loadDir('/').then(setRootItems); }, [loadDir]);
+
+  useEffect(() => {
+    if (initialFile?.content !== undefined && initialFile.uuid) {
+      openFile({
+        uuid: initialFile.uuid,
+        name: initialFile.name ?? 'untitled',
+        type: 'file',
+        parent: '/',
+        size: 0,
+        mimeType: initialFile.mimeType ?? 'text/plain',
+        createdAt: 0, modifiedAt: 0,
+      });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const toggleDir = async (meta: FSMeta) => {
+    const key = meta.uuid;
+    const cur = tree.get(key);
+    if (cur && cur.expanded) {
+      const next = new Map(tree); next.set(key, { ...cur, expanded: false }); setTree(next);
+      return;
+    }
+    const path = meta.parent === '/' ? `/${meta.name}` : `${meta.parent}/${meta.name}`;
+    const children = await loadDir(path);
+    const next = new Map(tree); next.set(key, { meta, expanded: true, children }); setTree(next);
+  };
+
+  const openFile = async (meta: FSMeta) => {
+    if (tabs.find(t => t.uuid === meta.uuid)) { setActiveUuid(meta.uuid); return; }
+    const content = await fsApi.read(meta.uuid);
+    let text = content ?? '';
+    if (text.startsWith('data:')) {
+      const m = text.match(/^data:[^;]+;base64,(.*)$/);
+      if (m) { try { text = atob(m[1]); } catch { /* binary */ text = '[二进制文件无法编辑]'; } }
+    }
+    const tab: OpenTab = {
+      uuid: meta.uuid, name: meta.name, language: detectLanguage(meta.name),
+      content: text, dirty: false, parent: meta.parent,
+    };
+    setTabs(t => [...t, tab]);
+    setActiveUuid(meta.uuid);
+  };
+
+  const closeTab = (uuid: string) => {
+    const tab = tabs.find(t => t.uuid === uuid);
+    if (tab?.dirty && !confirm(`${tab.name} 有未保存的修改，确定关闭？`)) return;
+    setTabs(t => {
+      const next = t.filter(x => x.uuid !== uuid);
+      if (uuid === activeUuid) setActiveUuid(next[next.length - 1]?.uuid ?? null);
+      return next;
+    });
+  };
+
+  const saveActive = async () => {
+    const tab = tabs.find(t => t.uuid === activeUuid);
+    if (!tab) return;
+    const ok = await fsApi.write(tab.uuid, tab.content);
+    if (ok) setTabs(t => t.map(x => x.uuid === tab.uuid ? { ...x, dirty: false } : x));
+  };
+
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === 's') { e.preventDefault(); saveActive(); }
+    };
+    window.addEventListener('keydown', handler);
+    return () => window.removeEventListener('keydown', handler);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeUuid, tabs]);
+
+  const newFile = async () => {
+    const name = prompt('新建文件名：', 'untitled.txt');
+    if (!name) return;
+    const meta = await fsApi.create('/Documents', name, 'file', 'text/plain');
+    if (meta) { openFile(meta); refreshRoot(); }
+  };
+
+  const refreshRoot = () => loadDir('/').then(setRootItems);
+
+  const active = tabs.find(t => t.uuid === activeUuid);
+
+  const renderNode = (meta: FSMeta, depth: number): React.ReactNode => {
+    const node = tree.get(meta.uuid);
+    const expanded = node?.expanded ?? false;
+    const isDir = meta.type === 'directory';
+    const matchesSearch = !search || meta.name.toLowerCase().includes(search.toLowerCase());
+    if (!matchesSearch && !isDir) return null;
+    return (
+      <React.Fragment key={meta.uuid}>
+        <div onClick={() => isDir ? toggleDir(meta) : openFile(meta)}
+          style={{
+            display: 'flex', alignItems: 'center', gap: 4, padding: '2px 6px',
+            paddingLeft: 6 + depth * 12, cursor: 'pointer', fontSize: 12,
+            color: '#cccccc',
+          }}
+          onMouseEnter={e => e.currentTarget.style.background = '#2a2d2e'}
+          onMouseLeave={e => e.currentTarget.style.background = 'transparent'}>
+          {isDir ? (expanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />) : <span style={{ width: 12 }} />}
+          {isDir ? (expanded ? <FolderOpen size={14} color="#dcb67a" /> : <Folder size={14} color="#dcb67a" />) : <FileText size={14} color="#75beff" />}
+          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{meta.name}</span>
+        </div>
+        {isDir && expanded && node?.children?.map(c => renderNode(c, depth + 1))}
+      </React.Fragment>
+    );
+  };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', background: '#1e1e1e' }}>
-      <div style={{
-        display: 'flex', alignItems: 'center', gap: 8, padding: '6px 10px',
-        background: '#252526', borderBottom: '1px solid #333', flexShrink: 0,
-      }}>
-        <Code2 size={14} color="#0078d4" />
-        <span style={{ color: '#ccc', fontSize: 12, flex: 1 }}>VS Code Web — {src}</span>
-        <button
-          onClick={() => setReloadKey(k => k + 1)}
-          title="刷新"
-          style={{ background: 'transparent', border: 'none', color: '#ccc', cursor: 'pointer', padding: 4 }}
-        >
-          <RefreshCw size={13} />
+    <div style={{ display: 'flex', height: '100%', background: '#1e1e1e', color: '#cccccc', fontSize: 13, fontFamily: "'Segoe UI', system-ui" }}>
+      {/* Activity bar */}
+      <div style={{ width: 48, background: '#333333', display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '8px 0', gap: 12 }}>
+        <button onClick={() => setView('explorer')} title="资源管理器"
+          style={{ background: 'none', border: 'none', color: view === 'explorer' ? 'white' : '#888', cursor: 'pointer', borderLeft: view === 'explorer' ? '2px solid white' : '2px solid transparent', padding: 4 }}>
+          <Files size={22} />
         </button>
-        <button
-          onClick={() => window.open(src, '_blank')}
-          title="在新标签页中打开"
-          style={{ background: 'transparent', border: 'none', color: '#ccc', cursor: 'pointer', padding: 4 }}
-        >
-          <ExternalLink size={13} />
+        <button onClick={() => setView('search')} title="搜索"
+          style={{ background: 'none', border: 'none', color: view === 'search' ? 'white' : '#888', cursor: 'pointer', borderLeft: view === 'search' ? '2px solid white' : '2px solid transparent', padding: 4 }}>
+          <Search size={22} />
         </button>
-        <select
-          value={src}
-          onChange={(e) => setSrc(e.target.value)}
-          style={{
-            background: '#3c3c3c', color: '#ccc', border: '1px solid #555',
-            borderRadius: 4, fontSize: 11, padding: '2px 4px',
-          }}
-        >
-          <option value="https://vscode.dev/">vscode.dev</option>
-          <option value="https://github.dev/">github.dev</option>
-        </select>
       </div>
-      <iframe
-        key={reloadKey}
-        src={src}
-        style={{ flex: 1, border: 'none', width: '100%', background: '#1e1e1e' }}
-        sandbox="allow-scripts allow-forms allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-downloads"
-        allow="clipboard-read; clipboard-write"
-        title="VS Code Web"
-      />
+
+      {/* Side panel */}
+      <div style={{ width: 240, background: '#252526', borderRight: '1px solid #1e1e1e', display: 'flex', flexDirection: 'column' }}>
+        <div style={{ padding: '8px 12px', fontSize: 11, fontWeight: 700, color: '#bbb', textTransform: 'uppercase', display: 'flex', alignItems: 'center', gap: 6 }}>
+          <span style={{ flex: 1 }}>{view === 'explorer' ? '资源管理器' : '搜索'}</span>
+          <button onClick={newFile} title="新建文件" style={{ background: 'none', border: 'none', color: '#bbb', cursor: 'pointer' }}><Plus size={14} /></button>
+          <button onClick={refreshRoot} title="刷新" style={{ background: 'none', border: 'none', color: '#bbb', cursor: 'pointer' }}><RefreshCw size={12} /></button>
+        </div>
+        {view === 'search' && (
+          <input value={search} onChange={e => setSearch(e.target.value)} placeholder="按名称过滤"
+            style={{ margin: '0 8px 8px', padding: '4px 8px', background: '#3c3c3c', border: '1px solid #3c3c3c', color: 'white', fontSize: 12, borderRadius: 2 }} />
+        )}
+        <div style={{ flex: 1, overflowY: 'auto', overflowX: 'hidden' }}>
+          {rootItems.map(item => renderNode(item, 0))}
+        </div>
+      </div>
+
+      {/* Editor area */}
+      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+        {/* Tabs */}
+        <div style={{ display: 'flex', background: '#252526', borderBottom: '1px solid #1e1e1e', overflow: 'auto' }}>
+          {tabs.map(tab => (
+            <div key={tab.uuid} onClick={() => setActiveUuid(tab.uuid)}
+              style={{
+                display: 'flex', alignItems: 'center', gap: 6, padding: '6px 12px',
+                cursor: 'pointer', fontSize: 12,
+                background: tab.uuid === activeUuid ? '#1e1e1e' : '#2d2d2d',
+                color: tab.uuid === activeUuid ? 'white' : '#999',
+                borderRight: '1px solid #1e1e1e',
+                borderTop: tab.uuid === activeUuid ? '1px solid #007acc' : '1px solid transparent',
+              }}>
+              <FileText size={12} color="#75beff" />
+              <span>{tab.dirty ? '● ' : ''}{tab.name}</span>
+              <X size={14} onClick={(e) => { e.stopPropagation(); closeTab(tab.uuid); }}
+                style={{ marginLeft: 6, opacity: 0.6 }} />
+            </div>
+          ))}
+        </div>
+
+        {/* Editor */}
+        <div style={{ flex: 1, position: 'relative' }}>
+          {active ? (
+            <Editor
+              theme="vs-dark"
+              language={active.language}
+              value={active.content}
+              onChange={(v) => {
+                setTabs(t => t.map(x => x.uuid === active.uuid ? { ...x, content: v ?? '', dirty: true } : x));
+              }}
+              onMount={(editor) => { editorRef.current = editor; }}
+              options={{
+                fontSize: 13, minimap: { enabled: true }, scrollBeyondLastLine: false,
+                wordWrap: 'on', tabSize: 2, automaticLayout: true,
+              }}
+            />
+          ) : (
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', color: '#666', flexDirection: 'column', gap: 12 }}>
+              <Files size={64} strokeWidth={1} />
+              <div>从左侧资源管理器中选择一个文件以打开</div>
+              <div style={{ fontSize: 11, color: '#444' }}>提示：Ctrl+S 保存当前文件</div>
+            </div>
+          )}
+        </div>
+
+        {/* Status bar */}
+        <div style={{ height: 22, background: '#007acc', color: 'white', fontSize: 11, display: 'flex', alignItems: 'center', padding: '0 12px', gap: 16 }}>
+          <span>PageOS VS Code</span>
+          {active && (<>
+            <span>{active.language}</span>
+            <span>{active.dirty ? '未保存' : '已保存'}</span>
+            <button onClick={saveActive} style={{ background: 'transparent', border: 'none', color: 'white', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 4, fontSize: 11 }}>
+              <Save size={11} /> 保存 (Ctrl+S)
+            </button>
+          </>)}
+          <div style={{ flex: 1 }} />
+          <span>UTF-8</span>
+        </div>
+      </div>
     </div>
   );
 };

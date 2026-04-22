@@ -129,11 +129,11 @@ export const appRegistry: Record<string, AppDefinition> = {
   },
   'sticky-notes': {
     id: 'sticky-notes',
-    name: '便签',
+    name: '笔记',
     icon: React.createElement(StickyNote, { size: 20, color: '#FFB300' }),
     component: StickyNotes,
-    defaultWidth: 760,
-    defaultHeight: 520,
+    defaultWidth: 1000,
+    defaultHeight: 640,
     singleton: true,
   },
 };
