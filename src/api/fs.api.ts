@@ -21,7 +21,7 @@ export const fsApi = {
     });
     if (!res.ok) return null;
     const data = await res.json();
-    return data.meta ?? null;
+    return data.item ?? data.meta ?? null;
   },
 
   async read(uuid: string): Promise<string | null> {
@@ -72,7 +72,7 @@ export const fsApi = {
     });
     if (!res.ok) return null;
     const data = await res.json();
-    return data.meta ?? null;
+    return data.item ?? data.meta ?? null;
   },
 
   async upload(parent: string, name: string, content: string, mimeType: string): Promise<FSMeta | null> {
@@ -84,6 +84,6 @@ export const fsApi = {
     });
     if (!res.ok) return null;
     const data = await res.json();
-    return data.meta ?? null;
+    return data.item ?? data.meta ?? null;
   },
 };

@@ -11,6 +11,14 @@ export const Notepad: React.FC<AppProps> = ({ windowId, initialFile }) => {
   const [saving, setSaving] = useState(false);
   const setTitle = useWindowStore((s) => s.setWindowTitle);
 
+  // Reflect filename in window title when opened with an initial file
+  useEffect(() => {
+    if (initialFile?.name) {
+      setTitle(windowId, `${initialFile.name} - 记事本`);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const getLang = (name?: string, mime?: string) => {
     if (!name && !mime) return 'plaintext';
     const ext = name?.split('.').pop()?.toLowerCase() ?? '';

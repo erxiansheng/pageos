@@ -13,10 +13,17 @@ export const authApi = {
     await fetch('/api/auth/logout', { method: 'POST', credentials: 'include' });
   },
 
-  async verify(): Promise<{ ok: boolean; isFirstRun?: boolean; token?: string }> {
-    const res = await fetch('/api/auth/verify', { credentials: 'include' });
-    if (!res.ok) return { ok: false };
-    return res.json();
+  async verify(): Promise<{ ok: boolean; isFirstRun?: boolean; token?: string; error?: string }> {
+    try {
+      const res = await fetch('/api/auth/verify', { credentials: 'include' });
+      // Always try to parse JSON – even on non-2xx the server returns
+      // a structured error with isFirstRun info.
+      const data = await res.json().catch(() => null);
+      if (!data) return { ok: false, error: `HTTP ${res.status}` };
+      return data;
+    } catch (e) {
+      return { ok: false, error: e instanceof Error ? e.message : 'network error' };
+    }
   },
 
   async setPassword(password: string): Promise<{ ok: boolean; error?: string }> {

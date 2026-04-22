@@ -4,9 +4,10 @@ import { useAuthStore } from '@/store/auth.store';
 
 interface Props {
   isFirstRun: boolean;
+  bootError?: string | null;
 }
 
-export const LoginScreen: React.FC<Props> = ({ isFirstRun }) => {
+export const LoginScreen: React.FC<Props> = ({ isFirstRun, bootError }) => {
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [error, setError] = useState('');
@@ -91,6 +92,16 @@ export const LoginScreen: React.FC<Props> = ({ isFirstRun }) => {
         {isFirstRun && (
           <div style={{ textAlign: 'center', fontSize: 13, opacity: 0.8, marginBottom: 4 }}>
             欢迎使用 PageOS！请设置您的登录密码
+          </div>
+        )}
+
+        {bootError && (
+          <div style={{
+            textAlign: 'center', fontSize: 12, color: '#ffb3b3',
+            background: 'rgba(255,80,80,0.15)', padding: '6px 10px',
+            borderRadius: 6, marginBottom: 4, maxWidth: 280, wordBreak: 'break-word',
+          }}>
+            ⚠️ 后端不可用：{bootError}
           </div>
         )}
 

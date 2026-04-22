@@ -15,6 +15,7 @@ type Phase = 'boot' | 'login' | 'desktop';
 export default function App() {
   const [phase, setPhase] = useState<Phase>('boot');
   const [localFirstRun, setLocalFirstRun] = useState(false);
+  const [bootError, setBootError] = useState<string | null>(null);
 
   const { isAuthenticated, setAuthenticated, setFirstRun } = useAuthStore();
   const { settings, setSettings } = useSystemStore();
@@ -26,37 +27,42 @@ export default function App() {
   // When login screen causes isAuthenticated to become true, load settings and go to desktop
   useEffect(() => {
     if (isAuthenticated && phase === 'login') {
-      settingsApi.get().then(s => { if (s) setSettings(s as any); }).catch(() => {});
+      settingsApi.get()
+        .then(s => { if (s) setSettings(s); })
+        .catch(() => {});
       setPhase('desktop');
     }
-  }, [isAuthenticated]);
+  }, [isAuthenticated, phase, setSettings]);
 
   const handleBootComplete = async () => {
-    try {
-      const result = await authApi.verify();
-      if (result.isFirstRun) {
-        setFirstRun(true);
-        setLocalFirstRun(true);
-        setPhase('login');
-      } else if (result.ok && result.token) {
-        setAuthenticated(true, result.token);
-        try {
-          const savedSettings = await settingsApi.get();
-          if (savedSettings) setSettings(savedSettings as any);
-        } catch { /* use defaults */ }
-        setPhase('desktop');
-      } else {
-        setPhase('login');
-      }
-    } catch {
-      setPhase('login');
+    const result = await authApi.verify();
+
+    if (result.error) {
+      // backend unreachable / KV not bound — surface clear message
+      setBootError(result.error);
     }
+
+    if (result.ok && result.token) {
+      setAuthenticated(true, result.token);
+      const savedSettings = await settingsApi.get();
+      if (savedSettings) setSettings(savedSettings);
+      setPhase('desktop');
+      return;
+    }
+
+    // Not authenticated. If verify says first-run OR backend is unreachable
+    // (no isFirstRun signal at all), default to first-run UI so the user
+    // can at least set up a password instead of being stuck on a blank login.
+    const firstRun = result.isFirstRun === true || (result.error !== undefined && result.isFirstRun !== false);
+    setFirstRun(firstRun);
+    setLocalFirstRun(firstRun);
+    setPhase('login');
   };
 
   return (
     <>
       {phase === 'boot' && <BootScreen onComplete={handleBootComplete} />}
-      {phase === 'login' && <LoginScreen isFirstRun={localFirstRun} />}
+      {phase === 'login' && <LoginScreen isFirstRun={localFirstRun} bootError={bootError} />}
       {phase === 'desktop' && (
         <div style={{ width: '100vw', height: '100vh', overflow: 'hidden', position: 'relative' }}>
           <Desktop />

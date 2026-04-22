@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect, useCallback } from 'react';
 import type { AppProps } from '@/types/app.types';
 import { aiApi, type ChatMessage } from '@/api/ai.api';
 import { useSystemStore } from '@/store/system.store';
+import { settingsApi } from '@/api/settings.api';
 import { Send, Bot, Trash2, Settings } from 'lucide-react';
 
 export const AIChat: React.FC<AppProps> = (_props) => {
@@ -169,12 +170,21 @@ export const AIChat: React.FC<AppProps> = (_props) => {
 };
 
 const AIConfig: React.FC<{ onBack: () => void }> = ({ onBack }) => {
-  const { settings, setSettings } = useSystemStore();
+  const { settings, setSettings, addNotification } = useSystemStore();
   const [form, setForm] = useState({ ...settings });
+  const [saving, setSaving] = useState(false);
 
-  const save = () => {
+  const save = async () => {
+    setSaving(true);
     setSettings(form);
-    onBack();
+    const ok = await settingsApi.set(form);
+    setSaving(false);
+    if (ok) {
+      addNotification({ title: 'AI 设置已保存', type: 'success' });
+      onBack();
+    } else {
+      addNotification({ title: '保存失败', body: '无法写入服务器', type: 'error' });
+    }
   };
 
   return (
@@ -215,7 +225,9 @@ const AIConfig: React.FC<{ onBack: () => void }> = ({ onBack }) => {
       )}
 
       <div style={{ display: 'flex', gap: 8, marginTop: 16 }}>
-        <button className="btn-accent" onClick={save}>保存配置</button>
+        <button className="btn-accent" onClick={save} disabled={saving}>
+          {saving ? '保存中…' : '保存配置'}
+        </button>
         <button onClick={onBack} style={{ padding: '6px 16px', borderRadius: 4, border: '1px solid var(--win-surface-stroke)', background: 'transparent', cursor: 'pointer', color: 'var(--win-text)', fontSize: 14 }}>取消</button>
       </div>
     </div>

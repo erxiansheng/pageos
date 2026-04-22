@@ -1,10 +1,17 @@
 import type { SystemSettings } from '@/store/system.store';
 
 export const settingsApi = {
-  async get(): Promise<Partial<SystemSettings> & { exists: boolean }> {
-    const res = await fetch('/api/settings', { credentials: 'include' });
-    if (!res.ok) return { exists: false };
-    return res.json();
+  /** Returns the saved settings object, or null if nothing saved / request failed. */
+  async get(): Promise<Partial<SystemSettings> | null> {
+    try {
+      const res = await fetch('/api/settings', { credentials: 'include' });
+      if (!res.ok) return null;
+      const data = await res.json();
+      // backend shape: { ok: true, settings: {...} | null }
+      return data?.settings ?? null;
+    } catch {
+      return null;
+    }
   },
 
   async set(settings: Partial<SystemSettings>): Promise<boolean> {

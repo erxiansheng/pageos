@@ -23,8 +23,12 @@ export const Settings: React.FC<AppProps> = (_props) => {
   const save = async (newSettings: typeof settings) => {
     setSettings(newSettings);
     try {
-      await settingsApi.set(newSettings as any);
-      addNotification({ title: '设置已保存', body: '更改已应用', type: 'info' });
+      const ok = await settingsApi.set(newSettings);
+      if (ok) {
+        addNotification({ title: '设置已保存', body: '更改已应用', type: 'info' });
+      } else {
+        addNotification({ title: '保存失败', body: '无法写入服务器', type: 'warning' });
+      }
     } catch {
       addNotification({ title: '保存失败', body: '无法写入服务器', type: 'warning' });
     }
