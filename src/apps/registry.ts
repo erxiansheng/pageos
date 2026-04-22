@@ -1,0 +1,118 @@
+import React from 'react';
+import type { AppDefinition } from '@/types/app.types';
+import {
+  Folder, FileText, Image, Calculator as CalculatorIcon, Settings2,
+  Globe, MessageSquare, TerminalSquare, Play
+} from 'lucide-react';
+
+// Lazy imports for code-splitting
+const FileExplorer = React.lazy(() =>
+  import('./FileExplorer/FileExplorer').then(m => ({ default: m.FileExplorer }))
+);
+const Notepad = React.lazy(() =>
+  import('./Notepad/Notepad').then(m => ({ default: m.Notepad }))
+);
+const ImageViewer = React.lazy(() =>
+  import('./ImageViewer/ImageViewer').then(m => ({ default: m.ImageViewer }))
+);
+const Calculator = React.lazy(() =>
+  import('./Calculator/Calculator').then(m => ({ default: m.Calculator }))
+);
+const Settings = React.lazy(() =>
+  import('./Settings/Settings').then(m => ({ default: m.Settings }))
+);
+const Browser = React.lazy(() =>
+  import('./Browser/Browser').then(m => ({ default: m.Browser }))
+);
+const AIChat = React.lazy(() =>
+  import('./AIChat/AIChat').then(m => ({ default: m.AIChat }))
+);
+const Terminal = React.lazy(() =>
+  import('./Terminal/Terminal').then(m => ({ default: m.Terminal }))
+);
+const MediaPlayer = React.lazy(() =>
+  import('./MediaPlayer/MediaPlayer').then(m => ({ default: m.MediaPlayer }))
+);
+
+export const appRegistry: Record<string, AppDefinition> = {
+  'file-explorer': {
+    id: 'file-explorer',
+    name: '文件管理器',
+    icon: React.createElement(Folder, { size: 20, color: '#FFB900' }),
+    component: FileExplorer,
+    defaultWidth: 900,
+    defaultHeight: 600,
+    fileAssociations: ['directory'],
+  },
+  'notepad': {
+    id: 'notepad',
+    name: '记事本',
+    icon: React.createElement(FileText, { size: 20, color: '#4FC3F7' }),
+    component: Notepad,
+    defaultWidth: 700,
+    defaultHeight: 500,
+    fileAssociations: ['text/plain', 'application/json', 'text/javascript', 'text/typescript', 'text/html', 'text/css', 'text/markdown'],
+  },
+  'image-viewer': {
+    id: 'image-viewer',
+    name: '图片查看器',
+    icon: React.createElement(Image, { size: 20, color: '#66BB6A' }),
+    component: ImageViewer,
+    defaultWidth: 800,
+    defaultHeight: 600,
+    fileAssociations: ['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'image/svg+xml'],
+  },
+  'calculator': {
+    id: 'calculator',
+    name: '计算器',
+    icon: React.createElement(CalculatorIcon, { size: 20, color: '#9C27B0' }),
+    component: Calculator,
+    defaultWidth: 340,
+    defaultHeight: 520,
+    singleton: true,
+  },
+  'settings': {
+    id: 'settings',
+    name: '设置',
+    icon: React.createElement(Settings2, { size: 20, color: '#607D8B' }),
+    component: Settings,
+    defaultWidth: 720,
+    defaultHeight: 540,
+    singleton: true,
+  },
+  'browser': {
+    id: 'browser',
+    name: '浏览器',
+    icon: React.createElement(Globe, { size: 20, color: '#0078D4' }),
+    component: Browser,
+    defaultWidth: 1000,
+    defaultHeight: 680,
+  },
+  'ai-chat': {
+    id: 'ai-chat',
+    name: 'AI 助手',
+    icon: React.createElement(MessageSquare, { size: 20, color: '#0078D4' }),
+    component: AIChat,
+    defaultWidth: 640,
+    defaultHeight: 600,
+  },
+  'terminal': {
+    id: 'terminal',
+    name: '终端',
+    icon: React.createElement(TerminalSquare, { size: 20, color: '#4CAF50' }),
+    component: Terminal,
+    defaultWidth: 720,
+    defaultHeight: 460,
+  },
+  'media-player': {
+    id: 'media-player',
+    name: '媒体播放器',
+    icon: React.createElement(Play, { size: 20, color: '#E91E63' }),
+    component: MediaPlayer,
+    defaultWidth: 680,
+    defaultHeight: 460,
+    fileAssociations: ['video/mp4', 'video/webm', 'audio/mpeg', 'audio/ogg', 'audio/wav'],
+  },
+};
+
+export type AppId = keyof typeof appRegistry;

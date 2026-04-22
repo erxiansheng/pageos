@@ -1,0 +1,64 @@
+import type { EventContext } from '@cloudflare/workers-types';
+
+interface Env {
+  PAGE_OS_KV: KVNamespace;
+}
+
+async function sha256Hex(text: string): Promise<string> {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
+export const onRequestPost: (ctx: EventContext<Env, string, unknown>) => Promise<Response> = async ({ request, env }) => {
+  let body: { password?: string };
+  try { body = await request.json(); } catch { return Response.json({ ok: false, error: 'Invalid JSON' }, { status: 400 }); }
+
+  if (!body.password) {
+    return Response.json({ ok: false, error: 'Missing password' }, { status: 400 });
+  }
+
+  const storedHash = await env.PAGE_OS_KV.get('auth:password_hash');
+  if (!storedHash) {
+    return Response.json({ ok: false, error: 'No password set', isFirstRun: true }, { status: 401 });
+  }
+
+  const inputHash = await sha256Hex(body.password);
+  if (inputHash !== storedHash) {
+    return Response.json({ ok: false, error: 'Invalid password' }, { status: 401 });
+  }
+
+  const token = crypto.randomUUID();
+  const expiry = Date.now() + 24 * 60 * 60 * 1000; // 24h
+  await env.PAGE_OS_KV.put(`auth:session:${token}`, JSON.stringify({ expiry }), {
+    expirationTtl: 86400,
+  });
+
+  // Initialize root directories on first successful login if not existing
+  await ensureRootDirs(env.PAGE_OS_KV);
+
+  return new Response(JSON.stringify({ ok: true, token }), {
+    headers: {
+      'Content-Type': 'application/json',
+      'Set-Cookie': `session=${token}; HttpOnly; SameSite=Strict; Max-Age=86400; Path=/`,
+    },
+  });
+};
+
+async function ensureRootDirs(kv: KVNamespace) {
+  const rootIndex = await kv.get('fs:index:/');
+  if (rootIndex) return; // already initialized
+
+  const rootDirs = ['Desktop', 'Documents', 'Pictures', 'Music', 'Videos', 'Downloads'];
+  const rootUuids: string[] = [];
+
+  for (const name of rootDirs) {
+    const uuid = crypto.randomUUID();
+    const now = Date.now();
+    const meta = { uuid, name, type: 'directory', parent: '/', size: 0, mimeType: 'inode/directory', createdAt: now, modifiedAt: now };
+    await kv.put(`fs:meta:${uuid}`, JSON.stringify(meta));
+    await kv.put(`fs:index:/${name}`, JSON.stringify([]));
+    rootUuids.push(uuid);
+  }
+
+  await kv.put('fs:index:/', JSON.stringify(rootUuids));
+}
