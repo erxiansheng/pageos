@@ -3,9 +3,10 @@ import Editor, { loader } from '@monaco-editor/react';
 import type { AppProps } from '@/types/app.types';
 import type { FSMeta } from '@/types/fs.types';
 import { fsApi } from '@/api/fs.api';
+import { modal } from '@/components/Modal/Modal';
 import {
   Folder, FolderOpen, FileText, ChevronRight, ChevronDown,
-  X, Save, Files, Search, Plus, RefreshCw,
+  X, Save, Files, Search, Plus, RefreshCw, Play, SquareTerminal,
 } from 'lucide-react';
 
 // Use CDN copy of Monaco to avoid bundling its workers
@@ -47,6 +48,10 @@ export const VSCode: React.FC<AppProps> = ({ initialFile }) => {
   const [search, setSearch] = useState('');
   const [view, setView] = useState<'explorer' | 'search'>('explorer');
   const editorRef = useRef<unknown>(null);
+  const [outputOpen, setOutputOpen] = useState(false);
+  const [outputLogs, setOutputLogs] = useState<{ kind: 'log' | 'error' | 'warn' | 'info'; text: string }[]>([]);
+  const [runMode, setRunMode] = useState<'console' | 'preview'>('console');
+  const [previewSrc, setPreviewSrc] = useState<string>('');
 
   const loadDir = useCallback(async (path: string): Promise<FSMeta[]> => {
     const items = await fsApi.list(path);
@@ -101,9 +106,9 @@ export const VSCode: React.FC<AppProps> = ({ initialFile }) => {
     setActiveUuid(meta.uuid);
   };
 
-  const closeTab = (uuid: string) => {
+  const closeTab = async (uuid: string) => {
     const tab = tabs.find(t => t.uuid === uuid);
-    if (tab?.dirty && !confirm(`${tab.name} 有未保存的修改，确定关闭？`)) return;
+    if (tab?.dirty && !(await modal.confirm(`${tab.name} 有未保存的修改，确定关闭？`, { title: '未保存', danger: true, okText: '关闭' }))) return;
     setTabs(t => {
       const next = t.filter(x => x.uuid !== uuid);
       if (uuid === activeUuid) setActiveUuid(next[next.length - 1]?.uuid ?? null);
@@ -128,7 +133,7 @@ export const VSCode: React.FC<AppProps> = ({ initialFile }) => {
   }, [activeUuid, tabs]);
 
   const newFile = async () => {
-    const name = prompt('新建文件名：', 'untitled.txt');
+    const name = await modal.prompt('输入新文件名：', 'untitled.txt', { title: '新建文件' });
     if (!name) return;
     const meta = await fsApi.create('/Documents', name, 'file', 'text/plain');
     if (meta) { openFile(meta); refreshRoot(); }
@@ -136,7 +141,49 @@ export const VSCode: React.FC<AppProps> = ({ initialFile }) => {
 
   const refreshRoot = () => loadDir('/').then(setRootItems);
 
+  useEffect(() => {
+    const onMsg = (e: MessageEvent) => {
+      if (!e.data || typeof e.data !== 'object') return;
+      if (e.data.__pageosVSCode === 'console') {
+        setOutputLogs((l) => [...l, { kind: e.data.level, text: e.data.text }]);
+      }
+    };
+    window.addEventListener('message', onMsg);
+    return () => window.removeEventListener('message', onMsg);
+  }, []);
+
   const active = tabs.find(t => t.uuid === activeUuid);
+
+  const runActive = () => {
+    if (!active) return;
+    setOutputOpen(true);
+    setOutputLogs([]);
+    const lang = active.language;
+    if (lang === 'html') {
+      setRunMode('preview');
+      setPreviewSrc(active.content);
+      return;
+    }
+    if (lang === 'javascript' || lang === 'typescript') {
+      setRunMode('console');
+      const code = active.content;
+      const harness = `<!doctype html><html><head><meta charset="utf-8"></head><body><script>
+(function(){
+  function send(level, args){
+    try { parent.postMessage({ __pageosVSCode: 'console', level: level, text: Array.from(args).map(function(a){ try { return typeof a === 'object' ? JSON.stringify(a) : String(a); } catch(e){ return String(a); } }).join(' ') }, '*'); } catch(e){}
+  }
+  ['log','warn','info','error'].forEach(function(k){ var orig = console[k]; console[k] = function(){ send(k, arguments); orig && orig.apply(console, arguments); }; });
+  window.addEventListener('error', function(ev){ send('error', [ev.message + ' @ ' + ev.lineno + ':' + ev.colno]); });
+  try { new Function(${JSON.stringify(code)})(); } catch(err){ send('error', [String(err)]); }
+})();
+<\/script></body></html>`;
+      setPreviewSrc(harness);
+      return;
+    }
+    setOutputLogs([{ kind: 'error', text: `暂不支持运行 ${lang}，仅支持 html / javascript / typescript。` }]);
+  };
+
+  const canRun = !!active && (active.language === 'html' || active.language === 'javascript' || active.language === 'typescript');
 
   const renderNode = (meta: FSMeta, depth: number): React.ReactNode => {
     const node = tree.get(meta.uuid);
@@ -213,10 +260,20 @@ export const VSCode: React.FC<AppProps> = ({ initialFile }) => {
                 style={{ marginLeft: 6, opacity: 0.6 }} />
             </div>
           ))}
+          <div style={{ flex: 1 }} />
+          <button onClick={runActive} disabled={!canRun} title={canRun ? '运行当前文件' : '仅支持 HTML / JS / TS'}
+            style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '4px 12px', background: canRun ? '#16825d' : '#2d2d2d', color: canRun ? 'white' : '#666', border: 'none', cursor: canRun ? 'pointer' : 'not-allowed', fontSize: 12 }}>
+            <Play size={12} /> 运行
+          </button>
+          <button onClick={() => setOutputOpen(o => !o)} title="切换输出面板"
+            style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '4px 10px', background: '#2d2d2d', color: '#bbb', border: 'none', cursor: 'pointer', fontSize: 12 }}>
+            <SquareTerminal size={12} /> 面板
+          </button>
         </div>
 
         {/* Editor */}
-        <div style={{ flex: 1, position: 'relative' }}>
+        <div style={{ flex: 1, position: 'relative', display: 'flex', flexDirection: 'column' }}>
+          <div style={{ flex: 1, position: 'relative', overflow: 'hidden' }}>
           {active ? (
             <Editor
               theme="vs-dark"
@@ -235,7 +292,34 @@ export const VSCode: React.FC<AppProps> = ({ initialFile }) => {
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', color: '#666', flexDirection: 'column', gap: 12 }}>
               <Files size={64} strokeWidth={1} />
               <div>从左侧资源管理器中选择一个文件以打开</div>
-              <div style={{ fontSize: 11, color: '#444' }}>提示：Ctrl+S 保存当前文件</div>
+              <div style={{ fontSize: 11, color: '#444' }}>提示：Ctrl+S 保存当前文件、点击右上角▶ 运行 HTML/JS</div>
+            </div>
+          )}
+          </div>
+          {outputOpen && (
+            <div style={{ borderTop: '1px solid #2d2d2d', background: '#1e1e1e', display: 'flex', flexDirection: 'column', height: 220 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '4px 10px', background: '#252526', fontSize: 11, color: '#bbb' }}>
+                <SquareTerminal size={12} /><span style={{ flex: 1 }}>{runMode === 'preview' ? '预览' : '控制台'}</span>
+                <button onClick={() => setOutputLogs([])} style={{ background: 'none', border: 'none', color: '#bbb', cursor: 'pointer', fontSize: 11 }}>清空</button>
+                <button onClick={() => { setOutputOpen(false); setPreviewSrc(''); }} style={{ background: 'none', border: 'none', color: '#bbb', cursor: 'pointer' }}><X size={12} /></button>
+              </div>
+              {runMode === 'preview' && previewSrc ? (
+                <iframe title="vscode-preview" sandbox="allow-scripts allow-modals allow-forms" srcDoc={previewSrc} style={{ flex: 1, border: 'none', background: 'white' }} />
+              ) : (
+                <>
+                  {previewSrc && runMode === 'console' && (
+                    <iframe title="vscode-runner" sandbox="allow-scripts" srcDoc={previewSrc} style={{ display: 'none' }} />
+                  )}
+                  <div style={{ flex: 1, overflow: 'auto', padding: '6px 10px', fontFamily: 'Consolas, monospace', fontSize: 12 }}>
+                    {outputLogs.length === 0 && <div style={{ color: '#666' }}>等待运行输出…</div>}
+                    {outputLogs.map((l, i) => (
+                      <div key={i} style={{ color: l.kind === 'error' ? '#f48771' : l.kind === 'warn' ? '#dcdcaa' : '#d4d4d4', whiteSpace: 'pre-wrap' }}>
+                        {l.text}
+                      </div>
+                    ))}
+                  </div>
+                </>
+              )}
             </div>
           )}
         </div>

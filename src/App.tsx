@@ -5,6 +5,7 @@ import { Desktop } from '@/components/Desktop/Desktop';
 import { Taskbar } from '@/components/Taskbar/Taskbar';
 import { WindowManager } from '@/components/Window/WindowManager';
 import { NotificationCenter } from '@/components/Notification/NotificationCenter';
+import { ModalProvider } from '@/components/Modal/Modal';
 import { useAuthStore } from '@/store/auth.store';
 import { useSystemStore } from '@/store/system.store';
 import { authApi } from '@/api/auth.api';
@@ -60,7 +61,7 @@ export default function App() {
   };
 
   return (
-    <>
+    <ModalProvider>
       {phase === 'boot' && <BootScreen onComplete={handleBootComplete} />}
       {phase === 'login' && <LoginScreen isFirstRun={localFirstRun} bootError={bootError} />}
       {phase === 'desktop' && (
@@ -71,6 +72,6 @@ export default function App() {
           <NotificationCenter />
         </div>
       )}
-    </>
+    </ModalProvider>
   );
 }

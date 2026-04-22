@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import type { AppProps } from '@/types/app.types';
+import { modal } from '@/components/Modal/Modal';
 import {
   Plus, Search, Trash2, Star, Bold, Italic, Underline, List as ListIcon,
   ListOrdered, Heading1, Heading2, Heading3, Image as ImageIcon, Link2,
@@ -108,8 +109,8 @@ export const StickyNotes: React.FC<AppProps> = () => {
   const restoreNote = (id: string) => {
     setNotes(arr => arr.map(n => n.id === id ? { ...n, trashed: false, modifiedAt: Date.now() } : n));
   };
-  const purgeNote = (id: string) => {
-    if (!confirm('永久删除该笔记？')) return;
+  const purgeNote = async (id: string) => {
+    if (!(await modal.confirm('永久删除该笔记？', { title: '删除', danger: true, okText: '删除' }))) return;
     setNotes(arr => arr.filter(n => n.id !== id));
     if (activeId === id) setActiveId(null);
   };
@@ -119,19 +120,19 @@ export const StickyNotes: React.FC<AppProps> = () => {
     if (editorRef.current && active) updateActive({ content: editorRef.current.innerHTML });
   };
 
-  const insertImage = () => {
-    const url = prompt('图片 URL（或粘贴 data: 链接）：');
+  const insertImage = async () => {
+    const url = await modal.prompt('输入图片 URL（或粘贴 data: 链接）：', '', { title: '插入图片' });
     if (url) exec('insertImage', url);
   };
 
-  const insertLink = () => {
-    const url = prompt('链接 URL：');
+  const insertLink = async () => {
+    const url = await modal.prompt('输入链接 URL：', '', { title: '插入链接' });
     if (url) exec('createLink', url);
   };
 
-  const addTag = () => {
+  const addTag = async () => {
     if (!active) return;
-    const t = prompt('添加标签：');
+    const t = await modal.prompt('输入标签名称：', '', { title: '添加标签' });
     if (t && !active.tags.includes(t)) updateActive({ tags: [...active.tags, t] });
   };
   const removeTag = (t: string) => {
@@ -139,8 +140,8 @@ export const StickyNotes: React.FC<AppProps> = () => {
     updateActive({ tags: active.tags.filter(x => x !== t) });
   };
 
-  const addNotebook = () => {
-    const name = prompt('新建笔记本名称：');
+  const addNotebook = async () => {
+    const name = await modal.prompt('输入笔记本名称：', '', { title: '新建笔记本' });
     if (!name || notebooks.includes(name)) return;
     setNotebooks(nb => [...nb, name]);
   };

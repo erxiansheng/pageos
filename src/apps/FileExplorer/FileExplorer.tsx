@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import type { AppProps } from '@/types/app.types';
 import type { FSMeta } from '@/types/fs.types';
 import { fsApi } from '@/api/fs.api';
@@ -6,6 +6,7 @@ import { useFSStore } from '@/store/fs.store';
 import { useContextMenu } from '@/hooks/useContextMenu';
 import { useOpenApp } from '@/hooks/useOpenApp';
 import { ContextMenu } from '@/components/ContextMenu/ContextMenu';
+import { modal } from '@/components/Modal/Modal';
 import {
   ChevronRight, ChevronLeft, Home, Grid, List, Upload, Trash2, RotateCcw,
 } from 'lucide-react';
@@ -68,6 +69,30 @@ export const FileExplorer: React.FC<AppProps> = ({ initialPath }) => {
   const { menu, open: openMenu, close: closeMenu } = useContextMenu();
   const openApp = useOpenApp();
   const inTrash = path === TRASH_PATH;
+  const renameTimerRef = useRef<number | null>(null);
+  const justOpenedRef = useRef<number>(0);
+
+  const cancelRenameTimer = () => {
+    if (renameTimerRef.current) { clearTimeout(renameTimerRef.current); renameTimerRef.current = null; }
+  };
+
+  const handleItemClick = (item: FSMeta) => {
+    cancelRenameTimer();
+    // If already selected & not just freshly opened (anti dblclick), schedule rename
+    if (selected === item.uuid && !inTrash && Date.now() - justOpenedRef.current > 700) {
+      renameTimerRef.current = window.setTimeout(() => {
+        setRenaming(item.uuid); setNewName(item.name);
+      }, 600);
+    } else {
+      setSelected(item.uuid);
+    }
+  };
+
+  const handleItemDoubleClick = (item: FSMeta) => {
+    cancelRenameTimer();
+    justOpenedRef.current = Date.now();
+    if (!inTrash) openItem(item);
+  };
 
   const loadDir = useCallback(async (p: string) => {
     setLoading(true);
@@ -114,11 +139,11 @@ export const FileExplorer: React.FC<AppProps> = ({ initialPath }) => {
     refresh();
   };
   const purgeItem = async (item: FSMeta) => {
-    if (!confirm(`永久删除「${item.name}」？此操作不可恢复。`)) return;
+    if (!(await modal.confirm(`永久删除「${item.name}」？此操作不可恢复。`, { title: '永久删除', danger: true, okText: '删除' }))) return;
     await fsApi.delete(item.uuid); refresh();
   };
   const emptyTrash = async () => {
-    if (!confirm('清空回收站？所有内容将被永久删除。')) return;
+    if (!(await modal.confirm('清空回收站？所有内容将被永久删除。', { title: '清空回收站', danger: true, okText: '清空' }))) return;
     for (const it of items) await fsApi.delete(it.uuid);
     refresh();
   };
@@ -132,7 +157,7 @@ export const FileExplorer: React.FC<AppProps> = ({ initialPath }) => {
         { divider: true },
         { label: '永久删除', icon: '🗑️', danger: true, onClick: () => purgeItem(item) },
         { divider: true },
-        { label: '属性', icon: 'ℹ️', onClick: () => alert(`${item.name}\n原位置: ${item.originalParent ?? '未知'}`) },
+        { label: '属性', icon: 'ℹ️', onClick: () => modal.alert(`${item.name}\n原位置: ${item.originalParent ?? '未知'}`, { title: '属性' }) },
       ]);
       return;
     }
@@ -146,7 +171,7 @@ export const FileExplorer: React.FC<AppProps> = ({ initialPath }) => {
       { label: '删除（移到回收站）', icon: '🗑️', danger: true, onClick: () => moveToTrash(item) },
       { divider: true },
       { label: '属性', icon: 'ℹ️',
-        onClick: () => alert(`名称: ${item.name}\n路径: ${item.parent}/${item.name}\n类型: ${item.type === 'directory' ? '文件夹' : item.mimeType}\n大小: ${(item.size / 1024).toFixed(1)} KB\n创建: ${new Date(item.createdAt).toLocaleString('zh-CN')}\n修改: ${new Date(item.modifiedAt).toLocaleString('zh-CN')}`) },
+        onClick: () => modal.alert(`名称: ${item.name}\n路径: ${item.parent}/${item.name}\n类型: ${item.type === 'directory' ? '文件夹' : item.mimeType}\n大小: ${(item.size / 1024).toFixed(1)} KB\n创建: ${new Date(item.createdAt).toLocaleString('zh-CN')}\n修改: ${new Date(item.modifiedAt).toLocaleString('zh-CN')}`, { title: '属性' }) },
     ]);
   };
 
@@ -187,7 +212,7 @@ export const FileExplorer: React.FC<AppProps> = ({ initialPath }) => {
     if (inTrash) return;
     const files = Array.from(e.dataTransfer.files);
     for (const file of files) {
-      if (file.size > 25 * 1024 * 1024) { alert(`${file.name} 超过 25MB 限制`); continue; }
+      if (file.size > 25 * 1024 * 1024) { modal.alert(`${file.name} 超过 25MB 限制`); continue; }
       const reader = new FileReader();
       await new Promise<void>((resolve) => {
         reader.onload = async () => {
@@ -206,7 +231,7 @@ export const FileExplorer: React.FC<AppProps> = ({ initialPath }) => {
     input.onchange = async () => {
       const files = Array.from(input.files ?? []);
       for (const file of files) {
-        if (file.size > 25 * 1024 * 1024) { alert(`${file.name} 超过 25MB`); continue; }
+        if (file.size > 25 * 1024 * 1024) { modal.alert(`${file.name} 超过 25MB`); continue; }
         const reader = new FileReader();
         await new Promise<void>((res) => {
           reader.onload = async () => {
@@ -318,8 +343,8 @@ export const FileExplorer: React.FC<AppProps> = ({ initialPath }) => {
                 const isImage = item.type === 'file' && item.mimeType.startsWith('image/');
                 return (
                   <div key={item.uuid}
-                    onClick={(e) => { e.stopPropagation(); setSelected(item.uuid); }}
-                    onDoubleClick={() => inTrash ? null : openItem(item)}
+                    onClick={(e) => { e.stopPropagation(); handleItemClick(item); }}
+                    onDoubleClick={() => handleItemDoubleClick(item)}
                     onContextMenu={(e) => handleItemRightClick(e, item)}
                     style={{
                       display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4,
@@ -351,8 +376,8 @@ export const FileExplorer: React.FC<AppProps> = ({ initialPath }) => {
                   const isImage = item.type === 'file' && item.mimeType.startsWith('image/');
                   return (
                     <tr key={item.uuid}
-                      onClick={() => setSelected(item.uuid)}
-                      onDoubleClick={() => inTrash ? null : openItem(item)}
+                      onClick={() => handleItemClick(item)}
+                      onDoubleClick={() => handleItemDoubleClick(item)}
                       onContextMenu={(e) => handleItemRightClick(e, item)}
                       style={{ background: selected === item.uuid ? 'rgba(0,120,212,0.12)' : 'transparent', cursor: 'pointer' }}>
                       <td style={{ padding: 6, display: 'flex', alignItems: 'center', gap: 8 }}>

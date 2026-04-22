@@ -259,3 +259,59 @@ textarea:focus {
   box-shadow: 0 0 0 2px rgba(0,120,212,0.15);
 }
 
+/* ============ Modal (alert/confirm/prompt) ============ */
+.pageos-modal-overlay {
+  position: fixed; inset: 0;
+  background: rgba(0,0,0,0.32);
+  display: flex; align-items: center; justify-content: center;
+  z-index: 10000; animation: fadeIn 0.12s ease;
+  backdrop-filter: blur(2px);
+}
+.pageos-modal {
+  min-width: 320px; max-width: 480px;
+  background: #ffffff;
+  color: #1a1a1a;
+  border-radius: 10px;
+  box-shadow: 0 18px 50px rgba(0,0,0,0.35), 0 4px 12px rgba(0,0,0,0.18);
+  padding: 20px 22px 14px;
+  animation: win-open 0.18s cubic-bezier(0.25,0.8,0.25,1) both;
+  border: 1px solid rgba(0,0,0,0.06);
+}
+.dark-theme .pageos-modal { background: #2a2a2a; color: #f0f0f0; border-color: rgba(255,255,255,0.08); }
+.pageos-modal-title { font-size: 15px; font-weight: 600; margin-bottom: 8px; }
+.pageos-modal-body { font-size: 13px; line-height: 1.5; white-space: pre-wrap; word-break: break-word; }
+.pageos-modal-input {
+  width: 100%; margin-top: 12px; padding: 6px 10px;
+  border: 1px solid rgba(0,0,0,0.18); border-radius: 4px; font-size: 13px;
+  background: #fff; color: #1a1a1a; outline: none;
+}
+.pageos-modal-input:focus { border-color: var(--win-accent); box-shadow: 0 0 0 2px rgba(0,120,212,0.18); }
+.dark-theme .pageos-modal-input { background: #1f1f1f; color: #f0f0f0; border-color: rgba(255,255,255,0.18); }
+.pageos-modal-actions { margin-top: 18px; display: flex; justify-content: flex-end; gap: 8px; }
+.pageos-modal-btn {
+  min-width: 76px; padding: 5px 14px; font-size: 13px;
+  border-radius: 4px; cursor: pointer;
+  border: 1px solid rgba(0,0,0,0.16); background: #f5f5f5; color: #1a1a1a;
+  transition: background 0.12s;
+}
+.pageos-modal-btn:hover { background: #ececec; }
+.pageos-modal-btn.primary { background: var(--win-accent); color: white; border-color: var(--win-accent); }
+.pageos-modal-btn.primary:hover { background: var(--win-accent-light); }
+.pageos-modal-btn.primary.danger { background: #c42b1c; border-color: #c42b1c; }
+.pageos-modal-btn.primary.danger:hover { background: #d4382a; }
+.dark-theme .pageos-modal-btn { background: #3a3a3a; color: #f0f0f0; border-color: rgba(255,255,255,0.18); }
+.dark-theme .pageos-modal-btn:hover { background: #4a4a4a; }
+
+/* ============ Tray flyout panel ============ */
+.tray-flyout {
+  position: fixed; bottom: 56px; right: 8px;
+  min-width: 260px; max-width: 340px;
+  background: var(--win-surface);
+  backdrop-filter: var(--win-blur); -webkit-backdrop-filter: var(--win-blur);
+  border: 1px solid var(--win-surface-stroke);
+  border-radius: 10px; padding: 14px;
+  box-shadow: 0 10px 28px rgba(0,0,0,0.35);
+  color: var(--win-text); z-index: 9001;
+  animation: startmenu-in 0.14s ease;
+}
+

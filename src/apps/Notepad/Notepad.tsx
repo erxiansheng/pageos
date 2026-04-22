@@ -3,6 +3,7 @@ import type { AppProps } from '@/types/app.types';
 import Editor from '@monaco-editor/react';
 import { fsApi } from '@/api/fs.api';
 import { useWindowStore } from '@/store/window.store';
+import { modal } from '@/components/Modal/Modal';
 
 export const Notepad: React.FC<AppProps> = ({ windowId, initialFile }) => {
   const [content, setContent] = useState<string>(initialFile?.content ?? '');
@@ -48,7 +49,7 @@ export const Notepad: React.FC<AppProps> = ({ windowId, initialFile }) => {
   const save = async () => {
     if (!fileMeta?.uuid) {
       // New file - prompt name
-      const name = window.prompt('另存为:', fileMeta?.name ?? '新文件.txt');
+      const name = await modal.prompt('输入文件名称：', fileMeta?.name ?? '新文件.txt', { title: '另存为' });
       if (!name) return;
       setSaving(true);
       const meta = await fsApi.create('/Desktop', name, 'file', 'text/plain');
@@ -92,7 +93,7 @@ export const Notepad: React.FC<AppProps> = ({ windowId, initialFile }) => {
           {saving ? '保存中...' : `保存 (Ctrl+S)`}
         </button>
         <button onClick={async () => {
-          const name = window.prompt('另存为:', fileMeta?.name ?? '未命名.txt');
+          const name = await modal.prompt('输入文件名称：', fileMeta?.name ?? '未命名.txt', { title: '另存为' });
           if (!name) return;
           const meta = await fsApi.create('/Desktop', name, 'file', 'text/plain');
           if (meta) { await fsApi.write(meta.uuid, content); setFileMeta({ uuid: meta.uuid, name, content, mimeType: 'text/plain' }); setTitle(windowId, `${name} - 记事本`); setModified(false); }

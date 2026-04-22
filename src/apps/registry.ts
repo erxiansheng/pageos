@@ -2,8 +2,9 @@ import React from 'react';
 import type { AppDefinition } from '@/types/app.types';
 import {
   Folder, FileText, Image, Calculator as CalculatorIcon, Settings2,
-  Globe, MessageSquare, TerminalSquare, Play, Code2, StickyNote
+  Globe, MessageSquare,
 } from 'lucide-react';
+import { VSCodeIcon, TerminalIcon, NotesIcon, MusicIcon } from '@/components/Icons/AppIcons';
 
 // Lazy imports for code-splitting
 const FileExplorer = React.lazy(() =>
@@ -105,24 +106,24 @@ export const appRegistry: Record<string, AppDefinition> = {
   'terminal': {
     id: 'terminal',
     name: '终端',
-    icon: React.createElement(TerminalSquare, { size: 20, color: '#4CAF50' }),
+    icon: React.createElement(TerminalIcon, { size: 20 }),
     component: Terminal,
     defaultWidth: 720,
     defaultHeight: 460,
   },
   'media-player': {
     id: 'media-player',
-    name: '媒体播放器',
-    icon: React.createElement(Play, { size: 20, color: '#E91E63' }),
+    name: '云音乐',
+    icon: React.createElement(MusicIcon, { size: 20 }),
     component: MediaPlayer,
-    defaultWidth: 720,
-    defaultHeight: 540,
+    defaultWidth: 900,
+    defaultHeight: 600,
     fileAssociations: ['video/mp4', 'video/webm', 'audio/mpeg', 'audio/ogg', 'audio/wav'],
   },
   'vscode': {
     id: 'vscode',
     name: 'VS Code',
-    icon: React.createElement(Code2, { size: 20, color: '#007ACC' }),
+    icon: React.createElement(VSCodeIcon, { size: 20 }),
     component: VSCode,
     defaultWidth: 1100,
     defaultHeight: 720,
@@ -130,7 +131,7 @@ export const appRegistry: Record<string, AppDefinition> = {
   'sticky-notes': {
     id: 'sticky-notes',
     name: '笔记',
-    icon: React.createElement(StickyNote, { size: 20, color: '#FFB300' }),
+    icon: React.createElement(NotesIcon, { size: 20 }),
     component: StickyNotes,
     defaultWidth: 1000,
     defaultHeight: 640,

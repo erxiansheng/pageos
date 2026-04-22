@@ -23,7 +23,10 @@ const PANEL_BG = '#1a1a1a';
 const SIDEBAR_BG = '#0f0f0f';
 
 export const MediaPlayer: React.FC<AppProps> = ({ initialFile }) => {
-  const mediaRef = useRef<HTMLVideoElement & HTMLAudioElement>(null);
+  const audioRef = useRef<HTMLAudioElement>(null);
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const mediaEl = (): (HTMLAudioElement | HTMLVideoElement | null) =>
+    (current?.isVideo ? videoRef.current : audioRef.current);
 
   const [section, setSection] = useState<Section>('local');
   const [search, setSearch] = useState('');
@@ -74,20 +77,23 @@ export const MediaPlayer: React.FC<AppProps> = ({ initialFile }) => {
   }, [favorites]);
 
   useEffect(() => {
-    if (current && mediaRef.current) {
-      mediaRef.current.src = current.url;
-      mediaRef.current.load();
-      mediaRef.current.play().then(() => setPlaying(true)).catch(() => setPlaying(false));
+    const el = mediaEl();
+    if (current && el) {
+      el.src = current.url;
+      el.load();
+      el.play().then(() => setPlaying(true)).catch(() => setPlaying(false));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentIdx]);
+  }, [currentIdx, current?.isVideo]);
 
   useEffect(() => {
-    if (mediaRef.current) {
-      mediaRef.current.volume = volume;
-      mediaRef.current.muted = muted;
+    const el = mediaEl();
+    if (el) {
+      el.volume = volume;
+      el.muted = muted;
     }
-  }, [volume, muted]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [volume, muted, current?.isVideo]);
 
   const playFromLib = async (meta: FSMeta) => {
     const content = await fsApi.read(meta.uuid);
@@ -107,9 +113,10 @@ export const MediaPlayer: React.FC<AppProps> = ({ initialFile }) => {
   };
 
   const togglePlay = () => {
-    if (!mediaRef.current || !current) return;
-    if (playing) { mediaRef.current.pause(); setPlaying(false); }
-    else { mediaRef.current.play(); setPlaying(true); }
+    const el = mediaEl();
+    if (!el || !current) return;
+    if (playing) { el.pause(); setPlaying(false); }
+    else { el.play(); setPlaying(true); }
   };
 
   const playNext = useCallback(() => {
@@ -124,12 +131,14 @@ export const MediaPlayer: React.FC<AppProps> = ({ initialFile }) => {
 
   const playPrev = () => {
     if (playlist.length === 0) return;
-    if (mediaRef.current && mediaRef.current.currentTime > 3) { mediaRef.current.currentTime = 0; return; }
+    const el = mediaEl();
+    if (el && el.currentTime > 3) { el.currentTime = 0; return; }
     setCurrentIdx(idx => (idx === 0 ? playlist.length - 1 : idx - 1));
   };
 
   const onEnded = () => {
-    if (repeat === 'one' && mediaRef.current) { mediaRef.current.currentTime = 0; mediaRef.current.play(); return; }
+    const el = mediaEl();
+    if (repeat === 'one' && el) { el.currentTime = 0; el.play(); return; }
     playNext();
   };
 
@@ -200,10 +209,13 @@ export const MediaPlayer: React.FC<AppProps> = ({ initialFile }) => {
                   const isCurrent = !!current && (current.uuid === row.id || current.id === row.id);
                   return (
                     <tr key={row.id}
-                      onDoubleClick={() => {
+                      onClick={() => {
                         if (row.meta) { playFromLib(row.meta); return; }
                         const i = playlist.findIndex(p => p.id === row.id);
-                        if (i >= 0) setCurrentIdx(i);
+                        if (i >= 0) {
+                          if (i === currentIdx) togglePlay();
+                          else setCurrentIdx(i);
+                        }
                       }}
                       style={{ cursor: 'pointer', background: isCurrent ? 'rgba(194,12,12,0.12)' : (idx % 2 ? '#1f1f1f' : 'transparent') }}>
                       <td style={{ padding: '6px 10px', width: 32, color: '#888', textAlign: 'center' }}>{(idx + 1).toString().padStart(2, '0')}</td>
@@ -223,20 +235,24 @@ export const MediaPlayer: React.FC<AppProps> = ({ initialFile }) => {
           </div>
         </div>
 
+        {/* Always-mounted audio so currentIdx changes drive playback even before the cover panel renders */}
+        <audio ref={audioRef} style={{ display: 'none' }}
+          onTimeUpdate={() => { const el = audioRef.current; if (el && !current?.isVideo) setCurrentTime(el.currentTime); }}
+          onDurationChange={() => { const el = audioRef.current; if (el && !current?.isVideo) setDuration(el.duration); }}
+          onPlay={() => { if (!current?.isVideo) setPlaying(true); }}
+          onPause={() => { if (!current?.isVideo) setPlaying(false); }}
+          onEnded={() => { if (!current?.isVideo) onEnded(); }} />
+
         {current && (
           <div style={{ width: 240, background: SIDEBAR_BG, padding: 16, borderLeft: '1px solid #2a2a2a',
             display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}>
             {isVideo ? (
-              <video ref={mediaRef as React.RefObject<HTMLVideoElement>} style={{ width: '100%', borderRadius: 6 }}
-                onTimeUpdate={() => setCurrentTime(mediaRef.current!.currentTime)}
-                onDurationChange={() => setDuration(mediaRef.current!.duration)}
+              <video ref={videoRef} style={{ width: '100%', borderRadius: 6 }}
+                onTimeUpdate={() => setCurrentTime(videoRef.current!.currentTime)}
+                onDurationChange={() => setDuration(videoRef.current!.duration)}
                 onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={onEnded} />
             ) : (
               <>
-                <audio ref={mediaRef as React.RefObject<HTMLAudioElement>}
-                  onTimeUpdate={() => setCurrentTime(mediaRef.current!.currentTime)}
-                  onDurationChange={() => setDuration(mediaRef.current!.duration)}
-                  onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={onEnded} />
                 <div style={{ width: 180, height: 180, borderRadius: '50%',
                   background: `radial-gradient(circle at 50% 50%, #444 0%, #222 70%, #111 100%)`,
                   border: '12px solid #0a0a0a', display: 'flex', alignItems: 'center', justifyContent: 'center',
@@ -259,7 +275,7 @@ export const MediaPlayer: React.FC<AppProps> = ({ initialFile }) => {
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
           <span style={{ fontSize: 10, color: '#888', minWidth: 40, textAlign: 'right' }}>{fmt(currentTime)}</span>
           <input type="range" min={0} max={duration || 100} value={currentTime} step={0.1}
-            onChange={(e) => { const t = parseFloat(e.target.value); setCurrentTime(t); if (mediaRef.current) mediaRef.current.currentTime = t; }}
+            onChange={(e) => { const t = parseFloat(e.target.value); setCurrentTime(t); const el = mediaEl(); if (el) el.currentTime = t; }}
             style={{ flex: 1, accentColor: ACCENT }} disabled={!current} />
           <span style={{ fontSize: 10, color: '#888', minWidth: 40 }}>{fmt(duration)}</span>
         </div>
