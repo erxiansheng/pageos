@@ -1,7 +1,8 @@
 import type { EventContext } from '@cloudflare/workers-types';
+import { getKV } from '../_middleware';
 
 interface Env {
-  PAGE_OS_KV: KVNamespace;
+  PAGE_OS_KV?: KVNamespace;
 }
 
 async function sha256Hex(text: string): Promise<string> {
@@ -9,17 +10,20 @@ async function sha256Hex(text: string): Promise<string> {
   return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
 }
 
-async function isAuthed(request: Request, env: Env): Promise<boolean> {
+async function isAuthed(request: Request, kv: KVNamespace): Promise<boolean> {
   const cookie = request.headers.get('Cookie') ?? '';
   const match = cookie.match(/session=([^;]+)/);
   if (!match?.[1]) return false;
-  const data = await env.PAGE_OS_KV.get(`auth:session:${match[1]}`);
+  const data = await kv.get(`auth:session:${match[1]}`);
   if (!data) return false;
   const session = JSON.parse(data);
   return Date.now() <= session.expiry;
 }
 
 export const onRequestPost: (ctx: EventContext<Env, string, unknown>) => Promise<Response> = async ({ request, env }) => {
+  const kv = getKV(env);
+  if (!kv) return Response.json({ ok: false, error: 'KV not bound' }, { status: 500 });
+
   let body: { password?: string };
   try { body = await request.json(); } catch { return Response.json({ ok: false, error: 'Invalid JSON' }, { status: 400 }); }
 
@@ -28,16 +32,16 @@ export const onRequestPost: (ctx: EventContext<Env, string, unknown>) => Promise
   }
 
   // Allow first-run (no password set) OR authenticated session to change password
-  const existingHash = await env.PAGE_OS_KV.get('auth:password_hash');
+  const existingHash = await kv.get('auth:password_hash');
   const isFirstRun = !existingHash;
-  const authed = await isAuthed(request, env);
+  const authed = await isAuthed(request, kv);
 
   if (!isFirstRun && !authed) {
     return Response.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
   }
 
   const hash = await sha256Hex(body.password);
-  await env.PAGE_OS_KV.put('auth:password_hash', hash);
+  await kv.put('auth:password_hash', hash);
 
   return Response.json({ ok: true });
 };

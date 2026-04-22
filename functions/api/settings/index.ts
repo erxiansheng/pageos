@@ -2,15 +2,16 @@ import type { EventContext } from '@cloudflare/workers-types';
 import { requireAuth } from '../_middleware';
 
 interface Env {
-  PAGE_OS_KV: KVNamespace;
+  PAGE_OS_KV?: KVNamespace;
 }
 
 export const onRequest: (ctx: EventContext<Env, string, unknown>) => Promise<Response> = async ({ request, env }) => {
   const auth = await requireAuth(request, env);
   if (auth instanceof Response) return auth;
+  const kv = auth.kv;
 
   if (request.method === 'GET') {
-    const data = await env.PAGE_OS_KV.get('settings:system');
+    const data = await kv.get('settings:system');
     return Response.json({ ok: true, settings: data ? JSON.parse(data) : null });
   }
 
@@ -18,7 +19,7 @@ export const onRequest: (ctx: EventContext<Env, string, unknown>) => Promise<Res
     let body: Record<string, unknown>;
     try { body = await request.json(); } catch { return Response.json({ ok: false, error: 'Invalid JSON' }, { status: 400 }); }
 
-    await env.PAGE_OS_KV.put('settings:system', JSON.stringify(body));
+    await kv.put('settings:system', JSON.stringify(body));
     return Response.json({ ok: true });
   }
 

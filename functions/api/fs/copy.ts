@@ -2,12 +2,13 @@ import type { EventContext } from '@cloudflare/workers-types';
 import { requireAuth } from '../_middleware';
 
 interface Env {
-  PAGE_OS_KV: KVNamespace;
+  PAGE_OS_KV?: KVNamespace;
 }
 
 export const onRequestPost: (ctx: EventContext<Env, string, unknown>) => Promise<Response> = async ({ request, env }) => {
   const auth = await requireAuth(request, env);
   if (auth instanceof Response) return auth;
+  const kv = auth.kv;
 
   let body: { uuid?: string; targetParent?: string };
   try { body = await request.json(); } catch { return Response.json({ ok: false, error: 'Invalid JSON' }, { status: 400 }); }
@@ -16,7 +17,7 @@ export const onRequestPost: (ctx: EventContext<Env, string, unknown>) => Promise
     return Response.json({ ok: false, error: 'Missing fields' }, { status: 400 });
   }
 
-  const metaData = await env.PAGE_OS_KV.get(`fs:meta:${body.uuid}`);
+  const metaData = await kv.get(`fs:meta:${body.uuid}`);
   if (!metaData) return Response.json({ ok: false, error: 'Source not found' }, { status: 404 });
 
   const sourceMeta = JSON.parse(metaData);
@@ -31,22 +32,20 @@ export const onRequestPost: (ctx: EventContext<Env, string, unknown>) => Promise
     name: `${sourceMeta.name} (副本)`,
   };
 
-  await env.PAGE_OS_KV.put(`fs:meta:${newUuid}`, JSON.stringify(newMeta));
+  await kv.put(`fs:meta:${newUuid}`, JSON.stringify(newMeta));
 
-  // Copy content if file
   if (sourceMeta.type === 'file') {
-    const content = await env.PAGE_OS_KV.get(`fs:content:${body.uuid}`);
+    const content = await kv.get(`fs:content:${body.uuid}`);
     if (content !== null) {
-      await env.PAGE_OS_KV.put(`fs:content:${newUuid}`, content);
+      await kv.put(`fs:content:${newUuid}`, content);
     }
   }
 
-  // Update target parent index
   const indexKey = `fs:index:${body.targetParent}`;
-  const existing = await env.PAGE_OS_KV.get(indexKey);
+  const existing = await kv.get(indexKey);
   const uuids: string[] = existing ? JSON.parse(existing) : [];
   uuids.push(newUuid);
-  await env.PAGE_OS_KV.put(indexKey, JSON.stringify(uuids));
+  await kv.put(indexKey, JSON.stringify(uuids));
 
   return Response.json({ ok: true, item: newMeta });
 };

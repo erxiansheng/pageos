@@ -1,14 +1,16 @@
 import type { EventContext } from '@cloudflare/workers-types';
+import { getKV } from '../_middleware';
 
 interface Env {
-  PAGE_OS_KV: KVNamespace;
+  PAGE_OS_KV?: KVNamespace;
 }
 
 export const onRequestPost: (ctx: EventContext<Env, string, unknown>) => Promise<Response> = async ({ request, env }) => {
+  const kv = getKV(env);
   const cookie = request.headers.get('Cookie') ?? '';
   const match = cookie.match(/session=([^;]+)/);
-  if (match?.[1]) {
-    await env.PAGE_OS_KV.delete(`auth:session:${match[1]}`);
+  if (kv && match?.[1]) {
+    await kv.delete(`auth:session:${match[1]}`);
   }
   return new Response(JSON.stringify({ ok: true }), {
     headers: {

@@ -2,7 +2,7 @@ import type { EventContext } from '@cloudflare/workers-types';
 import { requireAuth } from '../_middleware';
 
 interface Env {
-  PAGE_OS_KV: KVNamespace;
+  PAGE_OS_KV?: KVNamespace;
 }
 
 interface AIChatRequest {
@@ -17,6 +17,7 @@ interface AIChatRequest {
 export const onRequestPost: (ctx: EventContext<Env, string, unknown>) => Promise<Response> = async ({ request, env }) => {
   const auth = await requireAuth(request, env);
   if (auth instanceof Response) return auth;
+  const kv = auth.kv;
 
   let body: AIChatRequest;
   try { body = await request.json(); } catch { return Response.json({ ok: false, error: 'Invalid JSON' }, { status: 400 }); }
@@ -26,7 +27,7 @@ export const onRequestPost: (ctx: EventContext<Env, string, unknown>) => Promise
   }
 
   // Load settings from KV for fallback config
-  const settingsData = await env.PAGE_OS_KV.get('settings:system');
+  const settingsData = await kv.get('settings:system');
   const stored = settingsData ? JSON.parse(settingsData) : {};
 
   const provider = body.provider || stored.aiProvider || 'openai';

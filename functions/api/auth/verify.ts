@@ -1,20 +1,20 @@
 import type { EventContext } from '@cloudflare/workers-types';
+import { getKV } from '../_middleware';
 
 interface Env {
-  PAGE_OS_KV: KVNamespace;
+  PAGE_OS_KV?: KVNamespace;
 }
 
 export const onRequestGet: (ctx: EventContext<Env, string, unknown>) => Promise<Response> = async ({ request, env }) => {
-  // Defensive: if KV binding is missing the function would throw 500.
-  // Surface a clear JSON error so the client can show a useful message.
-  if (!env.PAGE_OS_KV) {
+  const kv = getKV(env);
+  if (!kv) {
     return Response.json(
       { ok: false, isFirstRun: false, error: 'KV namespace PAGE_OS_KV is not bound on this deployment.' },
       { status: 500 },
     );
   }
 
-  const hash = await env.PAGE_OS_KV.get('auth:password_hash');
+  const hash = await kv.get('auth:password_hash');
   const isFirstRun = !hash;
 
   const cookie = request.headers.get('Cookie') ?? '';
@@ -25,15 +25,14 @@ export const onRequestGet: (ctx: EventContext<Env, string, unknown>) => Promise<
     return Response.json({ ok: false, isFirstRun });
   }
 
-  const sessionData = await env.PAGE_OS_KV.get(`auth:session:${token}`);
+  const sessionData = await kv.get(`auth:session:${token}`);
   if (!sessionData) {
-    // session cookie present but invalid – still report first-run status correctly
     return Response.json({ ok: false, isFirstRun });
   }
 
   const session = JSON.parse(sessionData);
   if (Date.now() > session.expiry) {
-    await env.PAGE_OS_KV.delete(`auth:session:${token}`);
+    await kv.delete(`auth:session:${token}`);
     return Response.json({ ok: false, isFirstRun });
   }
 

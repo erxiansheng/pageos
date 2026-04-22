@@ -1,7 +1,8 @@
 import type { EventContext } from '@cloudflare/workers-types';
+import { getKV } from '../_middleware';
 
 interface Env {
-  PAGE_OS_KV: KVNamespace;
+  PAGE_OS_KV?: KVNamespace;
 }
 
 async function sha256Hex(text: string): Promise<string> {
@@ -10,6 +11,9 @@ async function sha256Hex(text: string): Promise<string> {
 }
 
 export const onRequestPost: (ctx: EventContext<Env, string, unknown>) => Promise<Response> = async ({ request, env }) => {
+  const kv = getKV(env);
+  if (!kv) return Response.json({ ok: false, error: 'KV not bound' }, { status: 500 });
+
   let body: { password?: string };
   try { body = await request.json(); } catch { return Response.json({ ok: false, error: 'Invalid JSON' }, { status: 400 }); }
 
@@ -17,7 +21,7 @@ export const onRequestPost: (ctx: EventContext<Env, string, unknown>) => Promise
     return Response.json({ ok: false, error: 'Missing password' }, { status: 400 });
   }
 
-  const storedHash = await env.PAGE_OS_KV.get('auth:password_hash');
+  const storedHash = await kv.get('auth:password_hash');
   if (!storedHash) {
     return Response.json({ ok: false, error: 'No password set', isFirstRun: true }, { status: 401 });
   }
@@ -29,12 +33,12 @@ export const onRequestPost: (ctx: EventContext<Env, string, unknown>) => Promise
 
   const token = crypto.randomUUID();
   const expiry = Date.now() + 24 * 60 * 60 * 1000; // 24h
-  await env.PAGE_OS_KV.put(`auth:session:${token}`, JSON.stringify({ expiry }), {
+  await kv.put(`auth:session:${token}`, JSON.stringify({ expiry }), {
     expirationTtl: 86400,
   });
 
   // Initialize root directories on first successful login if not existing
-  await ensureRootDirs(env.PAGE_OS_KV);
+  await ensureRootDirs(kv);
 
   return new Response(JSON.stringify({ ok: true, token }), {
     headers: {

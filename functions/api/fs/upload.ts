@@ -2,7 +2,7 @@ import type { EventContext } from '@cloudflare/workers-types';
 import { requireAuth } from '../_middleware';
 
 interface Env {
-  PAGE_OS_KV: KVNamespace;
+  PAGE_OS_KV?: KVNamespace;
 }
 
 const MAX_UPLOAD_SIZE = 25 * 1024 * 1024; // 25 MB
@@ -10,6 +10,7 @@ const MAX_UPLOAD_SIZE = 25 * 1024 * 1024; // 25 MB
 export const onRequestPost: (ctx: EventContext<Env, string, unknown>) => Promise<Response> = async ({ request, env }) => {
   const auth = await requireAuth(request, env);
   if (auth instanceof Response) return auth;
+  const kv = auth.kv;
 
   let body: { parent?: string; name?: string; content?: string; mimeType?: string };
   try { body = await request.json(); } catch { return Response.json({ ok: false, error: 'Invalid JSON' }, { status: 400 }); }
@@ -38,15 +39,14 @@ export const onRequestPost: (ctx: EventContext<Env, string, unknown>) => Promise
     modifiedAt: now,
   };
 
-  await env.PAGE_OS_KV.put(`fs:meta:${uuid}`, JSON.stringify(meta));
-  await env.PAGE_OS_KV.put(`fs:content:${uuid}`, body.content);
+  await kv.put(`fs:meta:${uuid}`, JSON.stringify(meta));
+  await kv.put(`fs:content:${uuid}`, body.content);
 
-  // Update parent index
   const indexKey = `fs:index:${body.parent}`;
-  const existing = await env.PAGE_OS_KV.get(indexKey);
+  const existing = await kv.get(indexKey);
   const uuids: string[] = existing ? JSON.parse(existing) : [];
   uuids.push(uuid);
-  await env.PAGE_OS_KV.put(indexKey, JSON.stringify(uuids));
+  await kv.put(indexKey, JSON.stringify(uuids));
 
   return Response.json({ ok: true, item: meta });
 };
