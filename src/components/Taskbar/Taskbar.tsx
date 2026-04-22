@@ -3,12 +3,17 @@ import { useWindowStore } from '@/store/window.store';
 import { StartMenu } from '@/components/StartMenu/StartMenu';
 import { SystemTray } from './SystemTray';
 import { appRegistry } from '@/apps/registry';
+import { ContextMenu } from '@/components/ContextMenu/ContextMenu';
+import { useContextMenu } from '@/hooks/useContextMenu';
 
 export const Taskbar: React.FC = () => {
   const windows = useWindowStore((s) => s.windows);
   const activeWindowId = useWindowStore((s) => s.activeWindowId);
   const { restoreWindow, minimizeWindow, focusWindow } = useWindowStore();
+  const closeWindow = useWindowStore((s) => s.closeWindow);
+  const minimizeAll = (ids: string[]) => ids.forEach((id) => minimizeWindow(id));
   const [showStart, setShowStart] = useState(false);
+  const { menu, open: openMenu, close: closeMenu } = useContextMenu();
 
   const runningApps = windows.filter((w) => !w.isClosing);
 
@@ -75,18 +80,36 @@ export const Taskbar: React.FC = () => {
           {groups.map(([appId, wins]) => {
             const def = appRegistry[appId];
             if (!def) return null;
-            // Active window = topmost non-minimized of this app, otherwise first window
             const visible = wins.filter(w => w.state !== 'minimized').sort((a, b) => b.zIndex - a.zIndex);
             const target = visible[0] ?? wins[0];
             const isActive = target.id === activeWindowId;
+            const onContext = (e: React.MouseEvent) => {
+              e.preventDefault(); e.stopPropagation();
+              const ids = wins.map((w) => w.id);
+              const allMin = wins.every((w) => w.state === 'minimized');
+              openMenu(e, [
+                { label: def.name, icon: '📦', disabled: true, onClick: () => {} },
+                { divider: true },
+                { label: '新建窗口', icon: '➕', onClick: () => focusWindow(target.id) },
+                { label: allMin ? '还原全部' : '最小化全部', icon: allMin ? '🗖' : '🗕',
+                  onClick: () => allMin ? ids.forEach(restoreWindow) : minimizeAll(ids) },
+                { divider: true },
+                { label: wins.length > 1 ? `关闭全部 (${wins.length})` : '关闭窗口', icon: '❌', danger: true,
+                  onClick: () => ids.forEach(closeWindow) },
+              ]);
+            };
             return (
               <button
                 key={appId}
                 className={`taskbar-icon dock-icon${isActive ? ' active' : ' running'}`}
-                title={def.name}
+                title={`${def.name}${wins.length > 1 ? ` (${wins.length})` : ''}`}
                 onClick={() => handleTaskClick(target.id, target.state)}
+                onContextMenu={onContext}
               >
                 <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{def.icon}</span>
+                {wins.length > 1 && (
+                  <span style={{ position: 'absolute', top: 2, right: 2, fontSize: 9, color: 'white', background: 'rgba(0,0,0,0.5)', borderRadius: 6, padding: '0 4px' }}>{wins.length}</span>
+                )}
               </button>
             );
           })}
@@ -96,6 +119,7 @@ export const Taskbar: React.FC = () => {
           <SystemTray />
         </div>
       </div>
+      {menu && <ContextMenu {...menu} onClose={closeMenu} />}
     </>
   );
 };

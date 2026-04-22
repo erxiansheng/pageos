@@ -2,6 +2,20 @@ import type { FSMeta } from '@/types/fs.types';
 
 const BASE = '/api/fs';
 
+/** Build a non-conflicting filename in `parent`, e.g. "file.txt" -> "file (2).txt" */
+async function uniqueName(parent: string, desired: string): Promise<string> {
+  const items = await fsApi.list(parent);
+  if (!items.some((i) => i.name === desired)) return desired;
+  const dot = desired.lastIndexOf('.');
+  const stem = dot > 0 ? desired.slice(0, dot) : desired;
+  const ext = dot > 0 ? desired.slice(dot) : '';
+  for (let n = 2; n < 1000; n++) {
+    const cand = `${stem} (${n})${ext}`;
+    if (!items.some((i) => i.name === cand)) return cand;
+  }
+  return `${stem} (${Date.now()})${ext}`;
+}
+
 export const fsApi = {
   async list(path: string): Promise<FSMeta[]> {
     const res = await fetch(`${BASE}/list?path=${encodeURIComponent(path)}`, {
@@ -13,10 +27,11 @@ export const fsApi = {
   },
 
   async create(parent: string, name: string, type: 'file' | 'directory', mimeType = 'text/plain'): Promise<FSMeta | null> {
+    const finalName = await uniqueName(parent, name);
     const res = await fetch(`${BASE}/create`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ parent, name, type, mimeType }),
+      body: JSON.stringify({ parent, name: finalName, type, mimeType }),
       credentials: 'include',
     });
     if (!res.ok) return null;
@@ -76,10 +91,11 @@ export const fsApi = {
   },
 
   async upload(parent: string, name: string, content: string, mimeType: string): Promise<FSMeta | null> {
+    const finalName = await uniqueName(parent, name);
     const res = await fetch(`${BASE}/upload`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ parent, name, content, mimeType }),
+      body: JSON.stringify({ parent, name: finalName, content, mimeType }),
       credentials: 'include',
     });
     if (!res.ok) return null;

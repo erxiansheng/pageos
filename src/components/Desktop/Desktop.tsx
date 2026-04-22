@@ -88,7 +88,7 @@ export const Desktop: React.FC = () => {
         <DesktopIcon icon="💻" label="我的电脑" onOpen={() => openApp('file-explorer')} />
         <DesktopIcon icon="🤖" label="AI 助手" onOpen={() => openApp('ai-chat')} />
         <DesktopIcon icon="⚙️" label="设置" onOpen={() => openApp('settings')} />
-        <DesktopIcon icon="🗑️" label="回收站" onOpen={() => {}} />
+        <DesktopIcon icon="🗝️" label="回收站" onOpen={() => openApp('file-explorer', { initialPath: '/Recycle Bin' })} />
 
         {/* Dynamic desktop files */}
         {items.map((item) => (
@@ -112,6 +112,7 @@ const DesktopFileIcon: React.FC<{ item: FSMeta; onRefresh: () => void }> = ({ it
 
   const getEmoji = () => {
     if (item.type === 'directory') return '📁';
+    if (item.mimeType === 'application/x-pageos-shortcut' || item.name.endsWith('.lnk')) return '🔗';
     if (item.mimeType.startsWith('image/')) return '🖼️';
     if (item.mimeType.startsWith('video/')) return '🎬';
     if (item.mimeType.startsWith('audio/')) return '🎵';
@@ -125,6 +126,14 @@ const DesktopFileIcon: React.FC<{ item: FSMeta; onRefresh: () => void }> = ({ it
       return;
     }
     const mimeType = item.mimeType;
+    // PageOS shortcut: read JSON, open referenced app
+    if (mimeType === 'application/x-pageos-shortcut' || item.name.endsWith('.lnk')) {
+      const content = await fsApi.read(item.uuid);
+      try {
+        const sc = JSON.parse(content ?? '{}');
+        if (sc.appId) { openApp(sc.appId); return; }
+      } catch { /* fall through to text open */ }
+    }
     if (mimeType.startsWith('image/')) {
       const content = await fsApi.read(item.uuid);
       openApp('image-viewer', { initialFile: { uuid: item.uuid, name: item.name, content, mimeType } });

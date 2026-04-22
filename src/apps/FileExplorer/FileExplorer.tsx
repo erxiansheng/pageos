@@ -257,13 +257,7 @@ export const FileExplorer: React.FC<AppProps> = ({ initialPath }) => {
       }}>
         {ROOT_DIRS.map(({ path: p, label, icon }) => (
           <button key={p} onClick={() => navigate(p)}
-            style={{
-              display: 'flex', alignItems: 'center', gap: 8,
-              width: '100%', padding: '6px 12px', borderRadius: 6,
-              background: path === p ? 'rgba(0,120,212,0.12)' : 'transparent',
-              border: 'none', cursor: 'pointer',
-              color: '#222', fontSize: 13, textAlign: 'left',
-            }}>
+            className={`fe-side-btn${path === p ? ' active' : ''}`}>
             <span>{icon}</span><span>{label}</span>
           </button>
         ))}
@@ -305,10 +299,20 @@ export const FileExplorer: React.FC<AppProps> = ({ initialPath }) => {
             })}
           </div>
           {inTrash ? (
-            <button onClick={emptyTrash} disabled={items.length === 0}
-              style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '4px 10px', borderRadius: 4, border: '1px solid #d13438', background: items.length ? '#d13438' : '#eee', color: items.length ? 'white' : '#999', cursor: items.length ? 'pointer' : 'not-allowed', fontSize: 12 }}>
-              <Trash2 size={13} />清空回收站
-            </button>
+            <>
+              <button onClick={async () => {
+                if (!items.length) return;
+                if (!(await modal.confirm(`还原全部 ${items.length} 项到原位置？`, { title: '还原', okText: '还原' }))) return;
+                for (const it of items) await restoreFromTrash(it);
+              }} disabled={items.length === 0}
+                style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '4px 10px', borderRadius: 4, border: '1px solid #2da44e', background: items.length ? '#2da44e' : '#eee', color: items.length ? 'white' : '#999', cursor: items.length ? 'pointer' : 'not-allowed', fontSize: 12 }}>
+                <RotateCcw size={13} />还原全部
+              </button>
+              <button onClick={emptyTrash} disabled={items.length === 0}
+                style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '4px 10px', borderRadius: 4, border: '1px solid #d13438', background: items.length ? '#d13438' : '#eee', color: items.length ? 'white' : '#999', cursor: items.length ? 'pointer' : 'not-allowed', fontSize: 12 }}>
+                <Trash2 size={13} />清空回收站
+              </button>
+            </>
           ) : (
             <button onClick={handleUploadClick}
               style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '4px 10px', borderRadius: 4, border: '1px solid #ccc', background: 'white', cursor: 'pointer', color: '#222', fontSize: 12 }}>
