@@ -1,6 +1,6 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import type { WindowInstance } from '@/types/window.types';
-import { Minus, Square, X, Maximize2 } from 'lucide-react';
+import { Minus, Square, X, Maximize2, Maximize } from 'lucide-react';
 
 interface Props {
   window: WindowInstance;
@@ -14,6 +14,26 @@ interface Props {
 export const TitleBar: React.FC<Props> = ({
   window: win, onMouseDown, onClose, onMinimize, onMaximize, isMaximized
 }) => {
+  const [isFullscreen, setIsFullscreen] = useState(false);
+
+  useEffect(() => {
+    const handler = () => setIsFullscreen(!!document.fullscreenElement);
+    document.addEventListener('fullscreenchange', handler);
+    return () => document.removeEventListener('fullscreenchange', handler);
+  }, []);
+
+  const toggleFullscreen = async () => {
+    try {
+      if (document.fullscreenElement) {
+        await document.exitFullscreen();
+      } else {
+        await document.documentElement.requestFullscreen();
+      }
+    } catch (err) {
+      console.warn('Fullscreen toggle failed:', err);
+    }
+  };
+
   return (
     <div
       style={{
@@ -44,6 +64,9 @@ export const TitleBar: React.FC<Props> = ({
 
       {/* Window controls */}
       <div style={{ display: 'flex', alignItems: 'center' }} onMouseDown={(e) => e.stopPropagation()}>
+        <button className="titlebar-btn" onClick={toggleFullscreen} title={isFullscreen ? '退出全屏 (F11)' : '全屏 (F11)'}>
+          <Maximize size={11} />
+        </button>
         <button className="titlebar-btn" onClick={onMinimize} title="最小化">
           <Minus size={10} />
         </button>

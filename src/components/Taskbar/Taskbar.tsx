@@ -86,6 +86,9 @@ export const Taskbar: React.FC = () => {
             { id: 'file-explorer', icon: '💻', label: '文件资源管理器' },
             { id: 'notepad',       icon: '📝', label: '记事本' },
             { id: 'browser',       icon: '🌐', label: '浏览器' },
+            { id: 'vscode',        icon: '💻', label: 'VS Code' },
+            { id: 'sticky-notes',  icon: '📌', label: '便签' },
+            { id: 'media-player',  icon: '🎵', label: '媒体播放器' },
             { id: 'ai-chat',       icon: '🤖', label: 'AI 助手' },
             { id: 'terminal',      icon: '⌨️', label: '终端' },
           ].map(({ id, icon, label }) => {
@@ -94,7 +97,7 @@ export const Taskbar: React.FC = () => {
             return (
               <button
                 key={id}
-                className={`taskbar-icon${isActive ? ' active' : running ? ' running' : ''}`}
+                className={`taskbar-icon dock-icon${isActive ? ' active' : running ? ' running' : ''}`}
                 title={label}
                 onClick={() => running ? handleTaskClick(running.id, running.state) : openApp(id)}
               >
@@ -105,17 +108,17 @@ export const Taskbar: React.FC = () => {
 
           {/* Divider for running apps not in pinned list */}
           {runningApps.some(
-            (w) => !['file-explorer','notepad','browser','ai-chat','terminal'].includes(w.appId)
+            (w) => !['file-explorer','notepad','browser','vscode','sticky-notes','media-player','ai-chat','terminal'].includes(w.appId)
           ) && (
             <div style={{ width: 1, height: 20, background: 'rgba(255,255,255,0.15)', margin: '0 4px' }} />
           )}
 
           {runningApps
-            .filter((w) => !['file-explorer','notepad','browser','ai-chat','terminal'].includes(w.appId))
+            .filter((w) => !['file-explorer','notepad','browser','vscode','sticky-notes','media-player','ai-chat','terminal'].includes(w.appId))
             .map((win) => (
               <button
                 key={win.id}
-                className={`taskbar-icon${win.id === activeWindowId ? ' active' : ' running'}`}
+                className={`taskbar-icon dock-icon${win.id === activeWindowId ? ' active' : ' running'}`}
                 title={win.title}
                 onClick={() => handleTaskClick(win.id, win.state)}
               >

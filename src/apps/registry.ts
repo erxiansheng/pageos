@@ -2,7 +2,7 @@ import React from 'react';
 import type { AppDefinition } from '@/types/app.types';
 import {
   Folder, FileText, Image, Calculator as CalculatorIcon, Settings2,
-  Globe, MessageSquare, TerminalSquare, Play
+  Globe, MessageSquare, TerminalSquare, Play, Code2, StickyNote
 } from 'lucide-react';
 
 // Lazy imports for code-splitting
@@ -32,6 +32,12 @@ const Terminal = React.lazy(() =>
 );
 const MediaPlayer = React.lazy(() =>
   import('./MediaPlayer/MediaPlayer').then(m => ({ default: m.MediaPlayer }))
+);
+const VSCode = React.lazy(() =>
+  import('./VSCode/VSCode').then(m => ({ default: m.VSCode }))
+);
+const StickyNotes = React.lazy(() =>
+  import('./StickyNotes/StickyNotes').then(m => ({ default: m.StickyNotes }))
 );
 
 export const appRegistry: Record<string, AppDefinition> = {
@@ -109,9 +115,26 @@ export const appRegistry: Record<string, AppDefinition> = {
     name: '媒体播放器',
     icon: React.createElement(Play, { size: 20, color: '#E91E63' }),
     component: MediaPlayer,
-    defaultWidth: 680,
-    defaultHeight: 460,
+    defaultWidth: 720,
+    defaultHeight: 540,
     fileAssociations: ['video/mp4', 'video/webm', 'audio/mpeg', 'audio/ogg', 'audio/wav'],
+  },
+  'vscode': {
+    id: 'vscode',
+    name: 'VS Code',
+    icon: React.createElement(Code2, { size: 20, color: '#007ACC' }),
+    component: VSCode,
+    defaultWidth: 1100,
+    defaultHeight: 720,
+  },
+  'sticky-notes': {
+    id: 'sticky-notes',
+    name: '便签',
+    icon: React.createElement(StickyNote, { size: 20, color: '#FFB300' }),
+    component: StickyNotes,
+    defaultWidth: 760,
+    defaultHeight: 520,
+    singleton: true,
   },
 };
 

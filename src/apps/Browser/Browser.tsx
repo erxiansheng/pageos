@@ -1,21 +1,75 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import type { AppProps } from '@/types/app.types';
-import { Globe, RefreshCw, ArrowLeft, ArrowRight, Home, AlertTriangle } from 'lucide-react';
+import { Globe, RefreshCw, ArrowLeft, ArrowRight, Home, AlertTriangle, Star, StarOff, X } from 'lucide-react';
+
+interface Bookmark {
+  id: string;
+  title: string;
+  url: string;
+}
+
+const BOOKMARKS_KEY = 'pageos:browser:bookmarks';
+const HOME_URL = 'https://www.baidu.com';
+
+function loadBookmarks(): Bookmark[] {
+  try {
+    const raw = localStorage.getItem(BOOKMARKS_KEY);
+    if (raw) return JSON.parse(raw);
+  } catch { /* ignore */ }
+  return [
+    { id: '1', title: '百度', url: 'https://www.baidu.com' },
+    { id: '2', title: 'GitHub', url: 'https://github.com' },
+    { id: '3', title: 'Bing', url: 'https://www.bing.com' },
+  ];
+}
+
+function saveBookmarks(bm: Bookmark[]) {
+  try { localStorage.setItem(BOOKMARKS_KEY, JSON.stringify(bm)); } catch { /* ignore */ }
+}
 
 export const Browser: React.FC<AppProps> = (_props) => {
-  const [url, setUrl] = useState('https://www.bing.com');
-  const [inputUrl, setInputUrl] = useState('https://www.bing.com');
+  const [url, setUrl] = useState(HOME_URL);
+  const [inputUrl, setInputUrl] = useState(HOME_URL);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(false);
+  const [bookmarks, setBookmarks] = useState<Bookmark[]>(() => loadBookmarks());
+  const [showBmPanel, setShowBmPanel] = useState(false);
   const iframeRef = useRef<HTMLIFrameElement>(null);
+
+  useEffect(() => { saveBookmarks(bookmarks); }, [bookmarks]);
 
   const navigate = (target: string) => {
     let u = target.trim();
-    if (!u.startsWith('http://') && !u.startsWith('https://')) u = 'https://' + u;
+    if (!u) return;
+    if (!u.startsWith('http://') && !u.startsWith('https://')) {
+      if (/^[\w.-]+\.[a-z]{2,}/i.test(u)) {
+        u = 'https://' + u;
+      } else {
+        u = `https://www.baidu.com/s?wd=${encodeURIComponent(u)}`;
+      }
+    }
     setUrl(u);
     setInputUrl(u);
     setLoading(true);
     setError(false);
+  };
+
+  const isBookmarked = bookmarks.some(b => b.url === url);
+
+  const toggleBookmark = () => {
+    if (isBookmarked) {
+      setBookmarks(prev => prev.filter(b => b.url !== url));
+    } else {
+      const title = (() => {
+        try { return new URL(url).hostname.replace(/^www\./, ''); }
+        catch { return url; }
+      })();
+      setBookmarks(prev => [...prev, { id: crypto.randomUUID(), title, url }]);
+    }
+  };
+
+  const removeBookmark = (id: string) => {
+    setBookmarks(prev => prev.filter(b => b.id !== id));
   };
 
   return (
@@ -27,18 +81,22 @@ export const Browser: React.FC<AppProps> = (_props) => {
         background: 'rgba(0,0,0,0.02)', flexShrink: 0,
       }}>
         <button onClick={() => iframeRef.current?.contentWindow?.history.back()}
+          title="后退"
           style={{ padding: 4, background: 'transparent', border: 'none', cursor: 'pointer', color: 'var(--win-text)' }}>
           <ArrowLeft size={16} />
         </button>
         <button onClick={() => iframeRef.current?.contentWindow?.history.forward()}
+          title="前进"
           style={{ padding: 4, background: 'transparent', border: 'none', cursor: 'pointer', color: 'var(--win-text)' }}>
           <ArrowRight size={16} />
         </button>
         <button onClick={() => { setLoading(true); setError(false); iframeRef.current?.contentWindow?.location.reload(); }}
+          title="刷新"
           style={{ padding: 4, background: 'transparent', border: 'none', cursor: 'pointer', color: 'var(--win-text)' }}>
           <RefreshCw size={14} />
         </button>
-        <button onClick={() => navigate('https://www.bing.com')}
+        <button onClick={() => navigate(HOME_URL)}
+          title="主页（百度）"
           style={{ padding: 4, background: 'transparent', border: 'none', cursor: 'pointer', color: 'var(--win-text)' }}>
           <Home size={16} />
         </button>
@@ -52,13 +110,74 @@ export const Browser: React.FC<AppProps> = (_props) => {
         >
           <Globe size={12} style={{ opacity: 0.5, flexShrink: 0 }} />
           <input
-            type="url"
+            type="text"
             value={inputUrl}
             onChange={(e) => setInputUrl(e.target.value)}
+            placeholder="搜索或输入网址"
             style={{ flex: 1, border: 'none', background: 'transparent', outline: 'none', fontSize: 13, color: 'var(--win-text)' }}
           />
         </form>
+        <button onClick={toggleBookmark}
+          title={isBookmarked ? '取消收藏' : '添加收藏'}
+          style={{ padding: 4, background: 'transparent', border: 'none', cursor: 'pointer', color: isBookmarked ? '#f7a800' : 'var(--win-text)' }}>
+          {isBookmarked ? <Star size={14} fill="#f7a800" /> : <StarOff size={14} />}
+        </button>
+        <button onClick={() => setShowBmPanel(v => !v)}
+          title="收藏夹"
+          style={{ padding: '4px 8px', background: showBmPanel ? 'rgba(0,120,212,0.15)' : 'transparent', border: 'none', cursor: 'pointer', color: 'var(--win-text)', borderRadius: 4, fontSize: 12 }}>
+          ★ 收藏夹
+        </button>
       </div>
+
+      {/* Bookmarks bar */}
+      <div style={{
+        display: 'flex', alignItems: 'center', gap: 4, padding: '4px 8px', overflowX: 'auto',
+        borderBottom: '1px solid var(--win-surface-stroke)', background: 'rgba(0,0,0,0.015)',
+        flexShrink: 0, fontSize: 12,
+      }}>
+        {bookmarks.length === 0 && (
+          <span style={{ color: 'var(--win-text-secondary)', padding: '2px 6px' }}>暂无收藏</span>
+        )}
+        {bookmarks.map(b => (
+          <button
+            key={b.id}
+            onClick={() => navigate(b.url)}
+            title={b.url}
+            style={{
+              display: 'flex', alignItems: 'center', gap: 4,
+              padding: '3px 8px', background: 'transparent', border: 'none', borderRadius: 4,
+              cursor: 'pointer', color: 'var(--win-text)', fontSize: 12,
+              whiteSpace: 'nowrap', flexShrink: 0,
+            }}
+            onMouseEnter={(e) => (e.currentTarget.style.background = 'rgba(0,0,0,0.05)')}
+            onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
+          >
+            <Globe size={11} style={{ opacity: 0.6 }} />
+            {b.title}
+          </button>
+        ))}
+      </div>
+
+      {/* Bookmarks management panel */}
+      {showBmPanel && (
+        <div style={{
+          padding: '8px 12px', background: 'var(--win-surface-2)',
+          borderBottom: '1px solid var(--win-surface-stroke)', maxHeight: 200, overflowY: 'auto',
+        }}>
+          <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 6, color: 'var(--win-text)' }}>管理收藏夹</div>
+          {bookmarks.map(b => (
+            <div key={b.id} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '4px 0', fontSize: 12 }}>
+              <Globe size={12} style={{ opacity: 0.5 }} />
+              <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: 'var(--win-text)' }}>
+                {b.title} <span style={{ color: 'var(--win-text-secondary)' }}>— {b.url}</span>
+              </span>
+              <button onClick={() => removeBookmark(b.id)} title="删除" style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: '#c42b1c' }}>
+                <X size={12} />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
 
       {/* Warning banner */}
       <div style={{
@@ -67,7 +186,7 @@ export const Browser: React.FC<AppProps> = (_props) => {
         fontSize: 11, color: '#b37a00', flexShrink: 0,
       }}>
         <AlertTriangle size={12} />
-        部分网站由于 X-Frame-Options/CSP 限制可能无法正常显示。推荐打开允许嵌入的网站。
+        部分网站因 X-Frame-Options/CSP 限制无法嵌入显示，可在地址栏直接输入关键字搜索。
       </div>
 
       {/* Loading indicator */}
@@ -83,8 +202,7 @@ export const Browser: React.FC<AppProps> = (_props) => {
             <div style={{ fontWeight: 500, marginBottom: 4 }}>无法加载此页面</div>
             <div style={{ fontSize: 12 }}>该网站可能禁止了嵌入显示</div>
           </div>
-          <button onClick={() => window.open(url, '_blank')}
-            className="btn-accent">
+          <button onClick={() => window.open(url, '_blank')} className="btn-accent">
             在新标签页中打开
           </button>
         </div>

@@ -141,18 +141,42 @@
   border-radius: 6px;
   cursor: pointer;
   color: white;
-  transition: background 0.1s;
+  transition: background 0.15s ease, transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1);
+  border: none;
+  background: transparent;
 }
-.taskbar-icon:hover { background: rgba(255,255,255,0.1); }
+.taskbar-icon:hover { background: rgba(255,255,255,0.15); }
+
+/* Dock-style hover scaling for pinned/running app buttons */
+.dock-icon:hover {
+  transform: translateY(-3px) scale(1.18);
+  background: rgba(255,255,255,0.18);
+  box-shadow: 0 4px 12px rgba(0,0,0,0.35);
+}
+.dock-icon:active {
+  transform: translateY(-1px) scale(1.05);
+  transition: transform 0.05s linear;
+}
 .taskbar-icon.active::after {
   content:''; position:absolute; bottom:2px; left:50%;
   transform:translateX(-50%); width:16px; height:3px;
   background:var(--win-accent); border-radius:2px;
+  transition: width 0.15s ease;
 }
 .taskbar-icon.running::after {
   content:''; position:absolute; bottom:2px; left:50%;
   transform:translateX(-50%); width:6px; height:3px;
   background:rgba(255,255,255,0.6); border-radius:2px;
+  transition: width 0.15s ease;
+}
+.dock-icon.active:hover::after,
+.dock-icon.running:hover::after {
+  width: 20px;
+}
+
+@keyframes progress {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(100%); }
 }
 
 .context-menu {
