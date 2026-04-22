@@ -1,5 +1,5 @@
-import type { EventContext } from '@cloudflare/workers-types';
-import { getKV } from '../_middleware';
+﻿import type { EventContext } from '@cloudflare/workers-types';
+import { getKV, jsonResponse } from '../_middleware';
 
 interface Env {
   PAGE_OS_KV?: KVNamespace;
@@ -8,7 +8,7 @@ interface Env {
 export const onRequestGet: (ctx: EventContext<Env, string, unknown>) => Promise<Response> = async ({ request, env }) => {
   const kv = getKV(env);
   if (!kv) {
-    return Response.json(
+    return jsonResponse(
       { ok: false, isFirstRun: false, error: 'KV namespace PAGE_OS_KV is not bound on this deployment.' },
       { status: 500 },
     );
@@ -22,19 +22,19 @@ export const onRequestGet: (ctx: EventContext<Env, string, unknown>) => Promise<
   const token = match?.[1];
 
   if (!token) {
-    return Response.json({ ok: false, isFirstRun });
+    return jsonResponse({ ok: false, isFirstRun });
   }
 
   const sessionData = await kv.get(`auth:session:${token}`);
   if (!sessionData) {
-    return Response.json({ ok: false, isFirstRun });
+    return jsonResponse({ ok: false, isFirstRun });
   }
 
   const session = JSON.parse(sessionData);
   if (Date.now() > session.expiry) {
     await kv.delete(`auth:session:${token}`);
-    return Response.json({ ok: false, isFirstRun });
+    return jsonResponse({ ok: false, isFirstRun });
   }
 
-  return Response.json({ ok: true, token, isFirstRun: false });
+  return jsonResponse({ ok: true, token, isFirstRun: false });
 };

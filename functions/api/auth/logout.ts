@@ -1,4 +1,4 @@
-import type { EventContext } from '@cloudflare/workers-types';
+﻿import type { EventContext } from '@cloudflare/workers-types';
 import { getKV } from '../_middleware';
 
 interface Env {

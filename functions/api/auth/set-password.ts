@@ -1,5 +1,5 @@
-import type { EventContext } from '@cloudflare/workers-types';
-import { getKV } from '../_middleware';
+﻿import type { EventContext } from '@cloudflare/workers-types';
+import { getKV, jsonResponse } from '../_middleware';
 
 interface Env {
   PAGE_OS_KV?: KVNamespace;
@@ -22,13 +22,13 @@ async function isAuthed(request: Request, kv: KVNamespace): Promise<boolean> {
 
 export const onRequestPost: (ctx: EventContext<Env, string, unknown>) => Promise<Response> = async ({ request, env }) => {
   const kv = getKV(env);
-  if (!kv) return Response.json({ ok: false, error: 'KV not bound' }, { status: 500 });
+  if (!kv) return jsonResponse({ ok: false, error: 'KV not bound' }, { status: 500 });
 
   let body: { password?: string };
-  try { body = await request.json(); } catch { return Response.json({ ok: false, error: 'Invalid JSON' }, { status: 400 }); }
+  try { body = await request.json(); } catch { return jsonResponse({ ok: false, error: 'Invalid JSON' }, { status: 400 }); }
 
   if (!body.password) {
-    return Response.json({ ok: false, error: 'Missing password' }, { status: 400 });
+    return jsonResponse({ ok: false, error: 'Missing password' }, { status: 400 });
   }
 
   // Allow first-run (no password set) OR authenticated session to change password
@@ -37,11 +37,11 @@ export const onRequestPost: (ctx: EventContext<Env, string, unknown>) => Promise
   const authed = await isAuthed(request, kv);
 
   if (!isFirstRun && !authed) {
-    return Response.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
+    return jsonResponse({ ok: false, error: 'Unauthorized' }, { status: 401 });
   }
 
   const hash = await sha256Hex(body.password);
   await kv.put('auth:password_hash', hash);
 
-  return Response.json({ ok: true });
+  return jsonResponse({ ok: true });
 };

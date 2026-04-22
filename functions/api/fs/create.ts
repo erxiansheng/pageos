@@ -1,5 +1,5 @@
-import type { EventContext } from '@cloudflare/workers-types';
-import { requireAuth } from '../_middleware';
+﻿import type { EventContext } from '@cloudflare/workers-types';
+import { requireAuth, jsonResponse } from '../_middleware';
 
 interface Env {
   PAGE_OS_KV?: KVNamespace;
@@ -11,10 +11,10 @@ export const onRequestPost: (ctx: EventContext<Env, string, unknown>) => Promise
   const kv = auth.kv;
 
   let body: { parent?: string; name?: string; type?: string };
-  try { body = await request.json(); } catch { return Response.json({ ok: false, error: 'Invalid JSON' }, { status: 400 }); }
+  try { body = await request.json(); } catch { return jsonResponse({ ok: false, error: 'Invalid JSON' }, { status: 400 }); }
 
   if (!body.parent || !body.name || !body.type) {
-    return Response.json({ ok: false, error: 'Missing fields' }, { status: 400 });
+    return jsonResponse({ ok: false, error: 'Missing fields' }, { status: 400 });
   }
 
   // Sanitize name to prevent path traversal
@@ -48,5 +48,5 @@ export const onRequestPost: (ctx: EventContext<Env, string, unknown>) => Promise
     await kv.put(`fs:index:${dirPath}`, JSON.stringify([]));
   }
 
-  return Response.json({ ok: true, item: meta });
+  return jsonResponse({ ok: true, item: meta });
 };

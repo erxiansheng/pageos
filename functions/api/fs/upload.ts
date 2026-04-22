@@ -1,5 +1,5 @@
-import type { EventContext } from '@cloudflare/workers-types';
-import { requireAuth } from '../_middleware';
+﻿import type { EventContext } from '@cloudflare/workers-types';
+import { requireAuth, jsonResponse } from '../_middleware';
 
 interface Env {
   PAGE_OS_KV?: KVNamespace;
@@ -13,17 +13,17 @@ export const onRequestPost: (ctx: EventContext<Env, string, unknown>) => Promise
   const kv = auth.kv;
 
   let body: { parent?: string; name?: string; content?: string; mimeType?: string };
-  try { body = await request.json(); } catch { return Response.json({ ok: false, error: 'Invalid JSON' }, { status: 400 }); }
+  try { body = await request.json(); } catch { return jsonResponse({ ok: false, error: 'Invalid JSON' }, { status: 400 }); }
 
   if (!body.parent || !body.name || !body.content) {
-    return Response.json({ ok: false, error: 'Missing fields' }, { status: 400 });
+    return jsonResponse({ ok: false, error: 'Missing fields' }, { status: 400 });
   }
 
   const safeName = body.name.replace(/[/\\]/g, '_');
   const contentBytes = new TextEncoder().encode(body.content).length;
 
   if (contentBytes > MAX_UPLOAD_SIZE) {
-    return Response.json({ ok: false, error: 'File too large (max 25MB)' }, { status: 413 });
+    return jsonResponse({ ok: false, error: 'File too large (max 25MB)' }, { status: 413 });
   }
 
   const uuid = crypto.randomUUID();
@@ -48,5 +48,5 @@ export const onRequestPost: (ctx: EventContext<Env, string, unknown>) => Promise
   uuids.push(uuid);
   await kv.put(indexKey, JSON.stringify(uuids));
 
-  return Response.json({ ok: true, item: meta });
+  return jsonResponse({ ok: true, item: meta });
 };

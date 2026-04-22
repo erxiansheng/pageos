@@ -1,5 +1,5 @@
-import type { EventContext } from '@cloudflare/workers-types';
-import { requireAuth } from '../_middleware';
+﻿import type { EventContext } from '@cloudflare/workers-types';
+import { requireAuth, jsonResponse } from '../_middleware';
 
 interface Env {
   PAGE_OS_KV?: KVNamespace;
@@ -20,10 +20,10 @@ export const onRequestPost: (ctx: EventContext<Env, string, unknown>) => Promise
   const kv = auth.kv;
 
   let body: AIChatRequest;
-  try { body = await request.json(); } catch { return Response.json({ ok: false, error: 'Invalid JSON' }, { status: 400 }); }
+  try { body = await request.json(); } catch { return jsonResponse({ ok: false, error: 'Invalid JSON' }, { status: 400 }); }
 
   if (!body.messages?.length) {
-    return Response.json({ ok: false, error: 'No messages' }, { status: 400 });
+    return jsonResponse({ ok: false, error: 'No messages' }, { status: 400 });
   }
 
   // Load settings from KV for fallback config
@@ -37,7 +37,7 @@ export const onRequestPost: (ctx: EventContext<Env, string, unknown>) => Promise
   const accountId = body.accountId || stored.aiAccountId || '';
 
   if (!apiKey) {
-    return Response.json({ ok: false, error: 'No API key configured. Configure in Settings > AI.' }, { status: 400 });
+    return jsonResponse({ ok: false, error: 'No API key configured. Configure in Settings > AI.' }, { status: 400 });
   }
 
   let upstreamUrl: string;
@@ -45,7 +45,7 @@ export const onRequestPost: (ctx: EventContext<Env, string, unknown>) => Promise
   let requestBody: unknown;
 
   if (provider === 'cloudflare') {
-    if (!accountId) return Response.json({ ok: false, error: 'Cloudflare Account ID required' }, { status: 400 });
+    if (!accountId) return jsonResponse({ ok: false, error: 'Cloudflare Account ID required' }, { status: 400 });
     upstreamUrl = `https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/run/${model}`;
     headers = {
       'Authorization': `Bearer ${apiKey}`,
@@ -89,7 +89,7 @@ export const onRequestPost: (ctx: EventContext<Env, string, unknown>) => Promise
 
   if (!upstream.ok) {
     const errText = await upstream.text();
-    return Response.json({ ok: false, error: `Upstream error ${upstream.status}: ${errText}` }, { status: 502 });
+    return jsonResponse({ ok: false, error: `Upstream error ${upstream.status}: ${errText}` }, { status: 502 });
   }
 
   // Stream the response through

@@ -1,5 +1,5 @@
-import type { EventContext } from '@cloudflare/workers-types';
-import { getKV } from '../_middleware';
+﻿import type { EventContext } from '@cloudflare/workers-types';
+import { getKV, jsonResponse } from '../_middleware';
 
 interface Env {
   PAGE_OS_KV?: KVNamespace;
@@ -12,23 +12,23 @@ async function sha256Hex(text: string): Promise<string> {
 
 export const onRequestPost: (ctx: EventContext<Env, string, unknown>) => Promise<Response> = async ({ request, env }) => {
   const kv = getKV(env);
-  if (!kv) return Response.json({ ok: false, error: 'KV not bound' }, { status: 500 });
+  if (!kv) return jsonResponse({ ok: false, error: 'KV not bound' }, { status: 500 });
 
   let body: { password?: string };
-  try { body = await request.json(); } catch { return Response.json({ ok: false, error: 'Invalid JSON' }, { status: 400 }); }
+  try { body = await request.json(); } catch { return jsonResponse({ ok: false, error: 'Invalid JSON' }, { status: 400 }); }
 
   if (!body.password) {
-    return Response.json({ ok: false, error: 'Missing password' }, { status: 400 });
+    return jsonResponse({ ok: false, error: 'Missing password' }, { status: 400 });
   }
 
   const storedHash = await kv.get('auth:password_hash');
   if (!storedHash) {
-    return Response.json({ ok: false, error: 'No password set', isFirstRun: true }, { status: 401 });
+    return jsonResponse({ ok: false, error: 'No password set', isFirstRun: true }, { status: 401 });
   }
 
   const inputHash = await sha256Hex(body.password);
   if (inputHash !== storedHash) {
-    return Response.json({ ok: false, error: 'Invalid password' }, { status: 401 });
+    return jsonResponse({ ok: false, error: 'Invalid password' }, { status: 401 });
   }
 
   const token = crypto.randomUUID();

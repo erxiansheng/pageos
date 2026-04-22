@@ -1,5 +1,5 @@
-import type { EventContext } from '@cloudflare/workers-types';
-import { requireAuth } from '../_middleware';
+﻿import type { EventContext } from '@cloudflare/workers-types';
+import { requireAuth, jsonResponse } from '../_middleware';
 
 interface Env {
   PAGE_OS_KV?: KVNamespace;
@@ -12,10 +12,10 @@ export const onRequestGet: (ctx: EventContext<Env, string, unknown>) => Promise<
 
   const url = new URL(request.url);
   const uuid = url.searchParams.get('uuid');
-  if (!uuid) return Response.json({ ok: false, error: 'Missing uuid' }, { status: 400 });
+  if (!uuid) return jsonResponse({ ok: false, error: 'Missing uuid' }, { status: 400 });
 
   const content = await kv.get(`fs:content:${uuid}`);
-  if (content === null) return Response.json({ ok: false, error: 'Not found' }, { status: 404 });
+  if (content === null) return jsonResponse({ ok: false, error: 'Not found' }, { status: 404 });
 
-  return Response.json({ ok: true, content });
+  return jsonResponse({ ok: true, content });
 };

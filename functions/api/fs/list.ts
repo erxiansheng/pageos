@@ -1,5 +1,5 @@
-import type { EventContext } from '@cloudflare/workers-types';
-import { requireAuth } from '../_middleware';
+﻿import type { EventContext } from '@cloudflare/workers-types';
+import { requireAuth, jsonResponse } from '../_middleware';
 
 interface Env {
   PAGE_OS_KV?: KVNamespace;
@@ -15,7 +15,7 @@ export const onRequestGet: (ctx: EventContext<Env, string, unknown>) => Promise<
 
   const indexData = await kv.get(`fs:index:${path}`);
   if (!indexData) {
-    return Response.json({ ok: true, items: [] });
+    return jsonResponse({ ok: true, items: [] });
   }
 
   const uuids: string[] = JSON.parse(indexData);
@@ -26,5 +26,5 @@ export const onRequestGet: (ctx: EventContext<Env, string, unknown>) => Promise<
     })
   );
 
-  return Response.json({ ok: true, items: items.filter(Boolean) });
+  return jsonResponse({ ok: true, items: items.filter(Boolean) });
 };

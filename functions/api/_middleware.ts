@@ -14,6 +14,19 @@ export function getKV(env: Env | undefined): KVNamespace | null {
   return null;
 }
 
+/**
+ * Construct a JSON response. We avoid `Response.json()` because EdgeOne Pages'
+ * V8 runtime does NOT implement that static method and throws (causing 545).
+ */
+export function jsonResponse(body: unknown, init?: { status?: number; headers?: Record<string, string> }): Response {
+  const headers = new Headers({
+    'content-type': 'application/json; charset=UTF-8',
+    'Access-Control-Allow-Origin': '*',
+    ...(init?.headers ?? {}),
+  });
+  return new Response(JSON.stringify(body), { status: init?.status ?? 200, headers });
+}
+
 // Use a permissive Request type so this works with both the DOM lib's Request
 // and Cloudflare's augmented Request<unknown, IncomingRequestCfProperties>.
 type AnyRequest = { headers: { get(name: string): string | null } };
@@ -24,7 +37,7 @@ export async function requireAuth(
 ): Promise<{ ok: true; kv: KVNamespace } | Response> {
   const kv = getKV(env);
   if (!kv) {
-    return Response.json(
+    return jsonResponse(
       { ok: false, error: 'KV binding PAGE_OS_KV is not configured on this deployment.' },
       { status: 500 },
     );
@@ -33,15 +46,15 @@ export async function requireAuth(
   const cookie = request.headers.get('Cookie') ?? '';
   const match = cookie.match(/session=([^;]+)/);
   const token = match?.[1];
-  if (!token) return Response.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
+  if (!token) return jsonResponse({ ok: false, error: 'Unauthorized' }, { status: 401 });
 
   const data = await kv.get(`auth:session:${token}`);
-  if (!data) return Response.json({ ok: false, error: 'Session expired' }, { status: 401 });
+  if (!data) return jsonResponse({ ok: false, error: 'Session expired' }, { status: 401 });
 
   const session = JSON.parse(data);
   if (Date.now() > session.expiry) {
     await kv.delete(`auth:session:${token}`);
-    return Response.json({ ok: false, error: 'Session expired' }, { status: 401 });
+    return jsonResponse({ ok: false, error: 'Session expired' }, { status: 401 });
   }
 
   return { ok: true, kv };
