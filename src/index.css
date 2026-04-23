@@ -369,3 +369,37 @@ textarea:focus {
 .fe-side-btn:hover { background: rgba(0,120,212,0.08); }
 .fe-side-btn.active { background: rgba(0,120,212,0.15); font-weight: 500; }
 
+/* ============ Generic toolbar / icon button hover (Notepad, MediaPlayer …) ============ */
+/* Mirrors the FileExplorer toolbar feel: subtle accent tint on hover, like Windows */
+.app-toolbar-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  padding: 4px 10px; border-radius: 4px;
+  border: 1px solid transparent; background: transparent; cursor: pointer;
+  color: var(--win-text); font-size: 12px;
+  transition: background 0.12s, border-color 0.12s, color 0.12s, transform 0.05s;
+}
+.app-toolbar-btn:hover {
+  background: rgba(0,120,212,0.10);
+  border-color: rgba(0,120,212,0.25);
+}
+.app-toolbar-btn:active { transform: translateY(0.5px); background: rgba(0,120,212,0.18); }
+.app-toolbar-btn.primary {
+  background: var(--win-accent); color: white; border-color: var(--win-accent);
+}
+.app-toolbar-btn.primary:hover { background: var(--win-accent-light); border-color: var(--win-accent-light); }
+.app-toolbar-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.app-toolbar-btn:disabled:hover { background: transparent; border-color: transparent; }
+
+/* Round icon-only button (e.g. media transport: play/pause/skip) */
+.app-icon-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 28px; height: 28px; border-radius: 6px;
+  border: none; background: transparent; cursor: pointer; color: inherit;
+  transition: background 0.12s, color 0.12s, transform 0.08s;
+}
+.app-icon-btn:hover { background: rgba(255,255,255,0.12); }
+.app-icon-btn:active { transform: scale(0.94); }
+.app-icon-btn.dark:hover { background: rgba(0,0,0,0.08); }
+.app-icon-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.app-icon-btn:disabled:hover { background: transparent; }
+

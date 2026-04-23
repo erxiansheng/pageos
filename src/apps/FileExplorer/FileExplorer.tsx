@@ -3,6 +3,7 @@ import type { AppProps } from '@/types/app.types';
 import type { FSMeta } from '@/types/fs.types';
 import { fsApi } from '@/api/fs.api';
 import { useFSStore } from '@/store/fs.store';
+import { fsBus } from '@/lib/fsBus';
 import { useContextMenu } from '@/hooks/useContextMenu';
 import { useOpenApp } from '@/hooks/useOpenApp';
 import { ContextMenu } from '@/components/ContextMenu/ContextMenu';
@@ -103,6 +104,9 @@ export const FileExplorer: React.FC<AppProps> = ({ initialPath }) => {
   }, [setDir]);
 
   useEffect(() => { loadDir(path); }, [path, loadDir]);
+
+  // React to background sync / cross-app fs mutations.
+  useEffect(() => fsBus.on((p) => { if (p === path || p === '*') loadDir(path); }), [path, loadDir]);
 
   const navigate = (newPath: string) => {
     const newHist = history.slice(0, histIdx + 1);

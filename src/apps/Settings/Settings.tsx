@@ -3,11 +3,12 @@ import type { AppProps } from '@/types/app.types';
 import { useSystemStore } from '@/store/system.store';
 import { settingsApi } from '@/api/settings.api';
 import { authApi } from '@/api/auth.api';
+import { syncNow } from '@/lib/syncManager';
 import {
-  Palette, Cpu, Lock, Info, Sun, Moon, HardDrive
+  Palette, Cpu, Lock, Info, Sun, Moon, HardDrive, Wifi,
 } from 'lucide-react';
 
-type Section = 'appearance' | 'ai' | 'security' | 'about';
+type Section = 'appearance' | 'ai' | 'network' | 'security' | 'about';
 
 export const Settings: React.FC<AppProps> = (_props) => {
   const [section, setSection] = useState<Section>('appearance');
@@ -16,6 +17,7 @@ export const Settings: React.FC<AppProps> = (_props) => {
   const nav: { key: Section; label: string; icon: React.ReactNode }[] = [
     { key: 'appearance', label: '外观', icon: <Palette size={16} /> },
     { key: 'ai', label: 'AI 设置', icon: <Cpu size={16} /> },
+    { key: 'network', label: '网络与同步', icon: <Wifi size={16} /> },
     { key: 'security', label: '安全', icon: <Lock size={16} /> },
     { key: 'about', label: '关于', icon: <Info size={16} /> },
   ];
@@ -60,6 +62,7 @@ export const Settings: React.FC<AppProps> = (_props) => {
       <div style={{ flex: 1, overflowY: 'auto', padding: 24 }}>
         {section === 'appearance' && <AppearanceSection settings={settings} onSave={save} />}
         {section === 'ai' && <AISection settings={settings} onSave={save} />}
+        {section === 'network' && <NetworkSection settings={settings} onSave={save} />}
         {section === 'security' && <SecuritySection />}
         {section === 'about' && <AboutSection />}
       </div>
@@ -161,6 +164,65 @@ const AISection: React.FC<{ settings: any; onSave: (s: any) => void }> = ({ sett
       )}
 
       <button className="btn-accent" onClick={() => onSave(form)}>保存 AI 设置</button>
+    </div>
+  );
+};
+
+/* ── Network & Sync Section ── */
+const NetworkSection: React.FC<{ settings: any; onSave: (s: any) => void }> = ({ settings, onSave }) => {
+  const [interval, setIntervalSec] = useState<number>(settings.syncIntervalSec ?? 30);
+  const lastSyncAt = useSystemStore((s) => s.lastSyncAt);
+  const [syncing, setSyncing] = useState(false);
+
+  const apply = () => {
+    const n = Math.max(0, Math.min(3600, Math.floor(interval) || 0));
+    setIntervalSec(n);
+    onSave({ ...settings, syncIntervalSec: n });
+  };
+
+  const triggerSync = async () => {
+    setSyncing(true);
+    try { await syncNow(); } finally { setSyncing(false); }
+  };
+
+  return (
+    <div>
+      <h2 style={{ marginBottom: 20, fontSize: 18, fontWeight: 600 }}>网络与同步</h2>
+
+      <div style={{ marginBottom: 20, padding: 14, borderRadius: 8, background: 'rgba(0,120,212,0.06)', border: '1px solid rgba(0,120,212,0.18)', fontSize: 13, lineHeight: 1.6 }}>
+        开机时会将文件索引加载到本地 IndexedDB，以加快启动。
+        运行期间会按下面设定的间隔静默同步与服务器的差异；
+        同步成功不提示，同步失败会在右下角推送通知。
+      </div>
+
+      <label style={{ display: 'block', marginBottom: 4, fontSize: 13, fontWeight: 500 }}>
+        自动同步间隔（秒，0 表示关闭）
+      </label>
+      <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 16 }}>
+        <input type="number" min={0} max={3600} step={5}
+          value={interval} onChange={(e) => setIntervalSec(parseInt(e.target.value, 10) || 0)}
+          style={{ width: 120 }} />
+        <button className="app-toolbar-btn primary" onClick={apply}>保存间隔</button>
+        {[15, 30, 60, 120].map((v) => (
+          <button key={v} className="app-toolbar-btn"
+            onClick={() => { setIntervalSec(v); onSave({ ...settings, syncIntervalSec: v }); }}>
+            {v} 秒
+          </button>
+        ))}
+      </div>
+
+      <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 16 }}>
+        <button className="app-toolbar-btn primary" onClick={triggerSync} disabled={syncing}>
+          {syncing ? '同步中…' : '立即同步'}
+        </button>
+        <span style={{ fontSize: 12, color: 'var(--win-text-secondary)' }}>
+          {lastSyncAt ? `上次同步：${new Date(lastSyncAt).toLocaleString('zh-CN')}` : '尚未进行同步'}
+        </span>
+      </div>
+
+      <div style={{ fontSize: 12, color: 'var(--win-text-secondary)' }}>
+        提示：如果有多个设备同时编辑同一个文件，以服务器的最后一次保存为准。
+      </div>
     </div>
   );
 };

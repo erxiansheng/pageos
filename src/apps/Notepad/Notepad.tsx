@@ -88,8 +88,7 @@ export const Notepad: React.FC<AppProps> = ({ windowId, initialFile }) => {
         borderBottom: '1px solid var(--win-surface-stroke)',
         background: 'rgba(0,0,0,0.02)', flexShrink: 0,
       }}>
-        <button onClick={save}
-          style={{ padding: '2px 10px', borderRadius: 4, border: '1px solid var(--win-surface-stroke)', background: modified ? 'var(--win-accent)' : 'transparent', color: modified ? 'white' : 'var(--win-text)', cursor: 'pointer', fontSize: 12 }}>
+        <button onClick={save} className={`app-toolbar-btn${modified ? ' primary' : ''}`}>
           {saving ? '保存中...' : `保存 (Ctrl+S)`}
         </button>
         <button onClick={async () => {
@@ -97,8 +96,7 @@ export const Notepad: React.FC<AppProps> = ({ windowId, initialFile }) => {
           if (!name) return;
           const meta = await fsApi.create('/Desktop', name, 'file', 'text/plain');
           if (meta) { await fsApi.write(meta.uuid, content); setFileMeta({ uuid: meta.uuid, name, content, mimeType: 'text/plain' }); setTitle(windowId, `${name} - 记事本`); setModified(false); }
-        }}
-          style={{ padding: '2px 10px', borderRadius: 4, border: '1px solid var(--win-surface-stroke)', background: 'transparent', color: 'var(--win-text)', cursor: 'pointer', fontSize: 12 }}>
+        }} className="app-toolbar-btn">
           另存为
         </button>
         <div style={{ flex: 1 }} />

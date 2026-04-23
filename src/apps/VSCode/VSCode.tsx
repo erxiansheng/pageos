@@ -4,10 +4,21 @@ import type { AppProps } from '@/types/app.types';
 import type { FSMeta } from '@/types/fs.types';
 import { fsApi } from '@/api/fs.api';
 import { modal } from '@/components/Modal/Modal';
+import { useContextMenu } from '@/hooks/useContextMenu';
+import { ContextMenu } from '@/components/ContextMenu/ContextMenu';
 import {
   Folder, FolderOpen, FileText, ChevronRight, ChevronDown,
   X, Save, Files, Search, Plus, RefreshCw, Play, SquareTerminal,
 } from 'lucide-react';
+
+/* ── Code execution ───────────────────────────────────────────────────────
+ * Browser-only execution surface used by the "Run" button and right-click
+ * menu. Pyodide is loaded lazily from a CDN the first time a Python file is
+ * executed. JS/TS reuse the existing iframe sandbox; Node.js piggybacks on
+ * the JS sandbox (since real Node isn't available in a browser); Go falls
+ * back to a friendly "not supported" notice.
+ * ─────────────────────────────────────────────────────────────────────── */
+const RUNNABLE_LANGS = new Set(['html', 'javascript', 'typescript', 'python', 'go']);
 
 // Use CDN copy of Monaco to avoid bundling its workers
 loader.config({ paths: { vs: 'https://cdn.jsdelivr.net/npm/monaco-editor@0.52.0/min/vs' } });
@@ -52,6 +63,9 @@ export const VSCode: React.FC<AppProps> = ({ initialFile }) => {
   const [outputLogs, setOutputLogs] = useState<{ kind: 'log' | 'error' | 'warn' | 'info'; text: string }[]>([]);
   const [runMode, setRunMode] = useState<'console' | 'preview'>('console');
   const [previewSrc, setPreviewSrc] = useState<string>('');
+  const [running, setRunning] = useState(false);
+  const { menu: treeMenu, open: openTreeMenu, close: closeTreeMenu } = useContextMenu();
+  const pyodideRef = useRef<unknown>(null);
 
   const loadDir = useCallback(async (path: string): Promise<FSMeta[]> => {
     const items = await fsApi.list(path);
@@ -154,36 +168,140 @@ export const VSCode: React.FC<AppProps> = ({ initialFile }) => {
 
   const active = tabs.find(t => t.uuid === activeUuid);
 
-  const runActive = () => {
-    if (!active) return;
-    setOutputOpen(true);
-    setOutputLogs([]);
-    const lang = active.language;
-    if (lang === 'html') {
-      setRunMode('preview');
-      setPreviewSrc(active.content);
-      return;
+  /** Lazily load the Pyodide runtime from a CDN. */
+  const loadPyodide = async (): Promise<unknown> => {
+    if (pyodideRef.current) return pyodideRef.current;
+    setOutputLogs((l) => [...l, { kind: 'info', text: '首次运行 Python，正在加载 Pyodide 运行时（约 10MB）…' }]);
+    if (!(window as unknown as { loadPyodide?: unknown }).loadPyodide) {
+      await new Promise<void>((resolve, reject) => {
+        const s = document.createElement('script');
+        s.src = 'https://cdn.jsdelivr.net/pyodide/v0.28.0/full/pyodide.js';
+        s.onload = () => resolve();
+        s.onerror = () => reject(new Error('无法加载 Pyodide 脚本，请检查网络。'));
+        document.head.appendChild(s);
+      });
     }
-    if (lang === 'javascript' || lang === 'typescript') {
-      setRunMode('console');
-      const code = active.content;
-      const harness = `<!doctype html><html><head><meta charset="utf-8"></head><body><script>
+    type PyLoader = (opts: { indexURL: string; stdout: (s: string) => void; stderr: (s: string) => void }) => Promise<unknown>;
+    const loader = (window as unknown as { loadPyodide: PyLoader }).loadPyodide;
+    pyodideRef.current = await loader({
+      indexURL: 'https://cdn.jsdelivr.net/pyodide/v0.28.0/full/',
+      stdout: (s: string) => setOutputLogs((l) => [...l, { kind: 'log', text: s }]),
+      stderr: (s: string) => setOutputLogs((l) => [...l, { kind: 'error', text: s }]),
+    });
+    return pyodideRef.current;
+  };
+
+  const runCode = async (lang: string, code: string, name: string) => {
+    setOutputOpen(true);
+    setOutputLogs([{ kind: 'info', text: `▶ 运行 ${name} (${lang})` }]);
+    setRunning(true);
+    try {
+      if (lang === 'html') {
+        setRunMode('preview');
+        setPreviewSrc(code);
+        return;
+      }
+      if (lang === 'javascript' || lang === 'typescript') {
+        setRunMode('console');
+        // Strip a few simple TS-only constructs so trivial TS snippets work.
+        const jsCode = lang === 'typescript'
+          ? code.replace(/:\s*[A-Za-z_$][\w$<>,\[\]\s|&?']*(?=\s*[=,)\];])/g, '')
+                .replace(/\binterface\s+\w+\s*\{[^}]*\}/g, '')
+                .replace(/\btype\s+\w+\s*=[^;]+;/g, '')
+                .replace(/\b(public|private|protected|readonly)\s+/g, '')
+                .replace(/\bas\s+[A-Za-z_$][\w$<>,\[\]\s|&?']*/g, '')
+          : code;
+        const harness = `<!doctype html><html><head><meta charset="utf-8"></head><body><script>
 (function(){
   function send(level, args){
     try { parent.postMessage({ __pageosVSCode: 'console', level: level, text: Array.from(args).map(function(a){ try { return typeof a === 'object' ? JSON.stringify(a) : String(a); } catch(e){ return String(a); } }).join(' ') }, '*'); } catch(e){}
   }
   ['log','warn','info','error'].forEach(function(k){ var orig = console[k]; console[k] = function(){ send(k, arguments); orig && orig.apply(console, arguments); }; });
   window.addEventListener('error', function(ev){ send('error', [ev.message + ' @ ' + ev.lineno + ':' + ev.colno]); });
-  try { new Function(${JSON.stringify(code)})(); } catch(err){ send('error', [String(err)]); }
+  try { new Function(${JSON.stringify(jsCode)})(); } catch(err){ send('error', [String(err)]); }
 })();
 <\/script></body></html>`;
-      setPreviewSrc(harness);
-      return;
+        setPreviewSrc(harness);
+        return;
+      }
+      if (lang === 'python') {
+        setRunMode('console');
+        try {
+          const py = await loadPyodide() as { runPythonAsync: (s: string) => Promise<unknown> };
+          await py.runPythonAsync(code);
+          setOutputLogs((l) => [...l, { kind: 'info', text: '✓ 程序运行结束。' }]);
+        } catch (err) {
+          setOutputLogs((l) => [...l, { kind: 'error', text: String(err) }]);
+        }
+        return;
+      }
+      if (lang === 'go') {
+        setRunMode('console');
+        setOutputLogs((l) => [...l, {
+          kind: 'warn',
+          text: 'Go 代码无法在浏览器中直接执行。请在本地使用 `go run` 运行，或将其编译为 WebAssembly 后通过自定义 HTML 页面加载。',
+        }]);
+        return;
+      }
+      setOutputLogs((l) => [...l, { kind: 'error', text: `暂不支持运行 ${lang}` }]);
+    } finally {
+      setRunning(false);
     }
-    setOutputLogs([{ kind: 'error', text: `暂不支持运行 ${lang}，仅支持 html / javascript / typescript。` }]);
   };
 
-  const canRun = !!active && (active.language === 'html' || active.language === 'javascript' || active.language === 'typescript');
+  const runActive = () => { if (active) runCode(active.language, active.content, active.name); };
+
+  /** Run a file directly from the explorer tree (right-click → 运行)。 */
+  const runFromTree = async (meta: FSMeta) => {
+    const lang = detectLanguage(meta.name);
+    if (!RUNNABLE_LANGS.has(lang)) {
+      modal.alert(`暂不支持运行 .${meta.name.split('.').pop()} 文件`, { title: '不支持' });
+      return;
+    }
+    const content = await fsApi.read(meta.uuid);
+    let text = content ?? '';
+    if (text.startsWith('data:')) {
+      const m = text.match(/^data:[^;]+;base64,(.*)$/);
+      if (m) { try { text = atob(m[1]); } catch { text = ''; } }
+    }
+    runCode(lang, text, meta.name);
+  };
+
+  const canRun = !!active && RUNNABLE_LANGS.has(active.language);
+
+  const handleTreeRightClick = (e: React.MouseEvent, meta: FSMeta) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const isDir = meta.type === 'directory';
+    const lang = detectLanguage(meta.name);
+    const runnable = !isDir && RUNNABLE_LANGS.has(lang);
+    openTreeMenu(e, [
+      isDir
+        ? { label: '展开 / 折叠', icon: '📂', onClick: () => toggleDir(meta) }
+        : { label: '打开', icon: '📂', onClick: () => openFile(meta) },
+      ...(runnable ? [{
+        label: `运行 (${lang})`,
+        icon: '▶️',
+        onClick: () => runFromTree(meta),
+      }] : []),
+      { divider: true },
+      {
+        label: '重命名', icon: '✏️',
+        onClick: async () => {
+          const next = await modal.prompt('新名称：', meta.name, { title: '重命名' });
+          if (next && next.trim() && next !== meta.name) { await fsApi.rename(meta.uuid, next.trim()); refreshRoot(); }
+        },
+      },
+      {
+        label: '删除', icon: '🗑️', danger: true,
+        onClick: async () => {
+          if (!(await modal.confirm(`删除「${meta.name}」？`, { title: '删除', danger: true, okText: '删除' }))) return;
+          await fsApi.delete(meta.uuid); refreshRoot();
+          setTabs((t) => t.filter((x) => x.uuid !== meta.uuid));
+        },
+      },
+    ]);
+  };
 
   const renderNode = (meta: FSMeta, depth: number): React.ReactNode => {
     const node = tree.get(meta.uuid);
@@ -194,6 +312,7 @@ export const VSCode: React.FC<AppProps> = ({ initialFile }) => {
     return (
       <React.Fragment key={meta.uuid}>
         <div onClick={() => isDir ? toggleDir(meta) : openFile(meta)}
+          onContextMenu={(e) => handleTreeRightClick(e, meta)}
           style={{
             display: 'flex', alignItems: 'center', gap: 4, padding: '2px 6px',
             paddingLeft: 6 + depth * 12, cursor: 'pointer', fontSize: 12,
@@ -261,9 +380,9 @@ export const VSCode: React.FC<AppProps> = ({ initialFile }) => {
             </div>
           ))}
           <div style={{ flex: 1 }} />
-          <button onClick={runActive} disabled={!canRun} title={canRun ? '运行当前文件' : '仅支持 HTML / JS / TS'}
-            style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '4px 12px', background: canRun ? '#16825d' : '#2d2d2d', color: canRun ? 'white' : '#666', border: 'none', cursor: canRun ? 'pointer' : 'not-allowed', fontSize: 12 }}>
-            <Play size={12} /> 运行
+          <button onClick={runActive} disabled={!canRun || running} title={canRun ? '运行当前文件 (HTML / JS / TS / Python / Go)' : '当前语言不支持运行'}
+            style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '4px 12px', background: canRun ? '#16825d' : '#2d2d2d', color: canRun ? 'white' : '#666', border: 'none', cursor: canRun && !running ? 'pointer' : 'not-allowed', fontSize: 12 }}>
+            <Play size={12} /> {running ? '运行中…' : '运行'}
           </button>
           <button onClick={() => setOutputOpen(o => !o)} title="切换输出面板"
             style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '4px 10px', background: '#2d2d2d', color: '#bbb', border: 'none', cursor: 'pointer', fontSize: 12 }}>
@@ -338,6 +457,7 @@ export const VSCode: React.FC<AppProps> = ({ initialFile }) => {
           <span>UTF-8</span>
         </div>
       </div>
+      {treeMenu && <ContextMenu x={treeMenu.x} y={treeMenu.y} items={treeMenu.items} onClose={closeTreeMenu} />}
     </div>
   );
 };

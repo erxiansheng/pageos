@@ -284,29 +284,33 @@ export const MediaPlayer: React.FC<AppProps> = ({ initialFile }) => {
             {current?.name ?? '尚未选择歌曲'}
           </div>
           <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 18 }}>
-            <button onClick={() => setShuffle(s => !s)} title="随机播放"
-              style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: shuffle ? ACCENT : '#999' }}>
+            <button onClick={() => setShuffle(s => !s)} title="随机播放" className="app-icon-btn"
+              style={{ color: shuffle ? ACCENT : '#999' }}>
               <Shuffle size={16} />
             </button>
-            <button onClick={playPrev} disabled={!current} style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: '#ddd' }}>
+            <button onClick={playPrev} disabled={!current} className="app-icon-btn" style={{ color: '#ddd' }}>
               <SkipBack size={20} />
             </button>
             <button onClick={togglePlay} disabled={!current} style={{
               width: 38, height: 38, borderRadius: 19, background: ACCENT, border: 'none', color: 'white',
               display: 'flex', alignItems: 'center', justifyContent: 'center',
-              cursor: current ? 'pointer' : 'not-allowed', opacity: current ? 1 : 0.5 }}>
+              cursor: current ? 'pointer' : 'not-allowed', opacity: current ? 1 : 0.5,
+              transition: 'transform 0.08s, filter 0.12s',
+            }}
+            onMouseEnter={(e) => { if (current) (e.currentTarget as HTMLButtonElement).style.filter = 'brightness(1.1)'; }}
+            onMouseLeave={(e) => { (e.currentTarget as HTMLButtonElement).style.filter = ''; }}>
               {playing ? <Pause size={16} /> : <Play size={16} style={{ marginLeft: 1 }} />}
             </button>
-            <button onClick={playNext} disabled={!current} style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: '#ddd' }}>
+            <button onClick={playNext} disabled={!current} className="app-icon-btn" style={{ color: '#ddd' }}>
               <SkipForward size={20} />
             </button>
-            <button onClick={cycleRepeat} title={`重复：${repeat}`}
-              style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: repeat !== 'none' ? ACCENT : '#999' }}>
+            <button onClick={cycleRepeat} title={`重复：${repeat}`} className="app-icon-btn"
+              style={{ color: repeat !== 'none' ? ACCENT : '#999' }}>
               {repeat === 'one' ? <Repeat1 size={16} /> : <Repeat size={16} />}
             </button>
           </div>
           <div style={{ width: 200, display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 8 }}>
-            <button onClick={() => setMuted(m => !m)} style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: '#999' }}>
+            <button onClick={() => setMuted(m => !m)} className="app-icon-btn" style={{ color: '#999' }}>
               {muted || volume === 0 ? <VolumeX size={16} /> : <Volume2 size={16} />}
             </button>
             <input type="range" min={0} max={1} step={0.01} value={muted ? 0 : volume}
@@ -324,5 +328,9 @@ const SideItem: React.FC<{ label: string; icon: React.ReactNode; active: boolean
     display: 'flex', alignItems: 'center', gap: 8, padding: '6px 10px', borderRadius: 4,
     background: active ? 'rgba(194,12,12,0.18)' : 'transparent', color: active ? '#fff' : '#bbb',
     border: 'none', cursor: 'pointer', fontSize: 12, textAlign: 'left',
-  }}>{icon}<span>{label}</span></button>
+    transition: 'background 0.12s, color 0.12s',
+  }}
+  onMouseEnter={(e) => { if (!active) (e.currentTarget as HTMLButtonElement).style.background = 'rgba(255,255,255,0.08)'; }}
+  onMouseLeave={(e) => { if (!active) (e.currentTarget as HTMLButtonElement).style.background = 'transparent'; }}
+  >{icon}<span>{label}</span></button>
 );

@@ -11,6 +11,8 @@ export interface SystemSettings {
   aiBaseUrl: string;
   aiAccountId: string; // for Cloudflare AI
   volume: number;
+  /** Background sync interval in seconds. 0 disables auto-sync. Default 30. */
+  syncIntervalSec: number;
 }
 
 const defaultSettings: SystemSettings = {
@@ -24,12 +26,15 @@ const defaultSettings: SystemSettings = {
   aiBaseUrl: '',
   aiAccountId: '',
   volume: 80,
+  syncIntervalSec: 30,
 };
 
 interface SystemStore {
   settings: SystemSettings;
   isLoaded: boolean;
   notifications: Notification[];
+  /** Timestamp (ms) of the last successful background sync. */
+  lastSyncAt: number | null;
   setSettings: (patch: Partial<SystemSettings>) => void;
   setLoaded: (val: boolean) => void;
   addNotification: (n: Omit<Notification, 'id'>) => void;
@@ -48,6 +53,7 @@ export const useSystemStore = create<SystemStore>((set, get) => ({
   settings: defaultSettings,
   isLoaded: false,
   notifications: [],
+  lastSyncAt: null,
 
   setSettings: (patch) =>
     set((s) => ({ settings: { ...s.settings, ...patch } })),

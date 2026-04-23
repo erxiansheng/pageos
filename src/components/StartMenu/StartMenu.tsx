@@ -6,6 +6,7 @@ import { useSystemStore } from '@/store/system.store';
 import { fsApi } from '@/api/fs.api';
 import { appRegistry } from '@/apps/registry';
 import { modal } from '@/components/Modal/Modal';
+import { fsBus } from '@/lib/fsBus';
 import { Search, Power, Pin } from 'lucide-react';
 
 interface Props {
@@ -46,8 +47,15 @@ export const StartMenu: React.FC<Props> = ({ onClose }) => {
     if (!def) return;
     const meta = await fsApi.create('/Desktop', `${def.name}.lnk`, 'file', 'application/x-pageos-shortcut');
     if (meta) {
-      await fsApi.write(meta.uuid, JSON.stringify({ appId }));
-      addNotification({ title: '已发送到桌面', body: `${def.name} 快捷方式已创建`, type: 'success' });
+      const ok = await fsApi.write(meta.uuid, JSON.stringify({ appId, name: def.name }));
+      if (ok) {
+        fsBus.emit('/Desktop');
+        addNotification({ title: '已发送到桌面', body: `${def.name} 快捷方式已创建`, type: 'success' });
+      } else {
+        // rollback if write failed so we don't leave a broken shortcut
+        await fsApi.delete(meta.uuid);
+        addNotification({ title: '创建失败', body: '快捷方式写入失败，请重试', type: 'error' });
+      }
     } else {
       addNotification({ title: '创建失败', body: '请检查桌面权限', type: 'error' });
     }

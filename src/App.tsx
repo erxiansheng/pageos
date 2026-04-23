@@ -10,6 +10,7 @@ import { useAuthStore } from '@/store/auth.store';
 import { useSystemStore } from '@/store/system.store';
 import { authApi } from '@/api/auth.api';
 import { settingsApi } from '@/api/settings.api';
+import { hydrateFromIDB, preloadAll, startSyncManager } from '@/lib/syncManager';
 
 type Phase = 'boot' | 'login' | 'desktop';
 
@@ -31,6 +32,9 @@ export default function App() {
       settingsApi.get()
         .then(s => { if (s) setSettings(s); })
         .catch(() => {});
+      // Hydrate from IDB instantly, then preload from server in the background.
+      hydrateFromIDB().then(() => preloadAll());
+      startSyncManager();
       setPhase('desktop');
     }
   }, [isAuthenticated, phase, setSettings]);
@@ -47,6 +51,10 @@ export default function App() {
       setAuthenticated(true, result.token);
       const savedSettings = await settingsApi.get();
       if (savedSettings) setSettings(savedSettings);
+      // Hydrate cache from IDB so the desktop renders immediately, then refresh.
+      await hydrateFromIDB();
+      preloadAll();
+      startSyncManager();
       setPhase('desktop');
       return;
     }
