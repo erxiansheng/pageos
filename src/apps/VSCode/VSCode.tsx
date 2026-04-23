@@ -383,9 +383,17 @@ export const VSCode: React.FC<AppProps> = ({ initialFile }) => {
       </div>
 
       {/* Side panel */}
-      <div style={{ width: 240, background: '#252526', borderRight: '1px solid #1e1e1e', display: 'flex', flexDirection: 'column' }}>
+      <div style={{ width: 240, background: '#252526', borderRight: '1px solid #1e1e1e', display: 'flex', flexDirection: 'column', flexShrink: 0 }}>
         <div style={{ padding: '8px 12px', fontSize: 11, fontWeight: 700, color: '#bbb', textTransform: 'uppercase', display: 'flex', alignItems: 'center', gap: 6 }}>
-          <span style={{ flex: 1 }}>{view === 'explorer' ? '资源管理器' : '搜索'}</span>
+          <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={projectRoot}>
+            {view === 'explorer' ? (projectRoot === '/' ? '资源管理器' : projectRoot.split('/').pop() || '资源管理器') : '搜索'}
+          </span>
+          {view === 'explorer' && (
+            <button onClick={() => setShowProjectPicker(true)} title="打开文件夹 / 切换项目"
+              style={{ background: 'none', border: 'none', color: '#bbb', cursor: 'pointer' }}>
+              <FolderOpen size={13} />
+            </button>
+          )}
           <button onClick={newFile} title="新建文件" style={{ background: 'none', border: 'none', color: '#bbb', cursor: 'pointer' }}><Plus size={14} /></button>
           <button onClick={refreshRoot} title="刷新" style={{ background: 'none', border: 'none', color: '#bbb', cursor: 'pointer' }}><RefreshCw size={12} /></button>
         </div>
@@ -399,28 +407,29 @@ export const VSCode: React.FC<AppProps> = ({ initialFile }) => {
       </div>
 
       {/* Editor area */}
-      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-        {/* Tabs */}
-        <div style={{ display: 'flex', background: '#252526', borderBottom: '1px solid #1e1e1e', overflow: 'auto' }}>
-          {tabs.map(tab => (
-            <div key={tab.uuid} onClick={() => setActiveUuid(tab.uuid)}
-              style={{
-                display: 'flex', alignItems: 'center', gap: 6, padding: '6px 12px',
-                cursor: 'pointer', fontSize: 12,
-                background: tab.uuid === activeUuid ? '#1e1e1e' : '#2d2d2d',
-                color: tab.uuid === activeUuid ? 'white' : '#999',
-                borderRight: '1px solid #1e1e1e',
-                borderTop: tab.uuid === activeUuid ? '1px solid #007acc' : '1px solid transparent',
-              }}>
-              <FileText size={12} color="#75beff" />
-              <span>{tab.dirty ? '● ' : ''}{tab.name}</span>
-              <X size={14} onClick={(e) => { e.stopPropagation(); closeTab(tab.uuid); }}
-                style={{ marginLeft: 6, opacity: 0.6 }} />
-            </div>
-          ))}
-          <div style={{ flex: 1 }} />
+      <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+        {/* Tabs row: scrollable tab strip + sticky run/toggle buttons */}
+        <div style={{ display: 'flex', background: '#252526', borderBottom: '1px solid #1e1e1e', flexShrink: 0 }}>
+          <div style={{ flex: 1, display: 'flex', overflowX: 'auto', overflowY: 'hidden' }}>
+            {tabs.map(tab => (
+              <div key={tab.uuid} onClick={() => setActiveUuid(tab.uuid)}
+                style={{
+                  display: 'flex', alignItems: 'center', gap: 6, padding: '6px 12px',
+                  cursor: 'pointer', fontSize: 12, flexShrink: 0,
+                  background: tab.uuid === activeUuid ? '#1e1e1e' : '#2d2d2d',
+                  color: tab.uuid === activeUuid ? 'white' : '#999',
+                  borderRight: '1px solid #1e1e1e',
+                  borderTop: tab.uuid === activeUuid ? '1px solid #007acc' : '1px solid transparent',
+                }}>
+                <FileText size={12} color="#75beff" />
+                <span style={{ whiteSpace: 'nowrap' }}>{tab.dirty ? '● ' : ''}{tab.name}</span>
+                <X size={14} onClick={(e) => { e.stopPropagation(); closeTab(tab.uuid); }}
+                  style={{ marginLeft: 6, opacity: 0.6 }} />
+              </div>
+            ))}
+          </div>
           <button onClick={runActive} disabled={!canRun || running} title={canRun ? '运行当前文件 (HTML / JS / TS / Python / Go)' : '当前语言不支持运行'}
-            style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '4px 12px', background: canRun ? '#16825d' : '#2d2d2d', color: canRun ? 'white' : '#666', border: 'none', cursor: canRun && !running ? 'pointer' : 'not-allowed', fontSize: 12 }}>
+            style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '4px 12px', background: canRun ? '#16825d' : '#2d2d2d', color: canRun ? 'white' : '#666', border: 'none', cursor: canRun && !running ? 'pointer' : 'not-allowed', fontSize: 12, flexShrink: 0 }}>
             <Play size={12} /> {running ? '运行中…' : '运行'}
           </button>
           <button onClick={() => setOutputOpen(o => !o)} title="切换输出面板"
@@ -430,8 +439,8 @@ export const VSCode: React.FC<AppProps> = ({ initialFile }) => {
         </div>
 
         {/* Editor */}
-        <div style={{ flex: 1, position: 'relative', display: 'flex', flexDirection: 'column' }}>
-          <div style={{ flex: 1, position: 'relative', overflow: 'hidden' }}>
+        <div style={{ flex: 1, minHeight: 0, position: 'relative', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+          <div style={{ flex: 1, minHeight: 0, position: 'relative', overflow: 'hidden' }}>
           {active ? (
             <Editor
               theme="vs-dark"
@@ -475,26 +484,34 @@ export const VSCode: React.FC<AppProps> = ({ initialFile }) => {
           )}
           </div>
           {outputOpen && (
-            <div style={{ borderTop: '1px solid #2d2d2d', background: '#1e1e1e', display: 'flex', flexDirection: 'column', height: outputHeight }}>
-              {/* Drag handle to resize the output panel vertically */}
+            <div style={{ borderTop: '1px solid #2d2d2d', background: '#1e1e1e', display: 'flex', flexDirection: 'column', height: outputHeight, flexShrink: 0 }}>
+              {/* Drag handle to resize the output panel vertically. Wider hit
+                  area (8px) so it's easy to grab. */}
               <div
                 onMouseDown={(e) => {
                   e.preventDefault();
                   const startY = e.clientY;
                   const startH = outputHeight;
+                  let latest = startH;
                   const onMove = (mv: MouseEvent) => {
-                    const next = Math.max(80, Math.min(800, startH + (startY - mv.clientY)));
-                    setOutputHeight(next);
+                    latest = Math.max(80, Math.min(800, startH + (startY - mv.clientY)));
+                    setOutputHeight(latest);
                   };
                   const onUp = () => {
                     window.removeEventListener('mousemove', onMove);
                     window.removeEventListener('mouseup', onUp);
-                    try { localStorage.setItem('pageos:vscode:outputH', String(outputHeight)); } catch { /* ignore */ }
+                    try { localStorage.setItem('pageos:vscode:outputH', String(latest)); } catch { /* ignore */ }
                   };
                   window.addEventListener('mousemove', onMove);
                   window.addEventListener('mouseup', onUp);
                 }}
-                style={{ height: 4, cursor: 'ns-resize', background: '#2d2d2d' }}
+                style={{
+                  height: 8, cursor: 'ns-resize',
+                  background: 'linear-gradient(#2d2d2d, #1e1e1e)',
+                  borderTop: '1px solid #3a3a3a',
+                  borderBottom: '1px solid #3a3a3a',
+                  flexShrink: 0,
+                }}
                 title="拖动以调整输出面板高度"
               />
               <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '4px 10px', background: '#252526', fontSize: 11, color: '#bbb' }}>

@@ -316,19 +316,27 @@ export const StickyNotes: React.FC<AppProps> = () => {
   );
 };
 
-const Cat: React.FC<{ icon: React.ReactNode; label: string; active: boolean; onClick: () => void; count?: number }> = ({ icon, label, active, onClick, count }) => (
-  <div onClick={onClick}
-    style={{
-      display: 'flex', alignItems: 'center', gap: 8, padding: '6px 16px', cursor: 'pointer',
-      background: active ? '#e6f3ff' : 'transparent',
-      borderLeft: active ? '3px solid #0078d4' : '3px solid transparent',
-      color: active ? '#0078d4' : '#444', fontSize: 12,
-    }}>
-    {icon}
-    <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{label}</span>
-    {count !== undefined && count > 0 && <span style={{ fontSize: 10, color: '#999' }}>{count}</span>}
-  </div>
-);
+const Cat: React.FC<{ icon: React.ReactNode; label: string; active: boolean; onClick: () => void; count?: number }> = ({ icon, label, active, onClick, count }) => {
+  const [hover, setHover] = useState(false);
+  return (
+    <div
+      onClick={onClick}
+      onMouseEnter={() => setHover(true)}
+      onMouseLeave={() => setHover(false)}
+      style={{
+        display: 'flex', alignItems: 'center', gap: 8, padding: '6px 16px', cursor: 'pointer',
+        background: active ? '#e6f3ff' : (hover ? '#eef4fb' : 'transparent'),
+        borderLeft: active ? '3px solid #0078d4' : '3px solid transparent',
+        color: active ? '#0078d4' : (hover ? '#0078d4' : '#444'),
+        fontSize: 12,
+        transition: 'background 0.12s ease, color 0.12s ease',
+      }}>
+      {icon}
+      <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{label}</span>
+      {count !== undefined && count > 0 && <span style={{ fontSize: 10, color: hover && !active ? '#0078d4' : '#999' }}>{count}</span>}
+    </div>
+  );
+};
 
 const SectionTitle: React.FC<{ label: string; action?: React.ReactNode }> = ({ label, action }) => (
   <div style={{ display: 'flex', alignItems: 'center', padding: '12px 16px 4px', fontSize: 10, fontWeight: 700, color: '#999', textTransform: 'uppercase' }}>

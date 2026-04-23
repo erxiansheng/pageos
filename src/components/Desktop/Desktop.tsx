@@ -88,6 +88,11 @@ export const Desktop: React.FC = () => {
     { key: 'builtin:my-computer', emoji: '\u{1F4BB}', label: '我的电脑', onOpen: () => openApp('file-explorer') },
     { key: 'builtin:ai-chat', emoji: '\u{1F916}', label: 'AI 助手', onOpen: () => openApp('ai-chat') },
     { key: 'builtin:settings', emoji: '\u2699\uFE0F', label: '设置', onOpen: () => openApp('settings') },
+    { key: 'builtin:vscode', emoji: '\u{1F4BB}', label: 'VS Code', onOpen: () => openApp('vscode') },
+    { key: 'builtin:wps-word', emoji: '\u{1F4DD}', label: 'WPS 文字', onOpen: () => openApp('wps-word') },
+    { key: 'builtin:wps-excel', emoji: '\u{1F4CA}', label: 'WPS 表格', onOpen: () => openApp('wps-excel') },
+    { key: 'builtin:media-player', emoji: '\u{1F3B5}', label: '音乐', onOpen: () => openApp('media-player') },
+    { key: 'builtin:sticky-notes', emoji: '\u{1F4D2}', label: '云笔记', onOpen: () => openApp('sticky-notes') },
     { key: 'builtin:recycle', emoji: '\u{1F5D1}\uFE0F', label: '回收站', onOpen: () => openApp('file-explorer', { initialPath: '/Recycle Bin' }) },
   ], [openApp]);
 
@@ -365,8 +370,13 @@ const DesktopDraggableIcon: React.FC<DraggableProps> = ({
         { divider: true },
         { label: '重命名', icon: '\u270F\uFE0F', onClick: () => onStartRename() },
         {
-          label: '删除', icon: '\u{1F5D1}\uFE0F', danger: true,
-          onClick: async () => { await fsApi.delete(item.uuid); invalidate('/Desktop'); onChanged(); },
+          label: '删除（移到回收站）', icon: '\u{1F5D1}\uFE0F', danger: true,
+          onClick: async () => {
+            // Move to recycle bin instead of permanent delete so it can be restored.
+            const ok = await fsApi.move(item.uuid, '/Recycle Bin', { setOriginalParent: true });
+            if (ok) { invalidate('/Desktop'); invalidate('/Recycle Bin'); onChanged(); }
+            else addNotification({ title: '删除失败', body: '无法移动到回收站', type: 'error' });
+          },
         },
       ]);
     } else {
@@ -469,6 +479,11 @@ const DesktopDraggableIcon: React.FC<DraggableProps> = ({
           top: pos.y,
           width: ICON_W,
           opacity: dragging ? 0.6 : 1,
+          // CRITICAL: when dragging, disable pointer events so the underlying
+          // folder receives onDragOver/onDrop. Otherwise the source icon (with
+          // higher zIndex during drag) intercepts the events and the file is
+          // never moved into the folder.
+          pointerEvents: dragging ? 'none' : undefined,
           background: isDropTarget
             ? 'rgba(0,120,212,0.45)'
             : selected

@@ -8,6 +8,7 @@ import { useContextMenu } from '@/hooks/useContextMenu';
 import { useOpenApp } from '@/hooks/useOpenApp';
 import { ContextMenu } from '@/components/ContextMenu/ContextMenu';
 import { modal } from '@/components/Modal/Modal';
+import { desktopClipboard } from '@/lib/desktopClipboard';
 import {
   ChevronRight, ChevronLeft, Home, Grid, List, Upload, Trash2, RotateCcw,
 } from 'lucide-react';
@@ -64,7 +65,10 @@ export const FileExplorer: React.FC<AppProps> = ({ initialPath }) => {
   const [loading, setLoading] = useState(false);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [newName, setNewName] = useState('');
-  const [clipboard, setClipboard] = useState<{ uuid: string; mode: 'copy' | 'cut' } | null>(null);
+  const [clipboard, setClipboard] = useState<{ uuid: string; mode: 'copy' | 'cut' } | null>(() => {
+    const e = desktopClipboard.get();
+    return e ? { uuid: e.item.uuid, mode: e.mode } : null;
+  });
   const [dragOver, setDragOver] = useState(false);
   const { setDir, invalidate } = useFSStore();
   const { menu, open: openMenu, close: closeMenu } = useContextMenu();
@@ -107,6 +111,9 @@ export const FileExplorer: React.FC<AppProps> = ({ initialPath }) => {
 
   // React to background sync / cross-app fs mutations.
   useEffect(() => fsBus.on((p) => { if (p === path || p === '*') loadDir(path); }), [path, loadDir]);
+  useEffect(() => desktopClipboard.subscribe((e) => {
+    setClipboard(e ? { uuid: e.item.uuid, mode: e.mode } : null);
+  }), []);
 
   const navigate = (newPath: string) => {
     const newHist = history.slice(0, histIdx + 1);
@@ -169,8 +176,19 @@ export const FileExplorer: React.FC<AppProps> = ({ initialPath }) => {
       { label: '打开', icon: '📂', onClick: () => openItem(item) },
       { divider: true },
       { label: '重命名', icon: '✏️', onClick: () => { setRenaming(item.uuid); setNewName(item.name); } },
-      { label: '复制', icon: '📋', onClick: () => setClipboard({ uuid: item.uuid, mode: 'copy' }) },
-      { label: '剪切', icon: '✂️', onClick: () => setClipboard({ uuid: item.uuid, mode: 'cut' }) },
+      { label: '复制', icon: '📋', onClick: () => { desktopClipboard.set({ mode: 'copy', item }); setClipboard({ uuid: item.uuid, mode: 'copy' }); } },
+      { label: '剪切', icon: '✂️', onClick: () => { desktopClipboard.set({ mode: 'cut', item }); setClipboard({ uuid: item.uuid, mode: 'cut' }); } },
+      ...(item.type === 'directory' ? [{
+        label: '粘贴到此文件夹', icon: '📥', disabled: !clipboard,
+        onClick: async () => {
+          if (!clipboard) return;
+          const target = item.parent === '/' ? `/${item.name}` : `${item.parent}/${item.name}`;
+          if (clipboard.mode === 'cut') await fsApi.move(clipboard.uuid, target);
+          else await fsApi.copy(clipboard.uuid, target);
+          if (clipboard.mode === 'cut') { desktopClipboard.clear(); setClipboard(null); }
+          invalidate(target); refresh();
+        },
+      }] : []),
       { divider: true },
       { label: '删除（移到回收站）', icon: '🗑️', danger: true, onClick: () => moveToTrash(item) },
       { divider: true },
@@ -196,7 +214,7 @@ export const FileExplorer: React.FC<AppProps> = ({ initialPath }) => {
           if (!clipboard) return;
           if (clipboard.mode === 'cut') await fsApi.move(clipboard.uuid, path);
           else await fsApi.copy(clipboard.uuid, path);
-          if (clipboard.mode === 'cut') setClipboard(null);
+          if (clipboard.mode === 'cut') { desktopClipboard.clear(); setClipboard(null); }
           refresh();
         } },
       { divider: true },

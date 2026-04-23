@@ -1,10 +1,11 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Volume2, VolumeX, Wifi, WifiOff, Bell, Save, Settings as SettingsIcon } from 'lucide-react';
+import { Volume2, VolumeX, Wifi, WifiOff, Bell, Save, Settings as SettingsIcon, Trash2 } from 'lucide-react';
 import { useSystemStore } from '@/store/system.store';
 import { settingsApi } from '@/api/settings.api';
 import { useOpenApp } from '@/hooks/useOpenApp';
+import { readSyncHistory, clearSyncHistory, subscribeSyncHistory, type SyncHistoryEntry } from '@/lib/syncHistory';
 
-type Panel = 'volume' | 'network' | 'clock' | null;
+type Panel = 'volume' | 'network' | 'clock' | 'notif' | null;
 
 export const SystemTray: React.FC = () => {
   const [time, setTime] = useState(new Date());
@@ -17,6 +18,9 @@ export const SystemTray: React.FC = () => {
   const setSettings = useSystemStore((s) => s.setSettings);
   const addNotification = useSystemStore((s) => s.addNotification);
   const openApp = useOpenApp();
+  const [history, setHistory] = useState<SyncHistoryEntry[]>(() => readSyncHistory());
+
+  useEffect(() => subscribeSyncHistory(setHistory), []);
 
   useEffect(() => {
     const t = setInterval(() => setTime(new Date()), 1000);
@@ -87,8 +91,23 @@ export const SystemTray: React.FC = () => {
         <span style={{ color: 'rgba(255,255,255,0.7)', fontSize: 10, lineHeight: '13px' }}>{dateStr}</span>
       </button>
 
-      <button className="taskbar-icon" style={{ width: 32 }} title="通知">
+      <button
+        className="taskbar-icon"
+        style={{ width: 32, position: 'relative' }}
+        title="通知 / 同步记录"
+        onClick={() => setPanel(panel === 'notif' ? null : 'notif')}
+      >
         <Bell size={15} color="white" />
+        {history.length > 0 && (
+          <span style={{
+            position: 'absolute', top: 4, right: 2,
+            background: history[0]?.ok ? '#0f7b0f' : '#c42b1c',
+            color: 'white', fontSize: 9, lineHeight: '12px',
+            borderRadius: 7, minWidth: 14, height: 14,
+            padding: '0 3px', fontWeight: 600,
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+          }}>{history.length}</span>
+        )}
       </button>
 
       {/* Volume panel */}
@@ -150,6 +169,46 @@ export const SystemTray: React.FC = () => {
             }}>
             <SettingsIcon size={12} />打开设置
           </button>
+        </div>
+      )}
+
+      {/* Notification / sync history panel */}
+      {panel === 'notif' && (
+        <div className="tray-flyout" style={{ width: 340 }}>
+          <div style={{ display: 'flex', alignItems: 'center', marginBottom: 8 }}>
+            <span style={{ fontSize: 13, fontWeight: 600, flex: 1 }}>同步记录（最近 {history.length} 条 · 仅本地）</span>
+            <button title="清空" onClick={() => clearSyncHistory()}
+              style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: 'inherit', padding: 2 }}>
+              <Trash2 size={13} />
+            </button>
+          </div>
+          {history.length === 0 ? (
+            <div style={{ padding: '20px 0', textAlign: 'center', fontSize: 12, opacity: 0.6 }}>
+              暂无同步记录
+            </div>
+          ) : (
+            <div style={{ maxHeight: 320, overflowY: 'auto', margin: '0 -4px' }}>
+              {history.map((h, i) => (
+                <div key={i} style={{
+                  display: 'flex', alignItems: 'center', gap: 10,
+                  padding: '6px 6px', borderBottom: '1px solid var(--win-surface-stroke)',
+                }}>
+                  <span style={{
+                    width: 8, height: 8, borderRadius: 4, flexShrink: 0,
+                    background: h.ok ? '#0f7b0f' : '#c42b1c',
+                  }} />
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontSize: 12 }}>
+                      {h.ok ? '同步成功' : '同步失败'} · {h.trigger === 'manual' ? '手动' : '自动'}
+                    </div>
+                    <div style={{ fontSize: 11, opacity: 0.7 }}>
+                      {new Date(h.at).toLocaleString('zh-CN')}{h.detail ? ` · ${h.detail}` : ''}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 

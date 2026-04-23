@@ -15,6 +15,7 @@ interface Props {
 
 const DEFAULT_PINNED = [
   'file-explorer', 'notepad', 'browser', 'vscode', 'sticky-notes',
+  'wps-word', 'wps-excel',
   'media-player', 'image-viewer', 'ai-chat', 'terminal', 'calculator', 'settings',
 ];
 

@@ -4,6 +4,7 @@ import {
   Folder, Image, Calculator as CalculatorIcon, Settings2,
   Globe, MessageSquare,
 } from 'lucide-react';
+import { FileText } from 'lucide-react';
 import { VSCodeIcon, TerminalIcon, NotesIcon, MusicIcon, WordIcon, ExcelIcon } from '@/components/Icons/AppIcons';
 
 // Lazy imports for code-splitting
@@ -59,8 +60,8 @@ export const appRegistry: Record<string, AppDefinition> = {
   },
   'notepad': {
     id: 'notepad',
-    name: '云笔记',
-    icon: React.createElement(NotesIcon, { size: 20 }),
+    name: '记事本',
+    icon: React.createElement(FileText, { size: 20, color: '#FFCA28' }),
     component: Notepad,
     defaultWidth: 700,
     defaultHeight: 500,
@@ -154,7 +155,7 @@ export const appRegistry: Record<string, AppDefinition> = {
   },
   'sticky-notes': {
     id: 'sticky-notes',
-    name: '笔记',
+    name: '云笔记',
     icon: React.createElement(NotesIcon, { size: 20 }),
     component: StickyNotes,
     defaultWidth: 1000,
