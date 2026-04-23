@@ -5,7 +5,7 @@ import { settingsApi } from '@/api/settings.api';
 import { authApi } from '@/api/auth.api';
 import { syncNow } from '@/lib/syncManager';
 import {
-  Palette, Cpu, Lock, Info, Sun, Moon, HardDrive, Wifi,
+  Palette, Cpu, Lock, Info, Sun, Moon, HardDrive, Wifi, Maximize, Minimize,
 } from 'lucide-react';
 
 type Section = 'appearance' | 'ai' | 'network' | 'security' | 'about';
@@ -81,6 +81,21 @@ const WALLPAPERS = [
 ];
 
 const AppearanceSection: React.FC<{ settings: any; onSave: (s: any) => void }> = ({ settings, onSave }) => {
+  const [isFullscreen, setIsFullscreen] = useState<boolean>(!!document.fullscreenElement);
+  React.useEffect(() => {
+    const onChange = () => setIsFullscreen(!!document.fullscreenElement);
+    document.addEventListener('fullscreenchange', onChange);
+    return () => document.removeEventListener('fullscreenchange', onChange);
+  }, []);
+  const toggleFullscreen = async () => {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else await document.documentElement.requestFullscreen();
+    } catch (e) {
+      console.warn('Fullscreen toggle failed', e);
+    }
+  };
+
   return (
     <div>
       <h2 style={{ marginBottom: 20, fontSize: 18, fontWeight: 600 }}>外观</h2>
@@ -99,6 +114,23 @@ const AppearanceSection: React.FC<{ settings: any; onSave: (s: any) => void }> =
             {t === 'light' ? '浅色' : '深色'}
           </button>
         ))}
+      </div>
+
+      <label style={{ fontWeight: 600, display: 'block', marginBottom: 10, fontSize: 14 }}>显示模式</label>
+      <div style={{ display: 'flex', gap: 10, marginBottom: 24, alignItems: 'center' }}>
+        <button onClick={toggleFullscreen}
+          style={{
+            padding: '8px 16px', borderRadius: 8, cursor: 'pointer',
+            border: '1px solid var(--win-surface-stroke)',
+            background: isFullscreen ? 'rgba(var(--win-accent-rgb,0,120,212),0.12)' : 'transparent',
+            color: 'var(--win-text)', fontSize: 14, display: 'flex', alignItems: 'center', gap: 6,
+          }}>
+          {isFullscreen ? <Minimize size={14} /> : <Maximize size={14} />}
+          {isFullscreen ? '退出全屏' : '进入全屏'}
+        </button>
+        <span style={{ fontSize: 12, color: 'var(--win-text-secondary)' }}>
+          {isFullscreen ? '当前已进入浏览器全屏模式' : '将整个 PageOS 切换到全屏（按 Esc 可退出）'}
+        </span>
       </div>
 
       <label style={{ fontWeight: 600, display: 'block', marginBottom: 10, fontSize: 14 }}>壁纸</label>

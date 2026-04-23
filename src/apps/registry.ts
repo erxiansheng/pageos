@@ -1,10 +1,10 @@
 import React from 'react';
 import type { AppDefinition } from '@/types/app.types';
 import {
-  Folder, FileText, Image, Calculator as CalculatorIcon, Settings2,
+  Folder, Image, Calculator as CalculatorIcon, Settings2,
   Globe, MessageSquare,
 } from 'lucide-react';
-import { VSCodeIcon, TerminalIcon, NotesIcon, MusicIcon } from '@/components/Icons/AppIcons';
+import { VSCodeIcon, TerminalIcon, NotesIcon, MusicIcon, WordIcon, ExcelIcon } from '@/components/Icons/AppIcons';
 
 // Lazy imports for code-splitting
 const FileExplorer = React.lazy(() =>
@@ -40,6 +40,12 @@ const VSCode = React.lazy(() =>
 const StickyNotes = React.lazy(() =>
   import('./StickyNotes/StickyNotes').then(m => ({ default: m.StickyNotes }))
 );
+const WpsWord = React.lazy(() =>
+  import('./WpsWord/WpsWord').then(m => ({ default: m.WpsWord }))
+);
+const WpsExcel = React.lazy(() =>
+  import('./WpsExcel/WpsExcel').then(m => ({ default: m.WpsExcel }))
+);
 
 export const appRegistry: Record<string, AppDefinition> = {
   'file-explorer': {
@@ -53,12 +59,30 @@ export const appRegistry: Record<string, AppDefinition> = {
   },
   'notepad': {
     id: 'notepad',
-    name: '记事本',
-    icon: React.createElement(FileText, { size: 20, color: '#4FC3F7' }),
+    name: '云笔记',
+    icon: React.createElement(NotesIcon, { size: 20 }),
     component: Notepad,
     defaultWidth: 700,
     defaultHeight: 500,
     fileAssociations: ['text/plain', 'application/json', 'text/javascript', 'text/typescript', 'text/html', 'text/css', 'text/markdown'],
+  },
+  'wps-word': {
+    id: 'wps-word',
+    name: 'WPS 文字',
+    icon: React.createElement(WordIcon, { size: 20 }),
+    component: WpsWord,
+    defaultWidth: 980,
+    defaultHeight: 680,
+    fileAssociations: ['application/x-pageos-word', '.wpsdoc', '.doc', '.docx'],
+  },
+  'wps-excel': {
+    id: 'wps-excel',
+    name: 'WPS 表格',
+    icon: React.createElement(ExcelIcon, { size: 20 }),
+    component: WpsExcel,
+    defaultWidth: 1000,
+    defaultHeight: 680,
+    fileAssociations: ['application/x-pageos-excel', '.wpsxls', '.xls', '.xlsx'],
   },
   'image-viewer': {
     id: 'image-viewer',

@@ -64,6 +64,13 @@ export const VSCode: React.FC<AppProps> = ({ initialFile }) => {
   const [runMode, setRunMode] = useState<'console' | 'preview'>('console');
   const [previewSrc, setPreviewSrc] = useState<string>('');
   const [running, setRunning] = useState(false);
+  const [outputHeight, setOutputHeight] = useState<number>(() => {
+    const saved = parseInt(localStorage.getItem('pageos:vscode:outputH') ?? '', 10);
+    return isNaN(saved) ? 220 : Math.max(80, Math.min(800, saved));
+  });
+  // Project root: where the explorer tree starts. Persisted in localStorage.
+  const [projectRoot, setProjectRoot] = useState<string>(() => localStorage.getItem('pageos:vscode:projectRoot') ?? '/');
+  const [showProjectPicker, setShowProjectPicker] = useState<boolean>(() => !localStorage.getItem('pageos:vscode:projectRoot'));
   const { menu: treeMenu, open: openTreeMenu, close: closeTreeMenu } = useContextMenu();
   const pyodideRef = useRef<unknown>(null);
 
@@ -75,7 +82,7 @@ export const VSCode: React.FC<AppProps> = ({ initialFile }) => {
     });
   }, []);
 
-  useEffect(() => { loadDir('/').then(setRootItems); }, [loadDir]);
+  useEffect(() => { loadDir(projectRoot).then(setRootItems); }, [loadDir, projectRoot]);
 
   useEffect(() => {
     if (initialFile?.content !== undefined && initialFile.uuid) {
@@ -153,7 +160,7 @@ export const VSCode: React.FC<AppProps> = ({ initialFile }) => {
     if (meta) { openFile(meta); refreshRoot(); }
   };
 
-  const refreshRoot = () => loadDir('/').then(setRootItems);
+  const refreshRoot = () => loadDir(projectRoot).then(setRootItems);
 
   useEffect(() => {
     const onMsg = (e: MessageEvent) => {
@@ -330,6 +337,38 @@ export const VSCode: React.FC<AppProps> = ({ initialFile }) => {
   };
 
   return (
+    <>
+    {showProjectPicker && (
+      <ProjectPicker
+        defaultPath="/Documents/MyProject"
+        onCancel={() => {
+          // Skip without setting → fall back to root, but remember choice
+          localStorage.setItem('pageos:vscode:projectRoot', '/');
+          setProjectRoot('/');
+          setShowProjectPicker(false);
+        }}
+        onConfirm={async (path) => {
+          let target = path.trim() || '/Documents/MyProject';
+          if (!target.startsWith('/')) target = '/' + target;
+          // Remove trailing slashes (except root)
+          if (target.length > 1) target = target.replace(/\/+$/, '');
+          // Ensure directory exists by walking and creating segments as needed.
+          const segs = target.split('/').filter(Boolean);
+          let cur = '';
+          for (const s of segs) {
+            const parent = cur === '' ? '/' : cur;
+            const list = await fsApi.list(parent).catch(() => []);
+            if (!list.find((x) => x.name === s && x.type === 'directory')) {
+              await fsApi.create(parent, s, 'directory');
+            }
+            cur = parent === '/' ? `/${s}` : `${parent}/${s}`;
+          }
+          localStorage.setItem('pageos:vscode:projectRoot', target);
+          setProjectRoot(target);
+          setShowProjectPicker(false);
+        }}
+      />
+    )}
     <div style={{ display: 'flex', height: '100%', background: '#1e1e1e', color: '#cccccc', fontSize: 13, fontFamily: "'Segoe UI', system-ui" }}>
       {/* Activity bar */}
       <div style={{ width: 48, background: '#333333', display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '8px 0', gap: 12 }}>
@@ -401,7 +440,27 @@ export const VSCode: React.FC<AppProps> = ({ initialFile }) => {
               onChange={(v) => {
                 setTabs(t => t.map(x => x.uuid === active.uuid ? { ...x, content: v ?? '', dirty: true } : x));
               }}
-              onMount={(editor) => { editorRef.current = editor; }}
+              onMount={(editor, monaco) => {
+                editorRef.current = editor;
+                // Register a Run action on the Monaco context menu so users
+                // can right-click inside the editor to execute the file.
+                try {
+                  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                  (editor as any).addAction({
+                    id: 'pageos.run',
+                    label: '▶ 运行当前文件 (PageOS)',
+                    contextMenuGroupId: 'navigation',
+                    contextMenuOrder: 1.5,
+                    keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.F5],
+                    run: () => {
+                      // Use the latest tab info via state at click time
+                      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                      const cur = (editor as any).getModel?.()?.getValue?.() ?? '';
+                      runCode(active.language, cur, active.name);
+                    },
+                  });
+                } catch { /* monaco missing addAction in some embed builds */ }
+              }}
               options={{
                 fontSize: 13, minimap: { enabled: true }, scrollBeyondLastLine: false,
                 wordWrap: 'on', tabSize: 2, automaticLayout: true,
@@ -416,9 +475,31 @@ export const VSCode: React.FC<AppProps> = ({ initialFile }) => {
           )}
           </div>
           {outputOpen && (
-            <div style={{ borderTop: '1px solid #2d2d2d', background: '#1e1e1e', display: 'flex', flexDirection: 'column', height: 220 }}>
+            <div style={{ borderTop: '1px solid #2d2d2d', background: '#1e1e1e', display: 'flex', flexDirection: 'column', height: outputHeight }}>
+              {/* Drag handle to resize the output panel vertically */}
+              <div
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  const startY = e.clientY;
+                  const startH = outputHeight;
+                  const onMove = (mv: MouseEvent) => {
+                    const next = Math.max(80, Math.min(800, startH + (startY - mv.clientY)));
+                    setOutputHeight(next);
+                  };
+                  const onUp = () => {
+                    window.removeEventListener('mousemove', onMove);
+                    window.removeEventListener('mouseup', onUp);
+                    try { localStorage.setItem('pageos:vscode:outputH', String(outputHeight)); } catch { /* ignore */ }
+                  };
+                  window.addEventListener('mousemove', onMove);
+                  window.addEventListener('mouseup', onUp);
+                }}
+                style={{ height: 4, cursor: 'ns-resize', background: '#2d2d2d' }}
+                title="拖动以调整输出面板高度"
+              />
               <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '4px 10px', background: '#252526', fontSize: 11, color: '#bbb' }}>
                 <SquareTerminal size={12} /><span style={{ flex: 1 }}>{runMode === 'preview' ? '预览' : '控制台'}</span>
+                <span style={{ color: '#666', fontSize: 10 }}>{outputHeight}px · 拖动顶部边缘可调整高度</span>
                 <button onClick={() => setOutputLogs([])} style={{ background: 'none', border: 'none', color: '#bbb', cursor: 'pointer', fontSize: 11 }}>清空</button>
                 <button onClick={() => { setOutputOpen(false); setPreviewSrc(''); }} style={{ background: 'none', border: 'none', color: '#bbb', cursor: 'pointer' }}><X size={12} /></button>
               </div>
@@ -458,6 +539,54 @@ export const VSCode: React.FC<AppProps> = ({ initialFile }) => {
         </div>
       </div>
       {treeMenu && <ContextMenu x={treeMenu.x} y={treeMenu.y} items={treeMenu.items} onClose={closeTreeMenu} />}
+    </div>
+    </>
+  );
+};
+
+const ProjectPicker: React.FC<{
+  defaultPath: string;
+  onConfirm: (path: string) => void;
+  onCancel: () => void;
+}> = ({ defaultPath, onConfirm, onCancel }) => {
+  const [path, setPath] = useState(defaultPath);
+  return (
+    <div style={{
+      position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.55)',
+      display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 50,
+    }}>
+      <div style={{
+        background: '#252526', border: '1px solid #444', borderRadius: 8,
+        padding: 20, width: 420, color: '#ddd', fontFamily: "'Segoe UI', system-ui",
+      }}>
+        <div style={{ fontSize: 16, fontWeight: 600, marginBottom: 6 }}>新建/打开项目</div>
+        <div style={{ fontSize: 12, color: '#999', marginBottom: 12 }}>
+          首次启动 VS Code，请选择一个项目目录。下次打开将默认进入此目录。
+        </div>
+        <label style={{ fontSize: 12, color: '#bbb', display: 'block', marginBottom: 4 }}>项目路径</label>
+        <input
+          autoFocus
+          value={path}
+          onChange={(e) => setPath(e.target.value)}
+          onKeyDown={(e) => { if (e.key === 'Enter') onConfirm(path); if (e.key === 'Escape') onCancel(); }}
+          style={{
+            width: '100%', boxSizing: 'border-box', padding: '6px 10px',
+            background: '#1e1e1e', border: '1px solid #444', borderRadius: 4,
+            color: '#ddd', fontSize: 13, fontFamily: 'monospace',
+          }}
+        />
+        <div style={{ fontSize: 11, color: '#777', marginTop: 6 }}>不存在时将自动创建。</div>
+        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 16 }}>
+          <button onClick={onCancel} style={{
+            padding: '6px 14px', background: 'transparent', border: '1px solid #555',
+            borderRadius: 4, color: '#ddd', cursor: 'pointer', fontSize: 12,
+          }}>跳过</button>
+          <button onClick={() => onConfirm(path)} style={{
+            padding: '6px 14px', background: '#0e639c', border: 'none',
+            borderRadius: 4, color: 'white', cursor: 'pointer', fontSize: 12,
+          }}>确认</button>
+        </div>
+      </div>
     </div>
   );
 };

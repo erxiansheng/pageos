@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+﻿import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { useSystemStore } from '@/store/system.store';
 import { useContextMenu } from '@/hooks/useContextMenu';
 import { useOpenApp } from '@/hooks/useOpenApp';
@@ -6,6 +6,7 @@ import { ContextMenu } from '@/components/ContextMenu/ContextMenu';
 import { fsApi } from '@/api/fs.api';
 import { useFSStore } from '@/store/fs.store';
 import { fsBus } from '@/lib/fsBus';
+import { desktopClipboard } from '@/lib/desktopClipboard';
 import type { FSMeta } from '@/types/fs.types';
 
 const WALLPAPERS: Record<string, string> = {
@@ -17,13 +18,6 @@ const WALLPAPERS: Record<string, string> = {
   aurora: 'linear-gradient(135deg, #00c9ff 0%, #92fe9d 100%)',
 };
 
-/* ──────────────────────────────────────────────────────────────────────────
- * Desktop layout – Windows-like grid + free positioning.
- *  - Each icon has a stable `key` (e.g. "builtin:file-explorer" or "file:<uuid>").
- *  - Positions live in localStorage as `{ key: { x, y } }`.
- *  - Icons without a saved position auto-flow into the grid (column-major,
- *    matching the original Windows behavior).
- * ────────────────────────────────────────────────────────────────────────── */
 const ICON_W = 86;
 const ICON_H = 92;
 const GRID_GAP = 4;
@@ -47,11 +41,14 @@ interface IconDescriptor {
   key: string;
   emoji: string;
   label: string;
-  /** Filesystem item if this icon is backed by one. */
   item?: FSMeta;
-  /** Used by built-in icons. */
   onOpen?: () => void;
 }
+
+/** Module-level flag: set to true when an in-progress drag is consumed by a
+ *  folder drop, so the source's `dragend` skips writing a new free position
+ *  (otherwise the icon would visually overlap the destination folder — bug #1). */
+const dragConsumed = { value: false };
 
 export const Desktop: React.FC = () => {
   const { settings } = useSystemStore();
@@ -61,8 +58,11 @@ export const Desktop: React.FC = () => {
   const [items, setItems] = useState<FSMeta[]>([]);
   const [positions, setPositions] = useState<PosMap>(() => loadPositions());
   const [dragOverFolderUuid, setDragOverFolderUuid] = useState<string | null>(null);
+  const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const [renamingKey, setRenamingKey] = useState<string | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const [containerH, setContainerH] = useState<number>(800);
+  const [clipboardEntry, setClipboardEntry] = useState(desktopClipboard.get());
 
   const bg = WALLPAPERS[settings.wallpaper] ?? WALLPAPERS.default;
 
@@ -74,9 +74,8 @@ export const Desktop: React.FC = () => {
 
   useEffect(() => { loadDesktop(); }, [loadDesktop]);
   useEffect(() => { if (cache['/Desktop']) setItems(cache['/Desktop']); }, [cache]);
-
-  // Listen to global fs changes (shortcut created from Start menu, periodic sync).
   useEffect(() => fsBus.on((path) => { if (path === '/Desktop' || path === '*') loadDesktop(); }), [loadDesktop]);
+  useEffect(() => desktopClipboard.subscribe(setClipboardEntry), []);
 
   useEffect(() => {
     const update = () => { if (containerRef.current) setContainerH(containerRef.current.clientHeight); };
@@ -104,6 +103,22 @@ export const Desktop: React.FC = () => {
 
   const layout = useMemo(() => computeLayout(allIcons, positions, containerH), [allIcons, positions, containerH]);
 
+  const pasteHere = useCallback(async () => {
+    const entry = desktopClipboard.get();
+    if (!entry) return;
+    if (entry.mode === 'copy') {
+      const created = await fsApi.copy(entry.item.uuid, '/Desktop');
+      if (!created) { useSystemStore.getState().addNotification({ title: '粘贴失败', body: '无法复制文件', type: 'error' }); return; }
+    } else {
+      const moved = await fsApi.move(entry.item.uuid, '/Desktop');
+      if (!moved) { useSystemStore.getState().addNotification({ title: '粘贴失败', body: '无法移动文件', type: 'error' }); return; }
+      desktopClipboard.clear();
+    }
+    invalidate('/Desktop');
+    invalidate(entry.item.parent);
+    loadDesktop();
+  }, [invalidate, loadDesktop]);
+
   const handleDesktopRightClick = (e: React.MouseEvent) => {
     if (e.target !== e.currentTarget) return;
     openMenu(e, [
@@ -116,8 +131,14 @@ export const Desktop: React.FC = () => {
         onClick: async () => { await fsApi.create('/Desktop', '新建文本文档.txt', 'file', 'text/plain'); invalidate('/Desktop'); loadDesktop(); },
       },
       { divider: true },
-      { label: '整理图标 (自动排列)', icon: '\u{1F9F2}', onClick: () => { setPositions({}); savePositions({}); } },
+      {
+        label: '粘贴',
+        icon: '\u{1F4CB}',
+        disabled: !clipboardEntry,
+        onClick: pasteHere,
+      },
       { divider: true },
+      { label: '整理图标 (自动排列)', icon: '\u{1F9F2}', onClick: () => { setPositions({}); savePositions({}); } },
       { label: '刷新', icon: '\u{1F504}', onClick: () => { invalidate('/Desktop'); loadDesktop(); } },
       { divider: true },
       { label: '显示设置', icon: '\u2699\uFE0F', onClick: () => openApp('settings') },
@@ -134,20 +155,25 @@ export const Desktop: React.FC = () => {
 
   const moveIntoFolder = async (uuid: string, folder: FSMeta) => {
     const target = folder.parent === '/' ? `/${folder.name}` : `${folder.parent}/${folder.name}`;
-    await fsApi.move(uuid, target);
+    const ok = await fsApi.move(uuid, target);
+    if (!ok) {
+      useSystemStore.getState().addNotification({ title: '移动失败', body: '无法移动到该文件夹', type: 'error' });
+      return;
+    }
     invalidate('/Desktop');
     invalidate(target);
-    // Drop the moved icon's stored position so it reflows on return.
     setPositions((prev) => { const next = { ...prev }; delete next[`file:${uuid}`]; savePositions(next); return next; });
     loadDesktop();
   };
+
+  const startRename = (key: string) => { setSelectedKey(key); setRenamingKey(key); };
 
   return (
     <div
       ref={containerRef}
       style={{ position: 'fixed', inset: 0, bottom: 48, background: bg, overflow: 'hidden' }}
       onContextMenu={handleDesktopRightClick}
-      onClick={(e) => { if (e.target === e.currentTarget) closeMenu(); }}
+      onClick={(e) => { if (e.target === e.currentTarget) { closeMenu(); setSelectedKey(null); setRenamingKey(null); } }}
     >
       {layout.map(({ icon, x, y }) => (
         <DesktopDraggableIcon
@@ -155,6 +181,12 @@ export const Desktop: React.FC = () => {
           icon={icon}
           x={x}
           y={y}
+          siblings={items}
+          selected={selectedKey === icon.key}
+          renaming={renamingKey === icon.key}
+          onSelect={() => setSelectedKey(icon.key)}
+          onStartRename={() => startRename(icon.key)}
+          onStopRename={() => setRenamingKey(null)}
           onMoveTo={(p) => movePosition(icon.key, p)}
           onDropOnFolder={moveIntoFolder}
           isDropTarget={dragOverFolderUuid === icon.item?.uuid}
@@ -169,11 +201,11 @@ export const Desktop: React.FC = () => {
   );
 };
 
-/* ── helpers ─────────────────────────────────────────────────────────────── */
-
 function getEmojiFor(item: FSMeta): string {
   if (item.type === 'directory') return '\u{1F4C1}';
   if (item.mimeType === 'application/x-pageos-shortcut' || item.name.endsWith('.lnk')) return '\u{1F517}';
+  if (item.mimeType === 'application/x-pageos-word' || /\.(docx?|wpsdoc)$/i.test(item.name)) return '\u{1F4DD}';
+  if (item.mimeType === 'application/x-pageos-excel' || /\.(xlsx?|wpsxls)$/i.test(item.name)) return '\u{1F4CA}';
   if (item.mimeType.startsWith('image/')) return '\u{1F5BC}\uFE0F';
   if (item.mimeType.startsWith('video/')) return '\u{1F3AC}';
   if (item.mimeType.startsWith('audio/')) return '\u{1F3B5}';
@@ -217,12 +249,16 @@ function computeLayout(icons: IconDescriptor[], positions: PosMap, containerHeig
   return result;
 }
 
-/* ── Draggable icon ──────────────────────────────────────────────────────── */
-
 interface DraggableProps {
   icon: IconDescriptor;
   x: number;
   y: number;
+  siblings: FSMeta[];
+  selected: boolean;
+  renaming: boolean;
+  onSelect: () => void;
+  onStartRename: () => void;
+  onStopRename: () => void;
   onMoveTo: (p: Pos) => void;
   onDropOnFolder: (uuid: string, folder: FSMeta) => void;
   isDropTarget: boolean;
@@ -232,16 +268,22 @@ interface DraggableProps {
 }
 
 const DesktopDraggableIcon: React.FC<DraggableProps> = ({
-  icon, x, y, onMoveTo, onDropOnFolder, isDropTarget, setHoverFolder, onChanged, openApp,
+  icon, x, y, siblings, selected, renaming,
+  onSelect, onStartRename, onStopRename,
+  onMoveTo, onDropOnFolder, isDropTarget, setHoverFolder, onChanged, openApp,
 }) => {
   const { menu, open: openMenu, close: closeMenu } = useContextMenu();
   const { invalidate } = useFSStore();
-  const [renaming, setRenaming] = useState(false);
+  const addNotification = useSystemStore((s) => s.addNotification);
   const [newName, setNewName] = useState(icon.label);
+  useEffect(() => { setNewName(icon.label); }, [icon.label]);
   const dragOriginRef = useRef<{ dx: number; dy: number } | null>(null);
   const [pos, setPos] = useState<Pos>({ x, y });
   const [dragging, setDragging] = useState(false);
+  const renameTimerRef = useRef<number | null>(null);
+  const lastClickAtRef = useRef<number>(0);
   useEffect(() => { setPos({ x, y }); }, [x, y]);
+  useEffect(() => () => { if (renameTimerRef.current) window.clearTimeout(renameTimerRef.current); }, []);
 
   const handleOpen = async () => {
     if (icon.onOpen) { icon.onOpen(); return; }
@@ -252,15 +294,25 @@ const DesktopDraggableIcon: React.FC<DraggableProps> = ({
       return;
     }
     const mimeType = item.mimeType;
-    // PageOS shortcut: read JSON and open referenced app
     if (mimeType === 'application/x-pageos-shortcut' || item.name.endsWith('.lnk')) {
       const content = await fsApi.read(item.uuid);
       try {
         const sc = JSON.parse(content ?? '{}') as { appId?: string };
         if (sc.appId) { openApp(sc.appId); return; }
-      } catch { /* fall through to text open */ }
+        addNotification({ title: '打开失败', body: '快捷方式缺少目标应用', type: 'error' });
+        return;
+      } catch {
+        addNotification({ title: '打开失败', body: '快捷方式文件已损坏', type: 'error' });
+        return;
+      }
     }
-    if (mimeType.startsWith('image/')) {
+    if (mimeType === 'application/x-pageos-word' || /\.(docx?|wpsdoc)$/i.test(item.name)) {
+      const content = await fsApi.read(item.uuid);
+      openApp('wps-word', { initialFile: { uuid: item.uuid, name: item.name, content: content ?? '', mimeType } });
+    } else if (mimeType === 'application/x-pageos-excel' || /\.(xlsx?|wpsxls)$/i.test(item.name)) {
+      const content = await fsApi.read(item.uuid);
+      openApp('wps-excel', { initialFile: { uuid: item.uuid, name: item.name, content: content ?? '', mimeType } });
+    } else if (mimeType.startsWith('image/')) {
       const content = await fsApi.read(item.uuid);
       openApp('image-viewer', { initialFile: { uuid: item.uuid, name: item.name, content, mimeType } });
     } else if (mimeType.startsWith('audio/') || mimeType.startsWith('video/')) {
@@ -272,15 +324,46 @@ const DesktopDraggableIcon: React.FC<DraggableProps> = ({
     }
   };
 
+  const handleClick = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (renaming) return;
+    const now = Date.now();
+    const wasSelected = selected;
+    onSelect();
+    // Windows-style two-click rename: when an icon is already selected and you
+    // click it again ≥ 500ms later, schedule rename mode after a 250ms delay.
+    // A double-click cancels this timer (handleDoubleClick clears renameTimerRef).
+    if (wasSelected && icon.item && now - lastClickAtRef.current > 500) {
+      renameTimerRef.current = window.setTimeout(() => { onStartRename(); }, 250);
+    }
+    lastClickAtRef.current = now;
+  };
+
+  const handleDoubleClick = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (renameTimerRef.current) { window.clearTimeout(renameTimerRef.current); renameTimerRef.current = null; }
+    handleOpen();
+  };
+
   const handleRightClick = (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
+    onSelect();
     const item = icon.item;
     if (item) {
       openMenu(e, [
         { label: '打开', icon: '\u{1F4C2}', onClick: handleOpen },
         { divider: true },
-        { label: '重命名', icon: '\u270F\uFE0F', onClick: () => setRenaming(true) },
+        {
+          label: '复制', icon: '\u{1F4CB}',
+          onClick: () => { desktopClipboard.set({ mode: 'copy', item }); addNotification({ title: '已复制', body: item.name, type: 'info', duration: 2000 }); },
+        },
+        {
+          label: '剪切', icon: '\u2702\uFE0F',
+          onClick: () => { desktopClipboard.set({ mode: 'cut', item }); addNotification({ title: '已剪切', body: item.name, type: 'info', duration: 2000 }); },
+        },
+        { divider: true },
+        { label: '重命名', icon: '\u270F\uFE0F', onClick: () => onStartRename() },
         {
           label: '删除', icon: '\u{1F5D1}\uFE0F', danger: true,
           onClick: async () => { await fsApi.delete(item.uuid); invalidate('/Desktop'); onChanged(); },
@@ -293,22 +376,28 @@ const DesktopDraggableIcon: React.FC<DraggableProps> = ({
 
   const commitRename = async () => {
     const item = icon.item;
-    if (item && newName.trim() && newName !== item.name) {
-      await fsApi.rename(item.uuid, newName.trim());
-      invalidate('/Desktop');
-      onChanged();
+    const trimmed = newName.trim();
+    if (!item) { onStopRename(); return; }
+    if (!trimmed || trimmed === item.name) { onStopRename(); return; }
+    if (siblings.some((s) => s.uuid !== item.uuid && s.name.toLowerCase() === trimmed.toLowerCase())) {
+      addNotification({ title: '重命名失败', body: `「${trimmed}」已存在，请使用其他名称`, type: 'warning' });
+      setNewName(item.name);
+      onStopRename();
+      return;
     }
-    setRenaming(false);
+    const ok = await fsApi.rename(item.uuid, trimmed);
+    if (ok) { invalidate('/Desktop'); onChanged(); }
+    else addNotification({ title: '重命名失败', body: '服务器拒绝修改', type: 'error' });
+    onStopRename();
   };
 
-  // Native HTML5 DnD so we can both reposition and drop into folders.
   const onDragStart = (e: React.DragEvent) => {
     if (renaming) { e.preventDefault(); return; }
+    dragConsumed.value = false;
     const rect = (e.currentTarget as HTMLDivElement).getBoundingClientRect();
     dragOriginRef.current = { dx: e.clientX - rect.left, dy: e.clientY - rect.top };
     e.dataTransfer.effectAllowed = 'move';
     if (icon.item) e.dataTransfer.setData('application/x-pageos-uuid', icon.item.uuid);
-    // Hide default drag image so the icon "follows" the cursor smoothly.
     const ghost = document.createElement('div');
     ghost.style.cssText = 'position:absolute;top:-9999px';
     document.body.appendChild(ghost);
@@ -319,7 +408,7 @@ const DesktopDraggableIcon: React.FC<DraggableProps> = ({
 
   const onDrag = (e: React.DragEvent) => {
     if (!dragOriginRef.current) return;
-    if (e.clientX === 0 && e.clientY === 0) return; // browser fires a final 0,0 event
+    if (e.clientX === 0 && e.clientY === 0) return;
     const parent = (e.currentTarget as HTMLDivElement).parentElement;
     if (!parent) return;
     const rect = parent.getBoundingClientRect();
@@ -329,16 +418,20 @@ const DesktopDraggableIcon: React.FC<DraggableProps> = ({
   };
 
   const onDragEnd = () => {
-    if (dragOriginRef.current) {
-      // Snap to nearest grid cell – feels more like Windows.
+    // If the drop was consumed by a folder, don't save a free position
+    // (otherwise the icon visually overlaps the destination — bug #1).
+    if (dragOriginRef.current && !dragConsumed.value) {
       const snapped: Pos = {
         x: Math.round((pos.x - LEFT_PAD) / (ICON_W + GRID_GAP)) * (ICON_W + GRID_GAP) + LEFT_PAD,
         y: Math.round((pos.y - TOP_PAD) / (ICON_H + GRID_GAP)) * (ICON_H + GRID_GAP) + TOP_PAD,
       };
       setPos(snapped);
       onMoveTo(snapped);
+    } else if (dragConsumed.value) {
+      setPos({ x, y });
     }
     dragOriginRef.current = null;
+    dragConsumed.value = false;
     setDragging(false);
     setHoverFolder(null);
   };
@@ -350,6 +443,7 @@ const DesktopDraggableIcon: React.FC<DraggableProps> = ({
     const uuid = e.dataTransfer.getData('application/x-pageos-uuid');
     if (uuid && uuid !== icon.item.uuid) {
       e.preventDefault();
+      dragConsumed.value = true;
       onDropOnFolder(uuid, icon.item);
     }
     setHoverFolder(null);
@@ -366,19 +460,28 @@ const DesktopDraggableIcon: React.FC<DraggableProps> = ({
         onDragOver={(e) => { if (isFolder) { e.preventDefault(); setHoverFolder(icon.item!.uuid); } }}
         onDragLeave={() => { if (isFolder) setHoverFolder(null); }}
         onDrop={onDropOnSelf}
-        onDoubleClick={handleOpen}
+        onClick={handleClick}
+        onDoubleClick={handleDoubleClick}
         onContextMenu={handleRightClick}
-        onClick={(e) => e.stopPropagation()}
         style={{
           position: 'absolute',
           left: pos.x,
           top: pos.y,
           width: ICON_W,
           opacity: dragging ? 0.6 : 1,
-          background: isDropTarget ? 'rgba(0,120,212,0.35)' : undefined,
-          outline: isDropTarget ? '1px dashed rgba(255,255,255,0.7)' : undefined,
+          background: isDropTarget
+            ? 'rgba(0,120,212,0.45)'
+            : selected
+              ? 'rgba(0,120,212,0.25)'
+              : undefined,
+          outline: isDropTarget
+            ? '1px dashed rgba(255,255,255,0.85)'
+            : selected
+              ? '1px solid rgba(0,120,212,0.6)'
+              : undefined,
+          borderRadius: 4,
           transition: dragging ? 'none' : 'left 0.15s ease, top 0.15s ease',
-          zIndex: dragging ? 10 : 1,
+          zIndex: dragging ? 10 : selected ? 2 : 1,
         }}
       >
         <span style={{ fontSize: 32, pointerEvents: 'none' }}>{icon.emoji}</span>
@@ -388,13 +491,17 @@ const DesktopDraggableIcon: React.FC<DraggableProps> = ({
             value={newName}
             onChange={(e) => setNewName(e.target.value)}
             onBlur={commitRename}
-            onKeyDown={(e) => { if (e.key === 'Enter') commitRename(); if (e.key === 'Escape') setRenaming(false); }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') commitRename();
+              if (e.key === 'Escape') { setNewName(icon.label); onStopRename(); }
+            }}
             style={{
-              background: 'rgba(0,0,0,0.5)', border: '1px solid #0078d4',
+              background: 'rgba(0,0,0,0.6)', border: '1px solid #0078d4',
               borderRadius: 2, color: 'white', textAlign: 'center',
               fontSize: 11, width: 70, outline: 'none',
             }}
             onClick={(e) => e.stopPropagation()}
+            onMouseDown={(e) => e.stopPropagation()}
           />
         ) : (
           <span style={{ fontSize: 11, lineHeight: '14px', wordBreak: 'break-all', textAlign: 'center', pointerEvents: 'none' }}>

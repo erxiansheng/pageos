@@ -36,16 +36,67 @@ export const TerminalIcon: React.FC<{ size?: number }> = ({ size = 20 }) => (
 export const NotesIcon: React.FC<{ size?: number }> = ({ size = 20 }) => (
   <svg width={size} height={size} viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">
     <defs>
-      <linearGradient id="ng" x1="0" x2="0" y1="0" y2="1">
-        <stop offset="0" stopColor="#fde68a" />
-        <stop offset="1" stopColor="#f59e0b" />
+      <linearGradient id="ng-cover" x1="0" x2="0" y1="0" y2="1">
+        <stop offset="0" stopColor="#60a5fa" />
+        <stop offset="1" stopColor="#2563eb" />
+      </linearGradient>
+      <linearGradient id="ng-page" x1="0" x2="0" y1="0" y2="1">
+        <stop offset="0" stopColor="#ffffff" />
+        <stop offset="1" stopColor="#e0e7ff" />
+      </linearGradient>
+      <linearGradient id="ng-cloud" x1="0" x2="0" y1="0" y2="1">
+        <stop offset="0" stopColor="#ffffff" stopOpacity="0.95" />
+        <stop offset="1" stopColor="#bfdbfe" stopOpacity="0.95" />
       </linearGradient>
     </defs>
-    <path d="M10 8 h36 a4 4 0 0 1 4 4 v40 l-12 12 H14 a4 4 0 0 1 -4 -4 z" fill="url(#ng)" stroke="#b45309" strokeWidth="1" />
-    <path d="M50 52 l-12 12 v-8 a4 4 0 0 1 4 -4 z" fill="#fbbf24" stroke="#b45309" strokeWidth="1" />
-    <line x1="18" y1="22" x2="42" y2="22" stroke="#92400e" strokeWidth="2" strokeLinecap="round" />
-    <line x1="18" y1="30" x2="42" y2="30" stroke="#92400e" strokeWidth="2" strokeLinecap="round" />
-    <line x1="18" y1="38" x2="34" y2="38" stroke="#92400e" strokeWidth="2" strokeLinecap="round" />
+    {/* Page beneath the cover */}
+    <rect x="14" y="10" width="40" height="48" rx="4" fill="url(#ng-page)" stroke="#94a3b8" strokeWidth="0.6" />
+    {/* Spiral binding rings on the left */}
+    {[0, 1, 2, 3, 4].map((i) => (
+      <circle key={i} cx="14" cy={16 + i * 9} r="1.6" fill="#1e3a8a" />
+    ))}
+    {/* Note lines */}
+    <line x1="22" y1="22" x2="48" y2="22" stroke="#cbd5e1" strokeWidth="1.4" strokeLinecap="round" />
+    <line x1="22" y1="29" x2="46" y2="29" stroke="#cbd5e1" strokeWidth="1.4" strokeLinecap="round" />
+    <line x1="22" y1="36" x2="42" y2="36" stroke="#cbd5e1" strokeWidth="1.4" strokeLinecap="round" />
+    {/* Cover top band */}
+    <path d="M14 10 h40 a4 4 0 0 1 4 4 v6 H10 v-6 a4 4 0 0 1 4 -4 z" fill="url(#ng-cover)" />
+    {/* Cloud badge bottom right */}
+    <g transform="translate(34 38)">
+      <path d="M6 14 a6 6 0 0 1 0 -12 a6 6 0 0 1 11 -1 a4 4 0 0 1 1 13 z"
+        fill="url(#ng-cloud)" stroke="#3b82f6" strokeWidth="0.8" />
+      <path d="M11 9 l1.6 1.6 l3 -3.2" stroke="#1d4ed8" strokeWidth="1.4" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+    </g>
+  </svg>
+);
+
+export const WordIcon: React.FC<{ size?: number }> = ({ size = 20 }) => (
+  <svg width={size} height={size} viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <linearGradient id="wd" x1="0" x2="0" y1="0" y2="1">
+        <stop offset="0" stopColor="#2b7cd3" />
+        <stop offset="1" stopColor="#103f73" />
+      </linearGradient>
+    </defs>
+    <rect x="6" y="8" width="52" height="48" rx="6" fill="url(#wd)" />
+    <text x="32" y="40" textAnchor="middle" fontFamily="'Segoe UI', sans-serif" fontWeight="700"
+      fontSize="22" fill="white">W</text>
+    <rect x="6" y="46" width="52" height="10" rx="0 0 6 6" fill="#0a2c52" />
+  </svg>
+);
+
+export const ExcelIcon: React.FC<{ size?: number }> = ({ size = 20 }) => (
+  <svg width={size} height={size} viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <linearGradient id="xl" x1="0" x2="0" y1="0" y2="1">
+        <stop offset="0" stopColor="#22a06b" />
+        <stop offset="1" stopColor="#0e6b3f" />
+      </linearGradient>
+    </defs>
+    <rect x="6" y="8" width="52" height="48" rx="6" fill="url(#xl)" />
+    <text x="32" y="40" textAnchor="middle" fontFamily="'Segoe UI', sans-serif" fontWeight="700"
+      fontSize="22" fill="white">X</text>
+    <rect x="6" y="46" width="52" height="10" fill="#0a4a2c" />
   </svg>
 );
 

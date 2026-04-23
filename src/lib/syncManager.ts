@@ -11,6 +11,7 @@ import { useFSStore } from '@/store/fs.store';
 import { useSystemStore } from '@/store/system.store';
 import { idb } from './idb';
 import { fsBus } from './fsBus';
+import { pushSyncHistory } from './syncHistory';
 
 const ROOT_PATHS = ['/', '/Desktop', '/Documents', '/Pictures', '/Music', '/Videos', '/Downloads', '/Recycle Bin'];
 
@@ -72,6 +73,7 @@ function schedule(intervalSec: number): void {
     inFlight = true;
     try {
       const ok = await syncOnce();
+      pushSyncHistory({ at: Date.now(), ok, trigger: 'auto' });
       if (ok) {
         consecutiveFailures = 0;
         // success is silent
@@ -118,6 +120,7 @@ export async function syncNow(): Promise<boolean> {
   inFlight = true;
   try {
     const ok = await syncOnce();
+    pushSyncHistory({ at: Date.now(), ok, trigger: 'manual' });
     fsBus.emit('*');
     if (ok) {
       useSystemStore.getState().addNotification({ title: '同步完成', body: '本地缓存已与服务器对齐。', type: 'success' });
