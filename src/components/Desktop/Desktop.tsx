@@ -356,6 +356,13 @@ const DesktopDraggableIcon: React.FC<DraggableProps> = ({
     onSelect();
     const item = icon.item;
     if (item) {
+      const folderPath = item.type === 'directory' ? (item.parent === '/' ? `/${item.name}` : `${item.parent}/${item.name}`) : '';
+      const entry = desktopClipboard.get();
+      const sourcePath = entry?.item.type === 'directory'
+        ? (entry.item.parent === '/' ? `/${entry.item.name}` : `${entry.item.parent}/${entry.item.name}`)
+        : '';
+      const canPasteIntoFolder = !!entry && item.type === 'directory'
+        && (entry.item.type !== 'directory' || (folderPath !== sourcePath && !folderPath.startsWith(`${sourcePath}/`)));
       openMenu(e, [
         { label: '打开', icon: '\u{1F4C2}', onClick: handleOpen },
         { divider: true },
@@ -367,6 +374,25 @@ const DesktopDraggableIcon: React.FC<DraggableProps> = ({
           label: '剪切', icon: '\u2702\uFE0F',
           onClick: () => { desktopClipboard.set({ mode: 'cut', item }); addNotification({ title: '已剪切', body: item.name, type: 'info', duration: 2000 }); },
         },
+        ...(item.type === 'directory' ? [{
+          label: '粘贴到此文件夹', icon: '\u{1F4E5}', disabled: !canPasteIntoFolder,
+          onClick: async () => {
+            const current = desktopClipboard.get();
+            if (!current) return;
+            const result = current.mode === 'cut'
+              ? await fsApi.move(current.item.uuid, folderPath)
+              : await fsApi.copy(current.item.uuid, folderPath);
+            if (!result) { addNotification({ title: '粘贴失败', body: current.item.name, type: 'error' }); return; }
+            if (current.mode === 'cut') desktopClipboard.clear();
+            invalidate('/Desktop');
+            invalidate(folderPath);
+            invalidate(current.item.parent);
+            fsBus.emit(folderPath);
+            fsBus.emit(current.item.parent);
+            onChanged();
+            addNotification({ title: current.mode === 'cut' ? '已移动' : '已复制', body: result.name, type: 'success', duration: 1800 });
+          },
+        }] : []),
         { divider: true },
         { label: '重命名', icon: '\u270F\uFE0F', onClick: () => onStartRename() },
         {

@@ -6,9 +6,13 @@ import { fsApi } from '@/api/fs.api';
 import { modal } from '@/components/Modal/Modal';
 import { useContextMenu } from '@/hooks/useContextMenu';
 import { ContextMenu } from '@/components/ContextMenu/ContextMenu';
+import { desktopClipboard } from '@/lib/desktopClipboard';
+import { fsBus } from '@/lib/fsBus';
+import { downloadBlob } from '@/lib/officeFiles';
+import { useSystemStore } from '@/store/system.store';
 import {
   Folder, FolderOpen, FileText, ChevronRight, ChevronDown,
-  X, Save, Files, Search, Plus, RefreshCw, Play, SquareTerminal,
+  X, Save, Files, Search, Plus, RefreshCw, Play, SquareTerminal, Download,
 } from 'lucide-react';
 
 /* ── Code execution ───────────────────────────────────────────────────────
@@ -38,6 +42,13 @@ interface TreeNode {
   children?: FSMeta[];
 }
 
+interface SearchHit {
+  meta: FSMeta;
+  path: string;
+  line: number;
+  preview: string;
+}
+
 function detectLanguage(name: string): string {
   const ext = name.split('.').pop()?.toLowerCase() ?? '';
   const map: Record<string, string> = {
@@ -57,7 +68,11 @@ export const VSCode: React.FC<AppProps> = ({ initialFile }) => {
   const [tabs, setTabs] = useState<OpenTab[]>([]);
   const [activeUuid, setActiveUuid] = useState<string | null>(null);
   const [search, setSearch] = useState('');
+  const [searchResults, setSearchResults] = useState<SearchHit[]>([]);
+  const [searching, setSearching] = useState(false);
   const [view, setView] = useState<'explorer' | 'search'>('explorer');
+  const [wordWrap, setWordWrap] = useState(true);
+  const [editorFontSize, setEditorFontSize] = useState(13);
   const editorRef = useRef<unknown>(null);
   const [outputOpen, setOutputOpen] = useState(false);
   const [outputLogs, setOutputLogs] = useState<{ kind: 'log' | 'error' | 'warn' | 'info'; text: string }[]>([]);
@@ -71,7 +86,9 @@ export const VSCode: React.FC<AppProps> = ({ initialFile }) => {
   // Project root: where the explorer tree starts. Persisted in localStorage.
   const [projectRoot, setProjectRoot] = useState<string>(() => localStorage.getItem('pageos:vscode:projectRoot') ?? '/');
   const [showProjectPicker, setShowProjectPicker] = useState<boolean>(() => !localStorage.getItem('pageos:vscode:projectRoot'));
+  const [clipboardEntry, setClipboardEntry] = useState(desktopClipboard.get());
   const { menu: treeMenu, open: openTreeMenu, close: closeTreeMenu } = useContextMenu();
+  const addNotification = useSystemStore((s) => s.addNotification);
   const pyodideRef = useRef<unknown>(null);
 
   const loadDir = useCallback(async (path: string): Promise<FSMeta[]> => {
@@ -98,6 +115,8 @@ export const VSCode: React.FC<AppProps> = ({ initialFile }) => {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => desktopClipboard.subscribe(setClipboardEntry), []);
 
   const toggleDir = async (meta: FSMeta) => {
     const key = meta.uuid;
@@ -153,14 +172,108 @@ export const VSCode: React.FC<AppProps> = ({ initialFile }) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeUuid, tabs]);
 
-  const newFile = async () => {
+  const itemPath = (meta: FSMeta) => meta.parent === '/' ? `/${meta.name}` : `${meta.parent}/${meta.name}`;
+
+  const refreshRoot = useCallback(() => {
+    setTree(new Map());
+    loadDir(projectRoot).then(setRootItems);
+    fsBus.emit(projectRoot);
+  }, [loadDir, projectRoot]);
+
+  const newFile = async (parent = projectRoot) => {
     const name = await modal.prompt('输入新文件名：', 'untitled.txt', { title: '新建文件' });
     if (!name) return;
-    const meta = await fsApi.create('/Documents', name, 'file', 'text/plain');
-    if (meta) { openFile(meta); refreshRoot(); }
+    const meta = await fsApi.create(parent, name, 'file', 'text/plain');
+    if (meta) { openFile(meta); refreshRoot(); addNotification({ title: '已创建文件', body: meta.name, type: 'success', duration: 1600 }); }
   };
 
-  const refreshRoot = () => loadDir(projectRoot).then(setRootItems);
+  const newFolder = async (parent = projectRoot) => {
+    const name = await modal.prompt('输入文件夹名：', 'src', { title: '新建文件夹' });
+    if (!name) return;
+    const meta = await fsApi.create(parent, name, 'directory');
+    if (meta) { refreshRoot(); addNotification({ title: '已创建文件夹', body: meta.name, type: 'success', duration: 1600 }); }
+  };
+
+  const canPasteInto = useCallback((targetPath: string) => {
+    const entry = desktopClipboard.get();
+    if (!entry) return false;
+    if (entry.item.type !== 'directory') return true;
+    const sourcePath = itemPath(entry.item);
+    return targetPath !== sourcePath && !targetPath.startsWith(`${sourcePath}/`);
+  }, []);
+
+  const pasteTo = useCallback(async (targetPath: string) => {
+    const entry = desktopClipboard.get();
+    if (!entry) return;
+    if (!canPasteInto(targetPath)) {
+      addNotification({ title: '无法粘贴', body: '不能把文件夹粘贴到它自己或它的子文件夹中', type: 'warning' });
+      return;
+    }
+    const result = entry.mode === 'cut'
+      ? await fsApi.move(entry.item.uuid, targetPath)
+      : await fsApi.copy(entry.item.uuid, targetPath);
+    if (!result) { addNotification({ title: '粘贴失败', body: entry.item.name, type: 'error' }); return; }
+    if (entry.mode === 'cut') desktopClipboard.clear();
+    refreshRoot();
+    addNotification({ title: entry.mode === 'cut' ? '已移动' : '已复制', body: result.name, type: 'success', duration: 1600 });
+  }, [addNotification, canPasteInto, refreshRoot]);
+
+  const saveAll = async () => {
+    const dirty = tabs.filter((tab) => tab.dirty);
+    for (const tab of dirty) await fsApi.write(tab.uuid, tab.content);
+    if (dirty.length) {
+      setTabs((current) => current.map((tab) => tab.dirty ? { ...tab, dirty: false } : tab));
+      addNotification({ title: '已保存全部', body: `${dirty.length} 个文件`, type: 'success', duration: 1600 });
+    }
+  };
+
+  const downloadActive = () => {
+    if (!active) return;
+    downloadBlob(new Blob([active.content], { type: 'text/plain;charset=utf-8' }), active.name);
+  };
+
+  const formatActive = () => {
+    if (!active) return;
+    if (active.language !== 'json') {
+      addNotification({ title: '暂只支持 JSON 格式化', type: 'info', duration: 1600 });
+      return;
+    }
+    try {
+      const formatted = JSON.stringify(JSON.parse(active.content), null, 2);
+      setTabs((current) => current.map((tab) => tab.uuid === active.uuid ? { ...tab, content: formatted, dirty: true } : tab));
+    } catch {
+      addNotification({ title: '格式化失败', body: 'JSON 语法不正确', type: 'error' });
+    }
+  };
+
+  const runSearch = useCallback(async () => {
+    const query = search.trim().toLowerCase();
+    if (!query) { setSearchResults([]); return; }
+    setSearching(true);
+    const hits: SearchHit[] = [];
+    const walk = async (dir: string) => {
+      if (hits.length >= 200) return;
+      const entries = await loadDir(dir);
+      for (const entry of entries) {
+        if (hits.length >= 200) break;
+        const path = itemPath(entry);
+        if (entry.name.toLowerCase().includes(query)) hits.push({ meta: entry, path, line: 0, preview: entry.type === 'directory' ? '文件夹名称匹配' : '文件名匹配' });
+        if (entry.type === 'directory') {
+          await walk(path);
+          continue;
+        }
+        if (entry.size > 1024 * 1024 || entry.mimeType.startsWith('image/') || entry.mimeType.startsWith('audio/') || entry.mimeType.startsWith('video/')) continue;
+        const content = await fsApi.read(entry.uuid);
+        if (!content || content.startsWith('data:')) continue;
+        const lines = content.split(/\r?\n/);
+        const lineIndex = lines.findIndex((line) => line.toLowerCase().includes(query));
+        if (lineIndex >= 0) hits.push({ meta: entry, path, line: lineIndex + 1, preview: lines[lineIndex].trim().slice(0, 160) });
+      }
+    };
+    await walk(projectRoot);
+    setSearchResults(hits);
+    setSearching(false);
+  }, [loadDir, projectRoot, search]);
 
   useEffect(() => {
     const onMsg = (e: MessageEvent) => {
@@ -282,6 +395,7 @@ export const VSCode: React.FC<AppProps> = ({ initialFile }) => {
     const isDir = meta.type === 'directory';
     const lang = detectLanguage(meta.name);
     const runnable = !isDir && RUNNABLE_LANGS.has(lang);
+    const targetPath = isDir ? itemPath(meta) : meta.parent;
     openTreeMenu(e, [
       isDir
         ? { label: '展开 / 折叠', icon: '📂', onClick: () => toggleDir(meta) }
@@ -291,6 +405,16 @@ export const VSCode: React.FC<AppProps> = ({ initialFile }) => {
         icon: '▶️',
         onClick: () => runFromTree(meta),
       }] : []),
+      { divider: true },
+      ...(isDir ? [
+        { label: '新建文件', icon: '📄', onClick: () => newFile(targetPath) },
+        { label: '新建文件夹', icon: '📁', onClick: () => newFolder(targetPath) },
+        { label: '粘贴到此文件夹', icon: '📥', disabled: !clipboardEntry || !canPasteInto(targetPath), onClick: () => pasteTo(targetPath) },
+        { divider: true },
+      ] : []),
+      { label: '复制', icon: '📋', onClick: () => { desktopClipboard.set({ mode: 'copy', item: meta }); addNotification({ title: '已复制', body: meta.name, type: 'info', duration: 1600 }); } },
+      { label: '剪切', icon: '✂️', onClick: () => { desktopClipboard.set({ mode: 'cut', item: meta }); addNotification({ title: '已剪切', body: meta.name, type: 'info', duration: 1600 }); } },
+      ...(!isDir ? [{ label: '下载', icon: '⬇️', onClick: async () => { const content = await fsApi.read(meta.uuid); downloadBlob(new Blob([content ?? ''], { type: 'text/plain;charset=utf-8' }), meta.name); } }] : []),
       { divider: true },
       {
         label: '重命名', icon: '✏️',
@@ -394,15 +518,37 @@ export const VSCode: React.FC<AppProps> = ({ initialFile }) => {
               <FolderOpen size={13} />
             </button>
           )}
-          <button onClick={newFile} title="新建文件" style={{ background: 'none', border: 'none', color: '#bbb', cursor: 'pointer' }}><Plus size={14} /></button>
+          <button onClick={() => newFile()} title="新建文件" style={{ background: 'none', border: 'none', color: '#bbb', cursor: 'pointer' }}><Plus size={14} /></button>
+          <button onClick={() => newFolder()} title="新建文件夹" style={{ background: 'none', border: 'none', color: '#bbb', cursor: 'pointer', fontSize: 13 }}>📁</button>
+          <button onClick={() => pasteTo(projectRoot)} disabled={!clipboardEntry || !canPasteInto(projectRoot)} title="粘贴到项目根目录"
+            style={{ background: 'none', border: 'none', color: clipboardEntry && canPasteInto(projectRoot) ? '#bbb' : '#555', cursor: clipboardEntry && canPasteInto(projectRoot) ? 'pointer' : 'not-allowed', fontSize: 13 }}>📥</button>
           <button onClick={refreshRoot} title="刷新" style={{ background: 'none', border: 'none', color: '#bbb', cursor: 'pointer' }}><RefreshCw size={12} /></button>
         </div>
         {view === 'search' && (
-          <input value={search} onChange={e => setSearch(e.target.value)} placeholder="按名称过滤"
-            style={{ margin: '0 8px 8px', padding: '4px 8px', background: '#3c3c3c', border: '1px solid #3c3c3c', color: 'white', fontSize: 12, borderRadius: 2 }} />
+          <div style={{ display: 'flex', gap: 4, margin: '0 8px 8px' }}>
+            <input value={search} onChange={e => setSearch(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') runSearch(); }} placeholder="搜索文件名和文本"
+              style={{ flex: 1, minWidth: 0, padding: '4px 8px', background: '#3c3c3c', border: '1px solid #3c3c3c', color: 'white', fontSize: 12, borderRadius: 2 }} />
+            <button onClick={runSearch} title="搜索" style={{ border: '1px solid #3c3c3c', background: '#0e639c', color: 'white', borderRadius: 2, padding: '0 8px', cursor: 'pointer' }}>
+              <Search size={12} />
+            </button>
+          </div>
         )}
         <div style={{ flex: 1, overflowY: 'auto', overflowX: 'hidden' }}>
-          {rootItems.map(item => renderNode(item, 0))}
+          {view === 'search' ? (
+            <div style={{ padding: '0 8px 8px' }}>
+              {searching && <div style={{ color: '#888', fontSize: 12, padding: '8px 0' }}>搜索中...</div>}
+              {!searching && search.trim() && searchResults.length === 0 && <div style={{ color: '#888', fontSize: 12, padding: '8px 0' }}>没有匹配结果</div>}
+              {!search.trim() && <div style={{ color: '#777', fontSize: 12, padding: '8px 0', lineHeight: 1.5 }}>输入关键词后按 Enter，可搜索项目中的文件名和文本内容。</div>}
+              {searchResults.map((hit, index) => (
+                <button key={`${hit.meta.uuid}:${hit.line}:${index}`} onClick={() => hit.meta.type === 'directory' ? toggleDir(hit.meta) : openFile(hit.meta)}
+                  style={{ width: '100%', textAlign: 'left', border: 'none', background: 'transparent', color: '#d4d4d4', padding: '6px 4px', borderRadius: 3, cursor: 'pointer', display: 'block' }}>
+                  <div style={{ fontSize: 12, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{hit.meta.name}{hit.line ? `:${hit.line}` : ''}</div>
+                  <div style={{ fontSize: 10, color: '#858585', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{hit.path}</div>
+                  <div style={{ fontSize: 11, color: '#bdbdbd', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{hit.preview}</div>
+                </button>
+              ))}
+            </div>
+          ) : rootItems.map(item => renderNode(item, 0))}
         </div>
       </div>
 
@@ -428,6 +574,26 @@ export const VSCode: React.FC<AppProps> = ({ initialFile }) => {
               </div>
             ))}
           </div>
+          <button onClick={saveAll} disabled={!tabs.some((tab) => tab.dirty)} title="保存全部"
+            style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '4px 10px', background: '#2d2d2d', color: tabs.some((tab) => tab.dirty) ? '#ddd' : '#666', border: 'none', cursor: tabs.some((tab) => tab.dirty) ? 'pointer' : 'not-allowed', fontSize: 12 }}>
+            <Save size={12} /> 全部
+          </button>
+          <button onClick={downloadActive} disabled={!active} title="下载当前文件"
+            style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '4px 10px', background: '#2d2d2d', color: active ? '#ddd' : '#666', border: 'none', cursor: active ? 'pointer' : 'not-allowed', fontSize: 12 }}>
+            <Download size={12} /> 下载
+          </button>
+          <button onClick={formatActive} disabled={!active} title="格式化 JSON"
+            style={{ padding: '4px 10px', background: '#2d2d2d', color: active ? '#ddd' : '#666', border: 'none', cursor: active ? 'pointer' : 'not-allowed', fontSize: 12 }}>
+            格式化
+          </button>
+          <button onClick={() => setWordWrap((value) => !value)} title="切换自动换行"
+            style={{ padding: '4px 10px', background: wordWrap ? '#094771' : '#2d2d2d', color: '#ddd', border: 'none', cursor: 'pointer', fontSize: 12 }}>
+            换行
+          </button>
+          <select value={editorFontSize} onChange={(event) => setEditorFontSize(Number(event.target.value))}
+            title="字号" style={{ background: '#2d2d2d', color: '#ddd', border: 'none', fontSize: 12, padding: '0 4px' }}>
+            {[12, 13, 14, 16, 18, 20].map((size) => <option key={size} value={size}>{size}px</option>)}
+          </select>
           <button onClick={runActive} disabled={!canRun || running} title={canRun ? '运行当前文件 (HTML / JS / TS / Python / Go)' : '当前语言不支持运行'}
             style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '4px 12px', background: canRun ? '#16825d' : '#2d2d2d', color: canRun ? 'white' : '#666', border: 'none', cursor: canRun && !running ? 'pointer' : 'not-allowed', fontSize: 12, flexShrink: 0 }}>
             <Play size={12} /> {running ? '运行中…' : '运行'}
@@ -471,8 +637,8 @@ export const VSCode: React.FC<AppProps> = ({ initialFile }) => {
                 } catch { /* monaco missing addAction in some embed builds */ }
               }}
               options={{
-                fontSize: 13, minimap: { enabled: true }, scrollBeyondLastLine: false,
-                wordWrap: 'on', tabSize: 2, automaticLayout: true,
+                fontSize: editorFontSize, minimap: { enabled: true }, scrollBeyondLastLine: false,
+                wordWrap: wordWrap ? 'on' : 'off', tabSize: 2, automaticLayout: true,
               }}
             />
           ) : (

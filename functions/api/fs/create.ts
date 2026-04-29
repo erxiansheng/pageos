@@ -1,4 +1,4 @@
-﻿import type { EventContext } from '@cloudflare/workers-types';
+﻿import type { EventContext, KVNamespace } from '@cloudflare/workers-types';
 import { requireAuth, jsonResponse } from '../_middleware';
 
 interface Env {
@@ -10,7 +10,7 @@ export const onRequestPost: (ctx: EventContext<Env, string, unknown>) => Promise
   if (auth instanceof Response) return auth;
   const kv = auth.kv;
 
-  let body: { parent?: string; name?: string; type?: string };
+  let body: { parent?: string; name?: string; type?: string; mimeType?: string };
   try { body = await request.json(); } catch { return jsonResponse({ ok: false, error: 'Invalid JSON' }, { status: 400 }); }
 
   if (!body.parent || !body.name || !body.type) {
@@ -28,7 +28,7 @@ export const onRequestPost: (ctx: EventContext<Env, string, unknown>) => Promise
     type: body.type,
     parent: body.parent,
     size: 0,
-    mimeType: body.type === 'directory' ? 'inode/directory' : 'text/plain',
+    mimeType: body.type === 'directory' ? 'inode/directory' : (body.mimeType || 'text/plain'),
     createdAt: now,
     modifiedAt: now,
   };

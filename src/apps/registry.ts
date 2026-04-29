@@ -74,7 +74,7 @@ export const appRegistry: Record<string, AppDefinition> = {
     component: WpsWord,
     defaultWidth: 980,
     defaultHeight: 680,
-    fileAssociations: ['application/x-pageos-word', '.wpsdoc', '.doc', '.docx'],
+    fileAssociations: ['application/x-pageos-word', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', '.wpsdoc', '.doc', '.docx'],
   },
   'wps-excel': {
     id: 'wps-excel',
@@ -83,7 +83,7 @@ export const appRegistry: Record<string, AppDefinition> = {
     component: WpsExcel,
     defaultWidth: 1000,
     defaultHeight: 680,
-    fileAssociations: ['application/x-pageos-excel', '.wpsxls', '.xls', '.xlsx'],
+    fileAssociations: ['application/x-pageos-excel', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', '.wpsxls', '.xls', '.xlsx', '.csv'],
   },
   'image-viewer': {
     id: 'image-viewer',

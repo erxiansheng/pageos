@@ -25,8 +25,13 @@ const NB_STORAGE = 'pageos:notes:notebooks';
 function loadNotes(): Note[] {
   try { return JSON.parse(localStorage.getItem(STORAGE) ?? '[]'); } catch { return []; }
 }
-function saveNotes(notes: Note[]) {
-  localStorage.setItem(STORAGE, JSON.stringify(notes));
+function saveNotes(notes: Note[]): boolean {
+  try {
+    localStorage.setItem(STORAGE, JSON.stringify(notes));
+    return true;
+  } catch {
+    return false;
+  }
 }
 function loadNotebooks(): string[] {
   try {
@@ -45,9 +50,14 @@ export const StickyNotes: React.FC<AppProps> = () => {
   const [activeId, setActiveId] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [sortBy, setSortBy] = useState<'modified' | 'created' | 'title'>('modified');
+  const [saveState, setSaveState] = useState<'saved' | 'saving' | 'failed'>('saved');
   const editorRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => { saveNotes(notes); }, [notes]);
+  useEffect(() => {
+    setSaveState('saving');
+    const ok = saveNotes(notes);
+    setSaveState(ok ? 'saved' : 'failed');
+  }, [notes]);
   useEffect(() => { localStorage.setItem(NB_STORAGE, JSON.stringify(notebooks)); }, [notebooks]);
 
   const allTags = useMemo(() => {
@@ -100,6 +110,11 @@ export const StickyNotes: React.FC<AppProps> = () => {
   const updateActive = (patch: Partial<Note>) => {
     if (!active) return;
     setNotes(arr => arr.map(n => n.id === active.id ? { ...n, ...patch, modifiedAt: Date.now() } : n));
+  };
+
+  const updateEditorContent = (html: string) => {
+    if (!active || active.trashed) return;
+    updateActive({ content: html });
   };
 
   const trashNote = (id: string) => {
@@ -296,7 +311,8 @@ export const StickyNotes: React.FC<AppProps> = () => {
               ref={editorRef}
               contentEditable={!active.trashed}
               suppressContentEditableWarning
-              onInput={(e) => updateActive({ content: (e.target as HTMLDivElement).innerHTML })}
+              onInput={(e) => updateEditorContent(e.currentTarget.innerHTML)}
+              onBlur={(e) => updateEditorContent(e.currentTarget.innerHTML)}
               style={{
                 flex: 1, padding: '20px 28px', overflowY: 'auto', outline: 'none',
                 fontSize: 14, lineHeight: 1.7, color: '#333', background: '#fff',
@@ -306,6 +322,7 @@ export const StickyNotes: React.FC<AppProps> = () => {
             <div style={{ padding: '4px 24px', borderTop: '1px solid #eee', fontSize: 10, color: '#aaa', display: 'flex', gap: 12 }}>
               <span>创建：{fmt(active.createdAt)}</span>
               <span>修改：{fmt(active.modifiedAt)}</span>
+              <span>{saveState === 'failed' ? '保存失败' : saveState === 'saving' ? '保存中...' : '已保存'}</span>
               <div style={{ flex: 1 }} />
               <span>{stripHtml(active.content).length} 字</span>
             </div>

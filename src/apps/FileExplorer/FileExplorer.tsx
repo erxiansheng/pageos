@@ -9,6 +9,7 @@ import { useOpenApp } from '@/hooks/useOpenApp';
 import { ContextMenu } from '@/components/ContextMenu/ContextMenu';
 import { modal } from '@/components/Modal/Modal';
 import { desktopClipboard } from '@/lib/desktopClipboard';
+import { useSystemStore } from '@/store/system.store';
 import {
   ChevronRight, ChevronLeft, Home, Grid, List, Upload, Trash2, RotateCcw,
 } from 'lucide-react';
@@ -28,6 +29,8 @@ const TRASH_PATH = '/Recycle Bin';
 function getMimeIcon(meta: FSMeta) {
   if (meta.type === 'directory') return '📁';
   const m = meta.mimeType;
+  if (m === 'application/x-pageos-word' || /\.(docx?|wpsdoc)$/i.test(meta.name)) return '📝';
+  if (m === 'application/x-pageos-excel' || /\.(xlsx?|xls|wpsxls|csv)$/i.test(meta.name)) return '📊';
   if (m.startsWith('image/')) return '🖼️';
   if (m.startsWith('video/')) return '🎬';
   if (m.startsWith('audio/')) return '🎵';
@@ -71,6 +74,7 @@ export const FileExplorer: React.FC<AppProps> = ({ initialPath }) => {
   });
   const [dragOver, setDragOver] = useState(false);
   const { setDir, invalidate } = useFSStore();
+  const addNotification = useSystemStore((s) => s.addNotification);
   const { menu, open: openMenu, close: closeMenu } = useContextMenu();
   const openApp = useOpenApp();
   const inTrash = path === TRASH_PATH;
@@ -127,6 +131,39 @@ export const FileExplorer: React.FC<AppProps> = ({ initialPath }) => {
 
   const refresh = () => { invalidate(path); loadDir(path); };
 
+  const itemPath = (item: FSMeta) => item.parent === '/' ? `/${item.name}` : `${item.parent}/${item.name}`;
+
+  const canPasteInto = useCallback((targetPath: string) => {
+    const entry = desktopClipboard.get();
+    if (!entry) return false;
+    if (entry.item.type !== 'directory') return true;
+    const sourcePath = itemPath(entry.item);
+    return targetPath !== sourcePath && !targetPath.startsWith(`${sourcePath}/`);
+  }, []);
+
+  const pasteTo = useCallback(async (targetPath: string) => {
+    const entry = desktopClipboard.get();
+    if (!entry) return;
+    if (!canPasteInto(targetPath)) {
+      addNotification({ title: '无法粘贴', body: '不能把文件夹粘贴到它自己或它的子文件夹中', type: 'warning' });
+      return;
+    }
+    const result = entry.mode === 'cut'
+      ? await fsApi.move(entry.item.uuid, targetPath)
+      : await fsApi.copy(entry.item.uuid, targetPath);
+    if (!result) {
+      addNotification({ title: '粘贴失败', body: entry.item.name, type: 'error' });
+      return;
+    }
+    if (entry.mode === 'cut') desktopClipboard.clear();
+    invalidate(targetPath);
+    invalidate(entry.item.parent);
+    fsBus.emit(targetPath);
+    fsBus.emit(entry.item.parent);
+    refresh();
+    addNotification({ title: entry.mode === 'cut' ? '已移动' : '已复制', body: result.name, type: 'success', duration: 1800 });
+  }, [addNotification, canPasteInto, invalidate, refresh]);
+
   const openItem = async (item: FSMeta) => {
     if (item.type === 'directory') {
       navigate(`${item.parent === '/' ? '' : item.parent}/${item.name}`);
@@ -135,7 +172,9 @@ export const FileExplorer: React.FC<AppProps> = ({ initialPath }) => {
     const content = await fsApi.read(item.uuid);
     const fileProps = { initialFile: { uuid: item.uuid, name: item.name, content: content ?? '', mimeType: item.mimeType } };
     const m = item.mimeType;
-    if (m.startsWith('image/')) openApp('image-viewer', fileProps);
+    if (m === 'application/x-pageos-word' || /\.(docx?|wpsdoc)$/i.test(item.name)) openApp('wps-word', fileProps);
+    else if (m === 'application/x-pageos-excel' || /\.(xlsx?|xls|wpsxls|csv)$/i.test(item.name)) openApp('wps-excel', fileProps);
+    else if (m.startsWith('image/')) openApp('image-viewer', fileProps);
     else if (m.startsWith('audio/') || m.startsWith('video/')) openApp('media-player', fileProps);
     else openApp('notepad', fileProps);
   };
@@ -179,15 +218,8 @@ export const FileExplorer: React.FC<AppProps> = ({ initialPath }) => {
       { label: '复制', icon: '📋', onClick: () => { desktopClipboard.set({ mode: 'copy', item }); setClipboard({ uuid: item.uuid, mode: 'copy' }); } },
       { label: '剪切', icon: '✂️', onClick: () => { desktopClipboard.set({ mode: 'cut', item }); setClipboard({ uuid: item.uuid, mode: 'cut' }); } },
       ...(item.type === 'directory' ? [{
-        label: '粘贴到此文件夹', icon: '📥', disabled: !clipboard,
-        onClick: async () => {
-          if (!clipboard) return;
-          const target = item.parent === '/' ? `/${item.name}` : `${item.parent}/${item.name}`;
-          if (clipboard.mode === 'cut') await fsApi.move(clipboard.uuid, target);
-          else await fsApi.copy(clipboard.uuid, target);
-          if (clipboard.mode === 'cut') { desktopClipboard.clear(); setClipboard(null); }
-          invalidate(target); refresh();
-        },
+        label: '粘贴到此文件夹', icon: '📥', disabled: !clipboard || !canPasteInto(itemPath(item)),
+        onClick: () => pasteTo(itemPath(item)),
       }] : []),
       { divider: true },
       { label: '删除（移到回收站）', icon: '🗑️', danger: true, onClick: () => moveToTrash(item) },
@@ -209,14 +241,8 @@ export const FileExplorer: React.FC<AppProps> = ({ initialPath }) => {
     openMenu(e, [
       { label: '新建文件夹', icon: '📁', onClick: async () => { await fsApi.create(path, '新建文件夹', 'directory'); refresh(); } },
       { label: '新建文本文件', icon: '📄', onClick: async () => { await fsApi.create(path, '新建文本文档.txt', 'file', 'text/plain'); refresh(); } },
-      { label: '粘贴', icon: '📋', disabled: !clipboard,
-        onClick: async () => {
-          if (!clipboard) return;
-          if (clipboard.mode === 'cut') await fsApi.move(clipboard.uuid, path);
-          else await fsApi.copy(clipboard.uuid, path);
-          if (clipboard.mode === 'cut') { desktopClipboard.clear(); setClipboard(null); }
-          refresh();
-        } },
+      { label: '粘贴', icon: '📋', disabled: !clipboard || !canPasteInto(path),
+        onClick: () => pasteTo(path) },
       { divider: true },
       { label: '刷新', icon: '🔄', onClick: refresh },
     ]);
@@ -228,6 +254,40 @@ export const FileExplorer: React.FC<AppProps> = ({ initialPath }) => {
     }
     setRenaming(null);
   };
+
+  useEffect(() => {
+    const handler = (event: KeyboardEvent) => {
+      if (renaming || inTrash) return;
+      const item = selected ? items.find((candidate) => candidate.uuid === selected) : null;
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'c' && item) {
+        event.preventDefault();
+        desktopClipboard.set({ mode: 'copy', item });
+        setClipboard({ uuid: item.uuid, mode: 'copy' });
+        addNotification({ title: '已复制', body: item.name, type: 'info', duration: 1600 });
+      }
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'x' && item) {
+        event.preventDefault();
+        desktopClipboard.set({ mode: 'cut', item });
+        setClipboard({ uuid: item.uuid, mode: 'cut' });
+        addNotification({ title: '已剪切', body: item.name, type: 'info', duration: 1600 });
+      }
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'v') {
+        event.preventDefault();
+        pasteTo(path);
+      }
+      if (event.key === 'F2' && item) {
+        event.preventDefault();
+        setRenaming(item.uuid);
+        setNewName(item.name);
+      }
+      if (event.key === 'Delete' && item) {
+        event.preventDefault();
+        moveToTrash(item);
+      }
+    };
+    window.addEventListener('keydown', handler);
+    return () => window.removeEventListener('keydown', handler);
+  }, [addNotification, inTrash, items, path, pasteTo, renaming, selected]);
 
   const handleDrop = useCallback(async (e: React.DragEvent) => {
     e.preventDefault(); setDragOver(false);
