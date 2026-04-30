@@ -86,6 +86,10 @@ export const Desktop: React.FC = () => {
 
   const builtIns: IconDescriptor[] = useMemo(() => [
     { key: 'builtin:my-computer', emoji: '\u{1F4BB}', label: '我的电脑', onOpen: () => openApp('file-explorer', { initialPath: 'pageos://computer' }) },
+    { key: 'builtin:browser', emoji: '\u{1F310}', label: '浏览器', onOpen: () => openApp('browser') },
+    { key: 'builtin:arcade-hall', emoji: '\u{1F3AE}', label: '街机游戏厅', onOpen: () => openApp('arcade-hall') },
+    { key: 'builtin:cs16', emoji: '\u{1F3AF}', label: 'CS1.6', onOpen: () => openApp('cs16') },
+    { key: 'builtin:star-hunter', emoji: '\u{1F680}', label: '星际猎手', onOpen: () => openApp('star-hunter') },
     { key: 'builtin:ai-chat', emoji: '\u{1F916}', label: 'AI 助手', onOpen: () => openApp('ai-chat') },
     { key: 'builtin:settings', emoji: '\u2699\uFE0F', label: '设置', onOpen: () => openApp('settings') },
     { key: 'builtin:vscode', emoji: '\u{1F4BB}', label: 'VS Code', onOpen: () => openApp('vscode') },
@@ -150,15 +154,15 @@ export const Desktop: React.FC = () => {
     ]);
   };
 
-  const movePosition = (key: string, p: Pos) => {
+  const movePosition = useCallback((key: string, p: Pos) => {
     setPositions((prev) => {
       const next = { ...prev, [key]: p };
       savePositions(next);
       return next;
     });
-  };
+  }, []);
 
-  const moveIntoFolder = async (uuid: string, folder: FSMeta) => {
+  const moveIntoFolder = async (uuid: string, folder: FSMeta, sourceParent?: string) => {
     const target = folder.parent === '/' ? `/${folder.name}` : `${folder.parent}/${folder.name}`;
     const ok = await fsApi.move(uuid, target);
     if (!ok) {
@@ -166,10 +170,56 @@ export const Desktop: React.FC = () => {
       return;
     }
     invalidate('/Desktop');
+    if (sourceParent && sourceParent !== '/Desktop') invalidate(sourceParent);
     invalidate(target);
+    if (sourceParent && sourceParent !== '/Desktop') fsBus.emit(sourceParent);
+    fsBus.emit(target);
     setPositions((prev) => { const next = { ...prev }; delete next[`file:${uuid}`]; savePositions(next); return next; });
     loadDesktop();
   };
+
+  const dropPointForEvent = useCallback((e: React.DragEvent): Pos => {
+    const rect = containerRef.current?.getBoundingClientRect();
+    if (!rect) return { x: LEFT_PAD, y: TOP_PAD };
+    return {
+      x: Math.max(0, Math.min(rect.width - ICON_W, e.clientX - rect.left - ICON_W / 2)),
+      y: Math.max(0, Math.min(rect.height - ICON_H, e.clientY - rect.top - ICON_H / 2)),
+    };
+  }, []);
+
+  const handleDesktopDragOver = useCallback((e: React.DragEvent) => {
+    if (e.dataTransfer.types.includes('application/x-pageos-uuid')) {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'move';
+    }
+  }, []);
+
+  const handleDesktopDrop = useCallback(async (e: React.DragEvent) => {
+    if (dragConsumed.value) return;
+    const uuid = e.dataTransfer.getData('application/x-pageos-uuid');
+    if (!uuid) return;
+    e.preventDefault();
+    const sourceParent = e.dataTransfer.getData('application/x-pageos-parent');
+    const existingDesktopItem = items.find((item) => item.uuid === uuid);
+    const dropPoint = dropPointForEvent(e);
+
+    if (!existingDesktopItem && sourceParent !== '/Desktop') {
+      const moved = await fsApi.move(uuid, '/Desktop');
+      if (!moved) {
+        useSystemStore.getState().addNotification({ title: '移动失败', body: '无法移动到桌面', type: 'error' });
+        return;
+      }
+      if (sourceParent) {
+        invalidate(sourceParent);
+        fsBus.emit(sourceParent);
+      }
+    }
+
+    movePosition(`file:${uuid}`, dropPoint);
+    invalidate('/Desktop');
+    fsBus.emit('/Desktop');
+    loadDesktop();
+  }, [dropPointForEvent, invalidate, items, loadDesktop, movePosition]);
 
   const startRename = (key: string) => { setSelectedKey(key); setRenamingKey(key); };
 
@@ -178,6 +228,8 @@ export const Desktop: React.FC = () => {
       ref={containerRef}
       style={{ position: 'fixed', inset: 0, bottom: 48, background: bg, overflow: 'hidden' }}
       onContextMenu={handleDesktopRightClick}
+      onDragOver={handleDesktopDragOver}
+      onDrop={handleDesktopDrop}
       onClick={(e) => { if (e.target === e.currentTarget) { closeMenu(); setSelectedKey(null); setRenamingKey(null); } }}
     >
       {layout.map(({ icon, x, y }) => (
@@ -265,7 +317,7 @@ interface DraggableProps {
   onStartRename: () => void;
   onStopRename: () => void;
   onMoveTo: (p: Pos) => void;
-  onDropOnFolder: (uuid: string, folder: FSMeta) => void;
+  onDropOnFolder: (uuid: string, folder: FSMeta, sourceParent?: string) => void;
   isDropTarget: boolean;
   setHoverFolder: (uuid: string | null) => void;
   onChanged: () => void;
@@ -283,6 +335,7 @@ const DesktopDraggableIcon: React.FC<DraggableProps> = ({
   const [newName, setNewName] = useState(icon.label);
   useEffect(() => { setNewName(icon.label); }, [icon.label]);
   const dragOriginRef = useRef<{ dx: number; dy: number } | null>(null);
+  const lastDragPosRef = useRef<Pos | null>(null);
   const [pos, setPos] = useState<Pos>({ x, y });
   const [dragging, setDragging] = useState(false);
   const renameTimerRef = useRef<number | null>(null);
@@ -432,8 +485,12 @@ const DesktopDraggableIcon: React.FC<DraggableProps> = ({
     dragConsumed.value = false;
     const rect = (e.currentTarget as HTMLDivElement).getBoundingClientRect();
     dragOriginRef.current = { dx: e.clientX - rect.left, dy: e.clientY - rect.top };
+    lastDragPosRef.current = pos;
     e.dataTransfer.effectAllowed = 'move';
-    if (icon.item) e.dataTransfer.setData('application/x-pageos-uuid', icon.item.uuid);
+    if (icon.item) {
+      e.dataTransfer.setData('application/x-pageos-uuid', icon.item.uuid);
+      e.dataTransfer.setData('application/x-pageos-parent', icon.item.parent);
+    }
     const ghost = document.createElement('div');
     ghost.style.cssText = 'position:absolute;top:-9999px';
     document.body.appendChild(ghost);
@@ -450,19 +507,23 @@ const DesktopDraggableIcon: React.FC<DraggableProps> = ({
     const rect = parent.getBoundingClientRect();
     const x = Math.max(0, Math.min(rect.width - ICON_W, e.clientX - rect.left - dragOriginRef.current.dx));
     const y = Math.max(0, Math.min(rect.height - ICON_H, e.clientY - rect.top - dragOriginRef.current.dy));
-    setPos({ x, y });
+    const next = { x, y };
+    lastDragPosRef.current = next;
+    setPos(next);
   };
 
   const onDragEnd = () => {
     // If the drop was consumed by a folder, don't save a free position
     // (otherwise the icon visually overlaps the destination — bug #1).
     if (dragOriginRef.current && !dragConsumed.value) {
-      setPos(pos);
-      onMoveTo(pos);
+      const finalPos = lastDragPosRef.current ?? pos;
+      setPos(finalPos);
+      onMoveTo(finalPos);
     } else if (dragConsumed.value) {
       setPos({ x, y });
     }
     dragOriginRef.current = null;
+    lastDragPosRef.current = null;
     dragConsumed.value = false;
     setDragging(false);
     setHoverFolder(null);
@@ -475,8 +536,9 @@ const DesktopDraggableIcon: React.FC<DraggableProps> = ({
     const uuid = e.dataTransfer.getData('application/x-pageos-uuid');
     if (uuid && uuid !== icon.item.uuid) {
       e.preventDefault();
+      e.stopPropagation();
       dragConsumed.value = true;
-      onDropOnFolder(uuid, icon.item);
+      onDropOnFolder(uuid, icon.item, e.dataTransfer.getData('application/x-pageos-parent'));
     }
     setHoverFolder(null);
   };

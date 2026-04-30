@@ -3,6 +3,8 @@ import * as XLSX from 'xlsx';
 import type { AppProps } from '@/types/app.types';
 import { fsApi } from '@/api/fs.api';
 import { modal } from '@/components/Modal/Modal';
+import { ContextMenu } from '@/components/ContextMenu/ContextMenu';
+import { useContextMenu } from '@/hooks/useContextMenu';
 import { useSystemStore } from '@/store/system.store';
 import { fsBus } from '@/lib/fsBus';
 import { XLSX_MIME, blobToDataUrl, contentToArrayBuffer, downloadBlob, ensureExtension, isDataUrl } from '@/lib/officeFiles';
@@ -47,7 +49,25 @@ interface CellClipboard {
   raw: string;
   style?: CellStyle;
   cutFrom?: string;
+  cutRefs?: string[];
   sheetId: string;
+  cells?: CellClipboardCell[];
+  width?: number;
+  height?: number;
+  range?: string;
+}
+
+interface CellClipboardCell {
+  rowOffset: number;
+  colOffset: number;
+  raw: string;
+  style?: CellStyle;
+  ref: string;
+}
+
+interface SelectionRange {
+  anchor: string;
+  focus: string;
 }
 
 const FONT_SIZES = [10, 11, 12, 14, 16, 18, 20, 24, 28, 32];
@@ -74,6 +94,39 @@ function parseRef(ref: string): { row: number; col: number } | null {
   let col = 0;
   for (const char of match[1]) col = col * 26 + (char.charCodeAt(0) - 64);
   return { row: parseInt(match[2], 10) - 1, col: col - 1 };
+}
+
+function boundsForRefs(refs: string[]): { top: number; left: number; bottom: number; right: number } | null {
+  const parsed = refs.map(parseRef).filter((item): item is { row: number; col: number } => Boolean(item));
+  if (parsed.length === 0) return null;
+  return {
+    top: Math.min(...parsed.map((item) => item.row)),
+    left: Math.min(...parsed.map((item) => item.col)),
+    bottom: Math.max(...parsed.map((item) => item.row)),
+    right: Math.max(...parsed.map((item) => item.col)),
+  };
+}
+
+function boundsForSelection(selection: SelectionRange): { top: number; left: number; bottom: number; right: number } | null {
+  return boundsForRefs([selection.anchor, selection.focus]);
+}
+
+function refsInSelection(sheet: SheetData, selection: SelectionRange): string[] {
+  const bounds = boundsForSelection(selection);
+  if (!bounds) return [selection.focus];
+  const refs: string[] = [];
+  for (let row = Math.max(0, bounds.top); row <= Math.min(sheet.rows - 1, bounds.bottom); row++) {
+    for (let col = Math.max(0, bounds.left); col <= Math.min(sheet.cols - 1, bounds.right); col++) refs.push(cellRef(row, col));
+  }
+  return refs;
+}
+
+function selectionLabel(refs: string[]): string {
+  const bounds = boundsForRefs(refs);
+  if (!bounds) return refs[0] ?? 'A1';
+  const start = cellRef(bounds.top, bounds.left);
+  const end = cellRef(bounds.bottom, bounds.right);
+  return start === end ? start : `${start}:${end}`;
 }
 
 function createSheet(name: string): SheetData {
@@ -287,6 +340,7 @@ function evaluateCell(raw: string, cells: Record<string, string>, visiting: Set<
 export const WpsExcel: React.FC<AppProps> = ({ initialFile }) => {
   const [workbook, setWorkbook] = useState<WorkbookData>(() => blankWorkbook());
   const [active, setActive] = useState<string>('A1');
+  const [selection, setSelection] = useState<SelectionRange>({ anchor: 'A1', focus: 'A1' });
   const [editingValue, setEditingValue] = useState<string>('');
   const [editingCell, setEditingCell] = useState<string | null>(null);
   const [cellClipboard, setCellClipboard] = useState<CellClipboard | null>(null);
@@ -298,9 +352,13 @@ export const WpsExcel: React.FC<AppProps> = ({ initialFile }) => {
   const inputRef = useRef<HTMLInputElement>(null);
   const cellInputRef = useRef<HTMLInputElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const selectionDragRef = useRef<{ anchor: string; didDrag: boolean } | null>(null);
   const addNotification = useSystemStore((state) => state.addNotification);
+  const { menu, open: openMenu, close: closeMenu } = useContextMenu();
 
   const sheet = useMemo(() => workbook.sheets.find((item) => item.id === workbook.activeSheetId) ?? workbook.sheets[0], [workbook]);
+  const selectedRefs = useMemo(() => sheet ? refsInSelection(sheet, selection) : [active], [active, selection, sheet]);
+  const selectedSet = useMemo(() => new Set(selectedRefs), [selectedRefs]);
   const activeStyle = sheet?.styles[active] ?? {};
 
   useEffect(() => {
@@ -311,6 +369,7 @@ export const WpsExcel: React.FC<AppProps> = ({ initialFile }) => {
         if (!alive) return;
         setWorkbook(next);
         setActive('A1');
+        setSelection({ anchor: 'A1', focus: 'A1' });
         setEditingCell(null);
         setModified(false);
       })
@@ -343,15 +402,34 @@ export const WpsExcel: React.FC<AppProps> = ({ initialFile }) => {
     });
   }, [updateActiveSheet]);
 
-  const setCellStyle = useCallback((ref: string, patch: CellStyle) => {
+  const applyStyleToRefs = useCallback((refs: string[], patch: CellStyle) => {
     updateActiveSheet((current) => {
       const styles = { ...current.styles };
-      const merged = { ...(styles[ref] ?? {}), ...patch };
-      Object.entries(merged).forEach(([key, value]) => {
-        if (value === undefined || value === false || value === '') delete (merged as Record<string, unknown>)[key];
+      refs.forEach((ref) => {
+        const merged = { ...(styles[ref] ?? {}), ...patch };
+        Object.entries(merged).forEach(([key, value]) => {
+          if (value === undefined || value === false || value === '') delete (merged as Record<string, unknown>)[key];
+        });
+        if (Object.keys(merged).length === 0) delete styles[ref];
+        else styles[ref] = merged;
       });
-      if (Object.keys(merged).length === 0) delete styles[ref];
-      else styles[ref] = merged;
+      return { ...current, styles };
+    });
+  }, [updateActiveSheet]);
+
+  const clearCells = useCallback((refs: string[]) => {
+    updateActiveSheet((current) => {
+      const cells = { ...current.cells };
+      refs.forEach((ref) => { delete cells[ref]; });
+      return { ...current, cells };
+    });
+    if (refs.includes(active)) setEditingValue('');
+  }, [active, updateActiveSheet]);
+
+  const clearFormats = useCallback((refs: string[]) => {
+    updateActiveSheet((current) => {
+      const styles = { ...current.styles };
+      refs.forEach((ref) => { delete styles[ref]; });
       return { ...current, styles };
     });
   }, [updateActiveSheet]);
@@ -365,7 +443,7 @@ export const WpsExcel: React.FC<AppProps> = ({ initialFile }) => {
     });
   }, [updateActiveSheet]);
 
-  const applyActiveStyle = useCallback((patch: CellStyle) => setCellStyle(active, patch), [active, setCellStyle]);
+  const applyActiveStyle = useCallback((patch: CellStyle) => applyStyleToRefs(selectedRefs, patch), [applyStyleToRefs, selectedRefs]);
 
   const save = useCallback(async () => {
     const promptedName = fileMeta?.name ?? await modal.prompt('保存为：', '新建表格.xlsx', { title: '保存表格' });
@@ -404,6 +482,7 @@ export const WpsExcel: React.FC<AppProps> = ({ initialFile }) => {
     const next = blankWorkbook();
     setWorkbook(next);
     setActive('A1');
+    setSelection({ anchor: 'A1', focus: 'A1' });
     setEditingCell(null);
     setFileMeta(null);
     setModified(false);
@@ -415,6 +494,7 @@ export const WpsExcel: React.FC<AppProps> = ({ initialFile }) => {
     const next = createSheet(name.trim() || `Sheet${workbook.sheets.length + 1}`);
     setWorkbook((current) => ({ ...current, sheets: [...current.sheets, next], activeSheetId: next.id }));
     setActive('A1');
+    setSelection({ anchor: 'A1', focus: 'A1' });
     setEditingCell(null);
     setModified(true);
   };
@@ -427,6 +507,7 @@ export const WpsExcel: React.FC<AppProps> = ({ initialFile }) => {
       return { sheets, activeSheetId: sheets[0].id };
     });
     setActive('A1');
+    setSelection({ anchor: 'A1', focus: 'A1' });
     setEditingCell(null);
     setModified(true);
   };
@@ -439,6 +520,7 @@ export const WpsExcel: React.FC<AppProps> = ({ initialFile }) => {
       const next = workbookFromArrayBuffer(await file.arrayBuffer());
       setWorkbook(next);
       setActive('A1');
+      setSelection({ anchor: 'A1', focus: 'A1' });
       setEditingCell(null);
       setFileMeta(null);
       setModified(true);
@@ -453,17 +535,21 @@ export const WpsExcel: React.FC<AppProps> = ({ initialFile }) => {
     downloadBlob(workbookToBlob(workbook), `${baseName}.xlsx`);
   };
 
-  const moveActive = (rowDelta: number, colDelta: number) => {
+  const moveActive = (rowDelta: number, colDelta: number, extend = false) => {
     const parsed = parseRef(active);
     if (!parsed || !sheet) return;
     const nextRow = Math.max(0, Math.min(sheet.rows - 1, parsed.row + rowDelta));
     const nextCol = Math.max(0, Math.min(sheet.cols - 1, parsed.col + colDelta));
-    setActive(cellRef(nextRow, nextCol));
+    const nextRef = cellRef(nextRow, nextCol);
+    setActive(nextRef);
+    setSelection((current) => extend ? { anchor: current.anchor, focus: nextRef } : { anchor: nextRef, focus: nextRef });
+    setEditingCell(null);
   };
 
   const beginEdit = (ref: string, seed?: string) => {
     const raw = sheet?.cells[ref] ?? '';
     setActive(ref);
+    setSelection({ anchor: ref, focus: ref });
     setEditingValue(seed ?? raw);
     setEditingCell(ref);
   };
@@ -474,30 +560,130 @@ export const WpsExcel: React.FC<AppProps> = ({ initialFile }) => {
     if (move) moveActive(move.row, move.col);
   };
 
-  const copyActiveCell = async (cut = false) => {
-    const raw = sheet.cells[active] ?? '';
-    const style = sheet.styles[active];
-    setCellClipboard({ raw, style, cutFrom: cut ? active : undefined, sheetId: sheet.id });
+  const copyCells = async (refs: string[], cut = false) => {
+    const targets = refs.length ? refs : [active];
+    const bounds = boundsForRefs(targets);
+    if (!bounds) return;
+    const cells: CellClipboardCell[] = targets.map((ref) => {
+      const parsed = parseRef(ref)!;
+      return {
+        rowOffset: parsed.row - bounds.top,
+        colOffset: parsed.col - bounds.left,
+        raw: sheet.cells[ref] ?? '',
+        style: sheet.styles[ref],
+        ref,
+      };
+    });
+    const targetSet = new Set(targets);
+    const matrix: string[][] = [];
+    for (let row = bounds.top; row <= bounds.bottom; row++) {
+      const line: string[] = [];
+      for (let col = bounds.left; col <= bounds.right; col++) {
+        const ref = cellRef(row, col);
+        line.push(targetSet.has(ref) ? sheet.cells[ref] ?? '' : '');
+      }
+      matrix.push(line);
+    }
+    const raw = matrix.map((line) => line.join('\t')).join('\n');
+    const single = targets.length === 1 ? targets[0] : undefined;
+    setCellClipboard({
+      raw,
+      style: single ? sheet.styles[single] : undefined,
+      cutFrom: cut && single ? single : undefined,
+      cutRefs: cut ? targets : undefined,
+      sheetId: sheet.id,
+      cells,
+      width: bounds.right - bounds.left + 1,
+      height: bounds.bottom - bounds.top + 1,
+      range: selectionLabel(targets),
+    });
     try { await navigator.clipboard?.writeText(raw); } catch { /* ignore */ }
-    addNotification({ title: cut ? '已剪切单元格' : '已复制单元格', body: `${active} ${raw || '(空)'}`, type: 'info', duration: 1400 });
+    addNotification({ title: cut ? '已剪切单元格' : '已复制单元格', body: selectionLabel(targets), type: 'info', duration: 1400 });
   };
 
-  const pasteToActive = async () => {
+  const copyActiveCell = async (cut = false) => {
+    await copyCells(selectedRefs, cut);
+  };
+
+  const pasteToActive = async (targetRef = active) => {
+    const target = parseRef(targetRef);
+    if (!target) return;
+    if (cellClipboard?.cells?.length) {
+      const targetRefs: string[] = [];
+      updateActiveSheet((current) => {
+        const cells = { ...current.cells };
+        const styles = { ...current.styles };
+        cellClipboard.cells?.forEach((source) => {
+          const nextRow = target.row + source.rowOffset;
+          const nextCol = target.col + source.colOffset;
+          if (nextRow >= current.rows || nextCol >= current.cols) return;
+          const nextRef = cellRef(nextRow, nextCol);
+          targetRefs.push(nextRef);
+          if (source.raw === '') delete cells[nextRef];
+          else cells[nextRef] = source.raw;
+          if (source.style) styles[nextRef] = { ...source.style };
+          else delete styles[nextRef];
+        });
+        if (cellClipboard.cutRefs && cellClipboard.sheetId === current.id) {
+          const targetSet = new Set(targetRefs);
+          cellClipboard.cutRefs.forEach((ref) => {
+            if (!targetSet.has(ref)) {
+              delete cells[ref];
+              delete styles[ref];
+            }
+          });
+        }
+        return { ...current, cells, styles };
+      });
+      if (cellClipboard.cutRefs) setCellClipboard(null);
+      const endRow = target.row + (cellClipboard.height ?? 1) - 1;
+      const endCol = target.col + (cellClipboard.width ?? 1) - 1;
+      setActive(targetRef);
+      setSelection({ anchor: targetRef, focus: cellRef(Math.min(sheet.rows - 1, endRow), Math.min(sheet.cols - 1, endCol)) });
+      setEditingValue(sheet.cells[targetRef] ?? '');
+      addNotification({ title: '已粘贴', body: targetRef, type: 'success', duration: 1200 });
+      return;
+    }
+
     let raw = cellClipboard?.raw;
     try {
       const text = await navigator.clipboard?.readText();
       if (text !== undefined && text !== '') raw = text;
     } catch { /* ignore */ }
     if (raw === undefined) return;
-    setCellRaw(active, raw);
+    const rows = raw.replace(/\r\n/g, '\n').split('\n');
+    if (rows.length > 1 || raw.includes('\t')) {
+      updateActiveSheet((current) => {
+        const cells = { ...current.cells };
+        rows.forEach((line, rowOffset) => {
+          line.split('\t').forEach((value, colOffset) => {
+            const nextRow = target.row + rowOffset;
+            const nextCol = target.col + colOffset;
+            if (nextRow >= current.rows || nextCol >= current.cols) return;
+            const ref = cellRef(nextRow, nextCol);
+            if (value === '') delete cells[ref];
+            else cells[ref] = value;
+          });
+        });
+        return { ...current, cells };
+      });
+      setActive(targetRef);
+      setSelection({ anchor: targetRef, focus: cellRef(Math.min(sheet.rows - 1, target.row + rows.length - 1), Math.min(sheet.cols - 1, target.col + Math.max(...rows.map((row) => row.split('\t').length)) - 1)) });
+      addNotification({ title: '已粘贴', body: targetRef, type: 'success', duration: 1200 });
+      return;
+    }
+
+    setActive(targetRef);
+    setSelection({ anchor: targetRef, focus: targetRef });
+    setCellRaw(targetRef, raw);
     setEditingValue(raw);
-    if (cellClipboard) replaceCellStyle(active, cellClipboard.style);
-    if (cellClipboard?.cutFrom && cellClipboard.sheetId === sheet.id && cellClipboard.cutFrom !== active) {
+    if (cellClipboard) replaceCellStyle(targetRef, cellClipboard.style);
+    if (cellClipboard?.cutFrom && cellClipboard.sheetId === sheet.id && cellClipboard.cutFrom !== targetRef) {
       setCellRaw(cellClipboard.cutFrom, '');
       replaceCellStyle(cellClipboard.cutFrom);
       setCellClipboard(null);
     }
-    addNotification({ title: '已粘贴', body: active, type: 'success', duration: 1200 });
+    addNotification({ title: '已粘贴', body: targetRef, type: 'success', duration: 1200 });
   };
 
   const handleCellKey = (event: React.KeyboardEvent<HTMLInputElement>) => {
@@ -506,17 +692,67 @@ export const WpsExcel: React.FC<AppProps> = ({ initialFile }) => {
     else if (event.key === 'Escape') { setEditingValue(sheet?.cells[active] ?? ''); setEditingCell(null); }
   };
 
+  const beginSelection = (ref: string) => {
+    selectionDragRef.current = { anchor: ref, didDrag: false };
+    setActive(ref);
+    setSelection({ anchor: ref, focus: ref });
+    setEditingCell(null);
+    setEditingValue(sheet.cells[ref] ?? '');
+  };
+
+  const extendSelection = (ref: string) => {
+    const drag = selectionDragRef.current;
+    if (!drag) return;
+    if (drag.anchor !== ref) drag.didDrag = true;
+    setActive(ref);
+    setSelection({ anchor: drag.anchor, focus: ref });
+  };
+
+  const finishSelection = (ref: string) => {
+    const drag = selectionDragRef.current;
+    selectionDragRef.current = null;
+    if (!drag || !drag.didDrag) beginEdit(ref);
+    else {
+      setActive(ref);
+      setEditingCell(null);
+      setEditingValue(sheet.cells[ref] ?? '');
+    }
+  };
+
+  const openCellMenu = (event: React.MouseEvent, ref: string) => {
+    const refs = selectedSet.has(ref) ? selectedRefs : [ref];
+    if (!selectedSet.has(ref)) {
+      setActive(ref);
+      setSelection({ anchor: ref, focus: ref });
+      setEditingCell(null);
+    }
+    const style = sheet.styles[ref] ?? {};
+    openMenu(event, [
+      { label: '复制', icon: <Copy size={12} />, onClick: () => copyCells(refs, false) },
+      { label: '剪切', icon: <Scissors size={12} />, onClick: () => copyCells(refs, true) },
+      { label: '粘贴', icon: <ClipboardPaste size={12} />, onClick: () => pasteToActive(ref) },
+      { divider: true },
+      { label: '清除内容', icon: '⌫', onClick: () => clearCells(refs) },
+      { label: '清除格式', icon: '◇', onClick: () => clearFormats(refs) },
+      { divider: true },
+      { label: '加粗', icon: <Bold size={12} />, onClick: () => applyStyleToRefs(refs, { bold: !style.bold }) },
+      { label: '左对齐', icon: <AlignLeft size={12} />, onClick: () => applyStyleToRefs(refs, { align: 'left' }) },
+      { label: '居中', icon: <AlignCenter size={12} />, onClick: () => applyStyleToRefs(refs, { align: 'center' }) },
+      { label: '右对齐', icon: <AlignRight size={12} />, onClick: () => applyStyleToRefs(refs, { align: 'right' }) },
+    ]);
+  };
+
   const handleGridKey = (event: React.KeyboardEvent<HTMLDivElement>) => {
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'c') { event.preventDefault(); copyActiveCell(false); return; }
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'x') { event.preventDefault(); copyActiveCell(true); return; }
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'v') { event.preventDefault(); pasteToActive(); return; }
     if (editingCell) return;
     if (event.key === 'Enter') { event.preventDefault(); beginEdit(active); return; }
-    if (event.key === 'Delete' || event.key === 'Backspace') { event.preventDefault(); setCellRaw(active, ''); setEditingValue(''); return; }
-    if (event.key === 'ArrowUp') { event.preventDefault(); moveActive(-1, 0); return; }
-    if (event.key === 'ArrowDown') { event.preventDefault(); moveActive(1, 0); return; }
-    if (event.key === 'ArrowLeft') { event.preventDefault(); moveActive(0, -1); return; }
-    if (event.key === 'ArrowRight') { event.preventDefault(); moveActive(0, 1); return; }
+    if (event.key === 'Delete' || event.key === 'Backspace') { event.preventDefault(); clearCells(selectedRefs); return; }
+    if (event.key === 'ArrowUp') { event.preventDefault(); moveActive(-1, 0, event.shiftKey); return; }
+    if (event.key === 'ArrowDown') { event.preventDefault(); moveActive(1, 0, event.shiftKey); return; }
+    if (event.key === 'ArrowLeft') { event.preventDefault(); moveActive(0, -1, event.shiftKey); return; }
+    if (event.key === 'ArrowRight') { event.preventDefault(); moveActive(0, 1, event.shiftKey); return; }
     if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
       event.preventDefault();
       beginEdit(active, event.key);
@@ -541,7 +777,7 @@ export const WpsExcel: React.FC<AppProps> = ({ initialFile }) => {
         <div style={{ width: 1, alignSelf: 'stretch', background: '#e5e5e5', margin: '0 4px' }} />
         <button className="app-toolbar-btn" onClick={() => copyActiveCell(false)} title="复制单元格 (Ctrl+C)"><Copy size={12} /></button>
         <button className="app-toolbar-btn" onClick={() => copyActiveCell(true)} title="剪切单元格 (Ctrl+X)"><Scissors size={12} /></button>
-        <button className="app-toolbar-btn" onClick={pasteToActive} title="粘贴到当前单元格 (Ctrl+V)"><ClipboardPaste size={12} /></button>
+        <button className="app-toolbar-btn" onClick={() => pasteToActive()} title="粘贴到当前单元格 (Ctrl+V)"><ClipboardPaste size={12} /></button>
         <div style={{ width: 1, alignSelf: 'stretch', background: '#e5e5e5', margin: '0 4px' }} />
         <button className="app-toolbar-btn" onClick={addSheet} title="新建工作表"><Plus size={12} /> 工作表</button>
         <button className="app-toolbar-btn" onClick={removeSheet} disabled={workbook.sheets.length <= 1} title="删除当前工作表"><Trash2 size={12} /></button>
@@ -579,7 +815,7 @@ export const WpsExcel: React.FC<AppProps> = ({ initialFile }) => {
         {workbook.sheets.map((item) => (
           <button
             key={item.id}
-            onClick={() => { setWorkbook((current) => ({ ...current, activeSheetId: item.id })); setActive('A1'); }}
+            onClick={() => { setWorkbook((current) => ({ ...current, activeSheetId: item.id })); setActive('A1'); setSelection({ anchor: 'A1', focus: 'A1' }); }}
             style={{
               border: '1px solid #d0d0d0',
               borderBottom: item.id === workbook.activeSheetId ? '1px solid white' : '1px solid #d0d0d0',
@@ -601,7 +837,7 @@ export const WpsExcel: React.FC<AppProps> = ({ initialFile }) => {
           style={{ flex: 1, padding: '4px 8px', border: '1px solid #ddd', borderRadius: 3, fontSize: 13, fontFamily: 'Consolas, monospace' }} />
       </div>
 
-      <div tabIndex={0} onKeyDown={handleGridKey} style={{ flex: 1, overflow: 'auto', background: 'white', outline: 'none' }}>
+      <div tabIndex={0} onKeyDown={handleGridKey} onMouseUp={() => { selectionDragRef.current = null; }} onMouseLeave={() => { selectionDragRef.current = null; }} style={{ flex: 1, overflow: 'auto', background: 'white', outline: 'none' }}>
         <table style={{ borderCollapse: 'collapse', fontSize: 12 }}>
           <thead>
             <tr>
@@ -618,14 +854,21 @@ export const WpsExcel: React.FC<AppProps> = ({ initialFile }) => {
                   const raw = sheet.cells[ref] ?? '';
                   const display = evaluateCell(raw, sheet.cells, new Set([ref]));
                   const isActive = active === ref;
+                  const isSelected = selectedSet.has(ref);
                   const style = sheet.styles[ref] ?? {};
                   const textAlign = style.align ?? (/^-?\d/.test(display) ? 'right' : 'left');
                   const isEditing = editingCell === ref;
                   return (
-                    <td key={col} onClick={() => beginEdit(ref)} onDoubleClick={() => { beginEdit(ref); setTimeout(() => cellInputRef.current?.select(), 0); }}
+                    <td key={col}
+                      onMouseDown={(event) => { if (event.button === 0) { event.preventDefault(); beginSelection(ref); } }}
+                      onMouseEnter={() => extendSelection(ref)}
+                      onMouseUp={(event) => { if (event.button === 0) finishSelection(ref); }}
+                      onDoubleClick={() => { beginEdit(ref); setTimeout(() => cellInputRef.current?.select(), 0); }}
+                      onContextMenu={(event) => openCellMenu(event, ref)}
                       style={{
-                        border: '1px solid #e5e5e5', background: style.backgroundColor ?? (isActive ? 'rgba(0,120,212,0.08)' : 'white'),
+                        border: '1px solid #e5e5e5', background: style.backgroundColor ?? (isSelected ? 'rgba(0,120,212,0.08)' : 'white'),
                         outline: isActive ? '2px solid #0078d4' : undefined,
+                        boxShadow: isSelected && !isActive ? 'inset 0 0 0 2px rgba(0,120,212,0.22)' : undefined,
                         minWidth: 96, height: 26, padding: isEditing ? 0 : '0 6px', cursor: 'cell',
                         textAlign, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
                         color: style.color,
@@ -642,6 +885,7 @@ export const WpsExcel: React.FC<AppProps> = ({ initialFile }) => {
                           onChange={(event) => setEditingValue(event.target.value)}
                           onKeyDown={handleCellKey}
                           onBlur={() => commitEdit()}
+                          onMouseDown={(event) => event.stopPropagation()}
                           style={{
                             width: '100%', height: '100%', border: 'none', outline: 'none', padding: '0 6px',
                             background: 'transparent', color: style.color ?? '#111', textAlign,
@@ -660,6 +904,7 @@ export const WpsExcel: React.FC<AppProps> = ({ initialFile }) => {
           </tbody>
         </table>
       </div>
+      {menu && <ContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={closeMenu} />}
     </div>
   );
 };

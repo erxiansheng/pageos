@@ -593,7 +593,12 @@ export const FileExplorer: React.FC<AppProps> = ({ initialPath }) => {
                 return (
                   <div key={item.uuid}
                     draggable={!inTrash}
-                    onDragStart={(e) => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('application/x-pageos-uuid', item.uuid); }}
+                    onDragStart={(e) => {
+                      e.dataTransfer.effectAllowed = 'move';
+                      e.dataTransfer.setData('application/x-pageos-uuid', item.uuid);
+                      e.dataTransfer.setData('application/x-pageos-parent', item.parent);
+                      e.dataTransfer.setData('application/x-pageos-path', itemPath(item));
+                    }}
                     onDragOver={(e) => { if (item.type === 'directory' && !inTrash) { e.preventDefault(); setDragOverFolder(item.uuid); } }}
                     onDragLeave={() => { if (dragOverFolder === item.uuid) setDragOverFolder(null); }}
                     onDrop={async (e) => {
@@ -637,7 +642,12 @@ export const FileExplorer: React.FC<AppProps> = ({ initialPath }) => {
                   return (
                     <tr key={item.uuid}
                       draggable={!inTrash}
-                      onDragStart={(e) => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('application/x-pageos-uuid', item.uuid); }}
+                      onDragStart={(e) => {
+                        e.dataTransfer.effectAllowed = 'move';
+                        e.dataTransfer.setData('application/x-pageos-uuid', item.uuid);
+                        e.dataTransfer.setData('application/x-pageos-parent', item.parent);
+                        e.dataTransfer.setData('application/x-pageos-path', itemPath(item));
+                      }}
                       onDragOver={(e) => { if (item.type === 'directory' && !inTrash) { e.preventDefault(); setDragOverFolder(item.uuid); } }}
                       onDragLeave={() => { if (dragOverFolder === item.uuid) setDragOverFolder(null); }}
                       onDrop={async (e) => {

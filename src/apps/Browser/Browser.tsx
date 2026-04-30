@@ -9,15 +9,15 @@ interface Bookmark {
 }
 
 const BOOKMARKS_KEY = 'pageos:browser:bookmarks';
-const HOME_URL = 'https://www.baidu.com';
+const HOME_URL = 'https://blog.dasb.cn/';
 const DEFAULT_BOOKMARKS: Bookmark[] = [
+  { id: 'default:blog', title: 'Blog', url: 'https://blog.dasb.cn/' },
+  { id: 'default:cs', title: 'CS1.6', url: 'https://cs.dasb.cn/' },
+  { id: 'default:xj', title: '星际猎手', url: 'https://xj.dasb.cn/' },
+  { id: 'default:jj', title: '街机游戏厅', url: 'https://jj.dasb.cn/' },
   { id: 'default:baidu', title: '百度', url: 'https://www.baidu.com' },
   { id: 'default:github', title: 'GitHub', url: 'https://github.com' },
   { id: 'default:bing', title: 'Bing', url: 'https://www.bing.com' },
-  { id: 'default:cs', title: 'CS', url: 'https://cs.dasb.cn/' },
-  { id: 'default:xj', title: 'XJ', url: 'https://xj.dasb.cn/' },
-  { id: 'default:jj', title: 'JJ', url: 'https://jj.dasb.cn/' },
-  { id: 'default:blog', title: 'Blog', url: 'https://blog.dasb.cn/' },
 ];
 
 function mergeDefaultBookmarks(saved: Bookmark[]): Bookmark[] {
@@ -65,7 +65,7 @@ export const Browser: React.FC<AppProps> = (_props) => {
   const [error, setError] = useState(false);
   const [bookmarks, setBookmarks] = useState<Bookmark[]>(() => loadBookmarks());
   const [showBmPanel, setShowBmPanel] = useState(false);
-  const [compatMode, setCompatMode] = useState(true);
+  const [compatMode, setCompatMode] = useState(false);
   const [proxyHtml, setProxyHtml] = useState('');
   const iframeRef = useRef<HTMLIFrameElement>(null);
 
@@ -90,8 +90,6 @@ export const Browser: React.FC<AppProps> = (_props) => {
       setLoading(false);
     }
   }, []);
-
-  useEffect(() => { loadProxy(HOME_URL); }, [loadProxy]);
 
   useEffect(() => {
     const handler = (event: MessageEvent) => {
@@ -145,12 +143,12 @@ export const Browser: React.FC<AppProps> = (_props) => {
         borderBottom: '1px solid var(--win-surface-stroke)',
         background: 'rgba(0,0,0,0.02)', flexShrink: 0,
       }}>
-        <button onClick={() => iframeRef.current?.contentWindow?.history.back()}
+        <button onClick={() => { try { iframeRef.current?.contentWindow?.history.back(); } catch { /* ignore cross-origin history */ } }}
           title="后退"
           style={{ padding: 4, background: 'transparent', border: 'none', cursor: 'pointer', color: 'var(--win-text)' }}>
           <ArrowLeft size={16} />
         </button>
-        <button onClick={() => iframeRef.current?.contentWindow?.history.forward()}
+        <button onClick={() => { try { iframeRef.current?.contentWindow?.history.forward(); } catch { /* ignore cross-origin history */ } }}
           title="前进"
           style={{ padding: 4, background: 'transparent', border: 'none', cursor: 'pointer', color: 'var(--win-text)' }}>
           <ArrowRight size={16} />
@@ -161,7 +159,7 @@ export const Browser: React.FC<AppProps> = (_props) => {
           <RefreshCw size={14} />
         </button>
         <button onClick={() => navigate(HOME_URL)}
-          title="主页（百度）"
+          title="主页（Blog）"
           style={{ padding: 4, background: 'transparent', border: 'none', cursor: 'pointer', color: 'var(--win-text)' }}>
           <Home size={16} />
         </button>
@@ -295,9 +293,13 @@ export const Browser: React.FC<AppProps> = (_props) => {
           ref={iframeRef}
           src={url}
           style={{ flex: 1, border: 'none', width: '100%' }}
+          tabIndex={0}
           onLoad={() => setLoading(false)}
+          onMouseDown={() => iframeRef.current?.focus()}
           onError={() => { setCompatMode(true); loadProxy(url); }}
-          sandbox="allow-scripts allow-forms allow-same-origin allow-popups allow-popups-to-escape-sandbox"
+          sandbox="allow-scripts allow-forms allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-pointer-lock allow-fullscreen"
+          allow="fullscreen; gamepad; autoplay; pointer-lock"
+          allowFullScreen
           title="内嵌浏览器"
         />
       )}

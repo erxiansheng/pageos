@@ -2,7 +2,7 @@ import React from 'react';
 import type { AppDefinition } from '@/types/app.types';
 import {
   Folder, Image, Calculator as CalculatorIcon, Settings2,
-  Globe, MessageSquare,
+  Globe, MessageSquare, Gamepad2, Crosshair, Rocket,
 } from 'lucide-react';
 import { FileText } from 'lucide-react';
 import { VSCodeIcon, TerminalIcon, NotesIcon, MusicIcon, WordIcon, ExcelIcon } from '@/components/Icons/AppIcons';
@@ -46,6 +46,15 @@ const WpsWord = React.lazy(() =>
 );
 const WpsExcel = React.lazy(() =>
   import('./WpsExcel/WpsExcel').then(m => ({ default: m.WpsExcel }))
+);
+const ArcadeHall = React.lazy(() =>
+  import('./WebPortal/WebPortal').then(m => ({ default: m.ArcadeHall }))
+);
+const CS16 = React.lazy(() =>
+  import('./WebPortal/WebPortal').then(m => ({ default: m.CS16 }))
+);
+const StarHunter = React.lazy(() =>
+  import('./WebPortal/WebPortal').then(m => ({ default: m.StarHunter }))
 );
 
 export const appRegistry: Record<string, AppDefinition> = {
@@ -119,6 +128,30 @@ export const appRegistry: Record<string, AppDefinition> = {
     component: Browser,
     defaultWidth: 1000,
     defaultHeight: 680,
+  },
+  'arcade-hall': {
+    id: 'arcade-hall',
+    name: '街机游戏厅',
+    icon: React.createElement(Gamepad2, { size: 20, color: '#f59e0b' }),
+    component: ArcadeHall,
+    defaultWidth: 1120,
+    defaultHeight: 720,
+  },
+  'cs16': {
+    id: 'cs16',
+    name: 'CS1.6',
+    icon: React.createElement(Crosshair, { size: 20, color: '#22c55e' }),
+    component: CS16,
+    defaultWidth: 1120,
+    defaultHeight: 720,
+  },
+  'star-hunter': {
+    id: 'star-hunter',
+    name: '星际猎手',
+    icon: React.createElement(Rocket, { size: 20, color: '#38bdf8' }),
+    component: StarHunter,
+    defaultWidth: 1120,
+    defaultHeight: 720,
   },
   'ai-chat': {
     id: 'ai-chat',
