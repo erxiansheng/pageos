@@ -261,6 +261,7 @@ export const FileExplorer: React.FC<AppProps> = ({ initialPath }) => {
   };
 
   const handleItemRightClick = (e: React.MouseEvent, item: FSMeta) => {
+    e.preventDefault();
     e.stopPropagation();
     setSelected(item.uuid);
     if (inTrash) {
@@ -292,6 +293,8 @@ export const FileExplorer: React.FC<AppProps> = ({ initialPath }) => {
   };
 
   const handleBgRightClick = (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
     if (isComputer) {
       openMenu(e, [
         { label: '刷新磁盘信息', icon: '🔄', onClick: refresh },

@@ -7,6 +7,7 @@ import { fsApi } from '@/api/fs.api';
 import { useFSStore } from '@/store/fs.store';
 import { fsBus } from '@/lib/fsBus';
 import { desktopClipboard } from '@/lib/desktopClipboard';
+import { appRegistry } from '@/apps/registry';
 import type { FSMeta } from '@/types/fs.types';
 
 const WALLPAPERS: Record<string, string> = {
@@ -39,7 +40,7 @@ function savePositions(map: PosMap): void {
 
 interface IconDescriptor {
   key: string;
-  emoji: string;
+  icon: React.ReactNode;
   label: string;
   item?: FSMeta;
   onOpen?: () => void;
@@ -85,25 +86,25 @@ export const Desktop: React.FC = () => {
   }, []);
 
   const builtIns: IconDescriptor[] = useMemo(() => [
-    { key: 'builtin:my-computer', emoji: '\u{1F4BB}', label: '我的电脑', onOpen: () => openApp('file-explorer', { initialPath: 'pageos://computer' }) },
-    { key: 'builtin:browser', emoji: '\u{1F310}', label: '浏览器', onOpen: () => openApp('browser') },
-    { key: 'builtin:arcade-hall', emoji: '\u{1F3AE}', label: '街机游戏厅', onOpen: () => openApp('arcade-hall') },
-    { key: 'builtin:cs16', emoji: '\u{1F3AF}', label: 'CS1.6', onOpen: () => openApp('cs16') },
-    { key: 'builtin:star-hunter', emoji: '\u{1F680}', label: '星际猎手', onOpen: () => openApp('star-hunter') },
-    { key: 'builtin:ai-chat', emoji: '\u{1F916}', label: 'AI 助手', onOpen: () => openApp('ai-chat') },
-    { key: 'builtin:settings', emoji: '\u2699\uFE0F', label: '设置', onOpen: () => openApp('settings') },
-    { key: 'builtin:vscode', emoji: '\u{1F4BB}', label: 'VS Code', onOpen: () => openApp('vscode') },
-    { key: 'builtin:wps-word', emoji: '\u{1F4DD}', label: 'WPS 文字', onOpen: () => openApp('wps-word') },
-    { key: 'builtin:wps-excel', emoji: '\u{1F4CA}', label: 'WPS 表格', onOpen: () => openApp('wps-excel') },
-    { key: 'builtin:media-player', emoji: '\u{1F3B5}', label: '音乐', onOpen: () => openApp('media-player') },
-    { key: 'builtin:sticky-notes', emoji: '\u{1F4D2}', label: '云笔记', onOpen: () => openApp('sticky-notes') },
-    { key: 'builtin:recycle', emoji: '\u{1F5D1}\uFE0F', label: '回收站', onOpen: () => openApp('file-explorer', { initialPath: '/Recycle Bin' }) },
+    { key: 'builtin:my-computer', icon: appRegistry['file-explorer'].icon, label: '我的电脑', onOpen: () => openApp('file-explorer', { initialPath: 'pageos://computer' }) },
+    { key: 'builtin:browser', icon: appRegistry.browser.icon, label: '浏览器', onOpen: () => openApp('browser') },
+    { key: 'builtin:arcade-hall', icon: appRegistry['arcade-hall'].icon, label: '街机游戏厅', onOpen: () => openApp('arcade-hall') },
+    { key: 'builtin:cs16', icon: appRegistry.cs16.icon, label: 'CS1.6', onOpen: () => openApp('cs16') },
+    { key: 'builtin:star-hunter', icon: appRegistry['star-hunter'].icon, label: '星际猎手', onOpen: () => openApp('star-hunter') },
+    { key: 'builtin:ai-chat', icon: appRegistry['ai-chat'].icon, label: 'AI 助手', onOpen: () => openApp('ai-chat') },
+    { key: 'builtin:settings', icon: appRegistry.settings.icon, label: '设置', onOpen: () => openApp('settings') },
+    { key: 'builtin:vscode', icon: appRegistry.vscode.icon, label: 'VS Code', onOpen: () => openApp('vscode') },
+    { key: 'builtin:wps-word', icon: appRegistry['wps-word'].icon, label: 'WPS 文字', onOpen: () => openApp('wps-word') },
+    { key: 'builtin:wps-excel', icon: appRegistry['wps-excel'].icon, label: 'WPS 表格', onOpen: () => openApp('wps-excel') },
+    { key: 'builtin:media-player', icon: appRegistry['media-player'].icon, label: '音乐', onOpen: () => openApp('media-player') },
+    { key: 'builtin:sticky-notes', icon: appRegistry['sticky-notes'].icon, label: '云笔记', onOpen: () => openApp('sticky-notes') },
+    { key: 'builtin:recycle', icon: '\u{1F5D1}\uFE0F', label: '回收站', onOpen: () => openApp('file-explorer', { initialPath: '/Recycle Bin' }) },
   ], [openApp]);
 
   const allIcons: IconDescriptor[] = useMemo(() => {
     const fileIcons: IconDescriptor[] = items.map((item) => ({
       key: `file:${item.uuid}`,
-      emoji: getEmojiFor(item),
+      icon: getIconFor(item),
       label: item.name,
       item,
     }));
@@ -162,7 +163,7 @@ export const Desktop: React.FC = () => {
     });
   }, []);
 
-  const moveIntoFolder = async (uuid: string, folder: FSMeta, sourceParent?: string) => {
+  const moveIntoFolder = useCallback(async (uuid: string, folder: FSMeta, sourceParent?: string) => {
     const target = folder.parent === '/' ? `/${folder.name}` : `${folder.parent}/${folder.name}`;
     const ok = await fsApi.move(uuid, target);
     if (!ok) {
@@ -176,7 +177,13 @@ export const Desktop: React.FC = () => {
     fsBus.emit(target);
     setPositions((prev) => { const next = { ...prev }; delete next[`file:${uuid}`]; savePositions(next); return next; });
     loadDesktop();
-  };
+  }, [invalidate, loadDesktop]);
+
+  const pointerPointForEvent = useCallback((e: React.DragEvent): Pos => {
+    const rect = containerRef.current?.getBoundingClientRect();
+    if (!rect) return { x: LEFT_PAD, y: TOP_PAD };
+    return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+  }, []);
 
   const dropPointForEvent = useCallback((e: React.DragEvent): Pos => {
     const rect = containerRef.current?.getBoundingClientRect();
@@ -187,12 +194,27 @@ export const Desktop: React.FC = () => {
     };
   }, []);
 
+  const folderAtPointer = useCallback((e: React.DragEvent, draggedUuid: string): FSMeta | null => {
+    const point = pointerPointForEvent(e);
+    const hit = layout.find(({ icon, x, y }) => (
+      icon.item?.type === 'directory'
+      && icon.item.uuid !== draggedUuid
+      && point.x >= x
+      && point.x <= x + ICON_W
+      && point.y >= y
+      && point.y <= y + ICON_H
+    ));
+    return hit?.icon.item ?? null;
+  }, [layout, pointerPointForEvent]);
+
   const handleDesktopDragOver = useCallback((e: React.DragEvent) => {
     if (e.dataTransfer.types.includes('application/x-pageos-uuid')) {
       e.preventDefault();
       e.dataTransfer.dropEffect = 'move';
+      const uuid = e.dataTransfer.getData('application/x-pageos-uuid');
+      setDragOverFolderUuid(uuid ? folderAtPointer(e, uuid)?.uuid ?? null : null);
     }
-  }, []);
+  }, [folderAtPointer]);
 
   const handleDesktopDrop = useCallback(async (e: React.DragEvent) => {
     if (dragConsumed.value) return;
@@ -200,6 +222,14 @@ export const Desktop: React.FC = () => {
     if (!uuid) return;
     e.preventDefault();
     const sourceParent = e.dataTransfer.getData('application/x-pageos-parent');
+    const targetFolder = folderAtPointer(e, uuid);
+    if (targetFolder) {
+      dragConsumed.value = true;
+      setDragOverFolderUuid(null);
+      await moveIntoFolder(uuid, targetFolder, sourceParent);
+      return;
+    }
+
     const existingDesktopItem = items.find((item) => item.uuid === uuid);
     const dropPoint = dropPointForEvent(e);
 
@@ -218,8 +248,9 @@ export const Desktop: React.FC = () => {
     movePosition(`file:${uuid}`, dropPoint);
     invalidate('/Desktop');
     fsBus.emit('/Desktop');
+    setDragOverFolderUuid(null);
     loadDesktop();
-  }, [dropPointForEvent, invalidate, items, loadDesktop, movePosition]);
+  }, [dropPointForEvent, folderAtPointer, invalidate, items, loadDesktop, moveIntoFolder, movePosition]);
 
   const startRename = (key: string) => { setSelectedKey(key); setRenamingKey(key); };
 
@@ -229,6 +260,7 @@ export const Desktop: React.FC = () => {
       style={{ position: 'fixed', inset: 0, bottom: 48, background: bg, overflow: 'hidden' }}
       onContextMenu={handleDesktopRightClick}
       onDragOver={handleDesktopDragOver}
+      onDragLeave={(e) => { if (e.target === e.currentTarget) setDragOverFolderUuid(null); }}
       onDrop={handleDesktopDrop}
       onClick={(e) => { if (e.target === e.currentTarget) { closeMenu(); setSelectedKey(null); setRenamingKey(null); } }}
     >
@@ -258,7 +290,7 @@ export const Desktop: React.FC = () => {
   );
 };
 
-function getEmojiFor(item: FSMeta): string {
+function getIconFor(item: FSMeta): React.ReactNode {
   if (item.type === 'directory') return '\u{1F4C1}';
   if (item.mimeType === 'application/x-pageos-shortcut' || item.name.endsWith('.lnk')) return '\u{1F517}';
   if (item.mimeType === 'application/x-pageos-word' || /\.(docx?|wpsdoc)$/i.test(item.name)) return '\u{1F4DD}';
@@ -583,7 +615,9 @@ const DesktopDraggableIcon: React.FC<DraggableProps> = ({
           zIndex: dragging ? 10 : selected ? 2 : 1,
         }}
       >
-        <span style={{ fontSize: 32, pointerEvents: 'none' }}>{icon.emoji}</span>
+        <span style={{ width: 36, height: 36, display: 'flex', alignItems: 'center', justifyContent: 'center', pointerEvents: 'none', fontSize: typeof icon.icon === 'string' ? 32 : undefined }}>
+          {icon.icon}
+        </span>
         {renaming ? (
           <input
             autoFocus

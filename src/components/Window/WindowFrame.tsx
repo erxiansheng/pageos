@@ -174,7 +174,7 @@ export const WindowFrame: React.FC<Props> = ({ window: win, children }) => {
           height: effectiveRect.height,
           zIndex: win.zIndex,
           pointerEvents: win.isClosing || win.isMinimizing ? 'none' : 'auto',
-          display: 'flex',
+          display: win.state === 'minimized' && !win.isMinimizing ? 'none' : 'flex',
           flexDirection: 'column',
           borderRadius: isMaximized ? 0 : 8,
           overflow: 'hidden',

@@ -21,7 +21,6 @@ export const WindowManager: React.FC = () => {
   return (
     <div style={{ position: 'fixed', inset: 0, top: 0, bottom: 48, pointerEvents: 'none', zIndex: 100 }}>
       {windows
-        .filter((w) => w.state !== 'minimized' || w.isMinimizing)
         .map((win) => {
           const def = appRegistry[win.appId];
           if (!def) return null;
