@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import type { AppProps } from '@/types/app.types';
 import type { FSMeta } from '@/types/fs.types';
-import { fsApi } from '@/api/fs.api';
+import { fsApi, type KVStats } from '@/api/fs.api';
 import { useFSStore } from '@/store/fs.store';
 import { fsBus } from '@/lib/fsBus';
 import { useContextMenu } from '@/hooks/useContextMenu';
@@ -12,9 +12,13 @@ import { desktopClipboard } from '@/lib/desktopClipboard';
 import { useSystemStore } from '@/store/system.store';
 import {
   ChevronRight, ChevronLeft, Home, Grid, List, Upload, Trash2, RotateCcw,
+  HardDrive, Database, RefreshCw,
 } from 'lucide-react';
 
+const COMPUTER_PATH = 'pageos://computer';
+
 const ROOT_DIRS = [
+  { path: COMPUTER_PATH, label: '我的电脑', icon: '💻' },
   { path: '/Desktop', label: '桌面', icon: '🖥️' },
   { path: '/Documents', label: '文档', icon: '📄' },
   { path: '/Pictures', label: '图片', icon: '🖼️' },
@@ -25,6 +29,16 @@ const ROOT_DIRS = [
 ];
 
 const TRASH_PATH = '/Recycle Bin';
+const KV_LIMIT_BYTES = 1024 * 1024 * 1024;
+
+function formatBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
+  const units = ['B', 'KB', 'MB', 'GB'];
+  let value = bytes;
+  let index = 0;
+  while (value >= 1024 && index < units.length - 1) { value /= 1024; index++; }
+  return `${value >= 10 || index === 0 ? value.toFixed(0) : value.toFixed(1)} ${units[index]}`;
+}
 
 function getMimeIcon(meta: FSMeta) {
   if (meta.type === 'directory') return '📁';
@@ -59,8 +73,9 @@ const ImageThumb: React.FC<{ meta: FSMeta; size: number }> = ({ meta, size }) =>
 };
 
 export const FileExplorer: React.FC<AppProps> = ({ initialPath }) => {
-  const [path, setPath] = useState<string>((initialPath as string) ?? '/Desktop');
-  const [history, setHistory] = useState<string[]>(['/Desktop']);
+  const initialExplorerPath = (initialPath as string) ?? '/Desktop';
+  const [path, setPath] = useState<string>(initialExplorerPath);
+  const [history, setHistory] = useState<string[]>([initialExplorerPath]);
   const [histIdx, setHistIdx] = useState(0);
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const [items, setItems] = useState<FSMeta[]>([]);
@@ -73,10 +88,15 @@ export const FileExplorer: React.FC<AppProps> = ({ initialPath }) => {
     return e ? { uuid: e.item.uuid, mode: e.mode } : null;
   });
   const [dragOver, setDragOver] = useState(false);
+  const [dragOverFolder, setDragOverFolder] = useState<string | null>(null);
+  const [kvStats, setKvStats] = useState<KVStats | null>(null);
+  const [kvLoading, setKvLoading] = useState(false);
+  const [kvPrefix, setKvPrefix] = useState('');
   const { setDir, invalidate } = useFSStore();
   const addNotification = useSystemStore((s) => s.addNotification);
   const { menu, open: openMenu, close: closeMenu } = useContextMenu();
   const openApp = useOpenApp();
+  const isComputer = path === COMPUTER_PATH;
   const inTrash = path === TRASH_PATH;
   const renameTimerRef = useRef<number | null>(null);
   const justOpenedRef = useRef<number>(0);
@@ -104,6 +124,7 @@ export const FileExplorer: React.FC<AppProps> = ({ initialPath }) => {
   };
 
   const loadDir = useCallback(async (p: string) => {
+    if (p === COMPUTER_PATH) { setItems([]); setLoading(false); return; }
     setLoading(true);
     const data = await fsApi.list(p);
     setDir(p, data);
@@ -111,7 +132,15 @@ export const FileExplorer: React.FC<AppProps> = ({ initialPath }) => {
     setLoading(false);
   }, [setDir]);
 
+  const loadKvStats = useCallback(async (prefix = kvPrefix) => {
+    setKvLoading(true);
+    const stats = await fsApi.kvStats(prefix);
+    setKvStats(stats);
+    setKvLoading(false);
+  }, [kvPrefix]);
+
   useEffect(() => { loadDir(path); }, [path, loadDir]);
+  useEffect(() => { if (isComputer) loadKvStats(); }, [isComputer, loadKvStats]);
 
   // React to background sync / cross-app fs mutations.
   useEffect(() => fsBus.on((p) => { if (p === path || p === '*') loadDir(path); }), [path, loadDir]);
@@ -129,7 +158,10 @@ export const FileExplorer: React.FC<AppProps> = ({ initialPath }) => {
   const goBack = () => { if (histIdx > 0) { setHistIdx(histIdx - 1); setPath(history[histIdx - 1]); setSelected(null); } };
   const goForward = () => { if (histIdx < history.length - 1) { setHistIdx(histIdx + 1); setPath(history[histIdx + 1]); setSelected(null); } };
 
-  const refresh = () => { invalidate(path); loadDir(path); };
+  const refresh = () => {
+    if (isComputer) { loadKvStats(); return; }
+    invalidate(path); loadDir(path);
+  };
 
   const itemPath = (item: FSMeta) => item.parent === '/' ? `/${item.name}` : `${item.parent}/${item.name}`;
 
@@ -163,6 +195,36 @@ export const FileExplorer: React.FC<AppProps> = ({ initialPath }) => {
     refresh();
     addNotification({ title: entry.mode === 'cut' ? '已移动' : '已复制', body: result.name, type: 'success', duration: 1800 });
   }, [addNotification, canPasteInto, invalidate, refresh]);
+
+  const deleteKvKey = async (key: string) => {
+    if (!(await modal.confirm(`删除 KV 键「${key}」？\n这会直接影响云端数据，请确认你知道它的用途。`, { title: '删除 KV 键', danger: true, okText: '删除' }))) return;
+    const ok = await fsApi.deleteKvKey(key);
+    if (!ok) { addNotification({ title: '删除失败', body: key, type: 'error' }); return; }
+    addNotification({ title: '已删除 KV 键', body: key, type: 'success', duration: 1800 });
+    if (key.startsWith('fs:')) fsBus.emit('*');
+    loadKvStats();
+  };
+
+  const moveUuidToPath = useCallback(async (uuid: string, targetPath: string) => {
+    if (inTrash || isComputer) return;
+    const source = items.find((candidate) => candidate.uuid === uuid);
+    if (source) {
+      const sourcePath = itemPath(source);
+      if (source.parent === targetPath) return;
+      if (source.type === 'directory' && (targetPath === sourcePath || targetPath.startsWith(`${sourcePath}/`))) {
+        addNotification({ title: '无法移动', body: '不能把文件夹移动到它自己或它的子文件夹中', type: 'warning' });
+        return;
+      }
+    }
+    const result = await fsApi.move(uuid, targetPath);
+    if (!result) { addNotification({ title: '移动失败', body: '无法移动到该文件夹', type: 'error' }); return; }
+    invalidate(targetPath);
+    if (source) invalidate(source.parent);
+    fsBus.emit(targetPath);
+    if (source) fsBus.emit(source.parent);
+    refresh();
+    addNotification({ title: '已移动', body: result.name, type: 'success', duration: 1400 });
+  }, [addNotification, inTrash, invalidate, isComputer, items, refresh]);
 
   const openItem = async (item: FSMeta) => {
     if (item.type === 'directory') {
@@ -230,6 +292,12 @@ export const FileExplorer: React.FC<AppProps> = ({ initialPath }) => {
   };
 
   const handleBgRightClick = (e: React.MouseEvent) => {
+    if (isComputer) {
+      openMenu(e, [
+        { label: '刷新磁盘信息', icon: '🔄', onClick: refresh },
+      ]);
+      return;
+    }
     if (inTrash) {
       openMenu(e, [
         { label: '清空回收站', icon: '🗑️', danger: true, disabled: items.length === 0, onClick: emptyTrash },
@@ -257,7 +325,7 @@ export const FileExplorer: React.FC<AppProps> = ({ initialPath }) => {
 
   useEffect(() => {
     const handler = (event: KeyboardEvent) => {
-      if (renaming || inTrash) return;
+      if (renaming || inTrash || isComputer) return;
       const item = selected ? items.find((candidate) => candidate.uuid === selected) : null;
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'c' && item) {
         event.preventDefault();
@@ -287,11 +355,14 @@ export const FileExplorer: React.FC<AppProps> = ({ initialPath }) => {
     };
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
-  }, [addNotification, inTrash, items, path, pasteTo, renaming, selected]);
+  }, [addNotification, inTrash, isComputer, items, path, pasteTo, renaming, selected]);
 
   const handleDrop = useCallback(async (e: React.DragEvent) => {
     e.preventDefault(); setDragOver(false);
-    if (inTrash) return;
+    setDragOverFolder(null);
+    if (inTrash || isComputer) return;
+    const uuid = e.dataTransfer.getData('application/x-pageos-uuid');
+    if (uuid) { await moveUuidToPath(uuid, path); return; }
     const files = Array.from(e.dataTransfer.files);
     for (const file of files) {
       if (file.size > 25 * 1024 * 1024) { modal.alert(`${file.name} 超过 25MB 限制`); continue; }
@@ -305,7 +376,7 @@ export const FileExplorer: React.FC<AppProps> = ({ initialPath }) => {
       });
     }
     refresh();
-  }, [path, inTrash]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [path, inTrash, isComputer, moveUuidToPath]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleUploadClick = () => {
     const input = document.createElement('input');
@@ -328,7 +399,94 @@ export const FileExplorer: React.FC<AppProps> = ({ initialPath }) => {
     input.click();
   };
 
-  const pathParts = path.split('/').filter(Boolean);
+  const pathParts = isComputer ? [] : path.split('/').filter(Boolean);
+  const renderComputerView = () => {
+    const limitBytes = kvStats?.limitBytes ?? KV_LIMIT_BYTES;
+    const usedBytes = kvStats?.usedBytes ?? 0;
+    const percent = Math.min(100, Math.round((usedBytes / limitBytes) * 1000) / 10);
+    const groups = Object.entries(kvStats?.groups ?? {}).sort((a, b) => b[1].size - a[1].size);
+    const keys = kvStats?.keys ?? [];
+    return (
+      <div style={{ padding: 18, display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
+          <div style={{ border: '1px solid #dfe3ea', borderRadius: 8, padding: 14, background: '#fbfcfe' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12 }}>
+              <HardDrive size={22} color="#0078d4" />
+              <div>
+                <div style={{ fontWeight: 700 }}>KV 云盘</div>
+                <div style={{ fontSize: 11, color: '#6b7280' }}>最大容量 {formatBytes(limitBytes)}</div>
+              </div>
+            </div>
+            <div style={{ height: 8, borderRadius: 999, background: '#e5e7eb', overflow: 'hidden' }}>
+              <div style={{ width: `${percent}%`, height: '100%', background: percent > 90 ? '#d13438' : '#0078d4' }} />
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 8, fontSize: 12, color: '#4b5563' }}>
+              <span>已用 {formatBytes(usedBytes)}</span>
+              <span>{percent}%</span>
+            </div>
+          </div>
+          <div style={{ border: '1px solid #dfe3ea', borderRadius: 8, padding: 14, background: '#fbfcfe' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10 }}>
+              <Database size={22} color="#16a34a" />
+              <div>
+                <div style={{ fontWeight: 700 }}>KV 内容</div>
+                <div style={{ fontSize: 11, color: '#6b7280' }}>{kvLoading ? '正在统计...' : `${kvStats?.keyCount ?? 0} 个键`}</div>
+              </div>
+            </div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+              {groups.length === 0 ? <span style={{ fontSize: 12, color: '#9ca3af' }}>暂无数据</span> : groups.map(([name, group]) => (
+                <span key={name} style={{ border: '1px solid #e5e7eb', borderRadius: 999, padding: '3px 8px', fontSize: 11, color: '#374151', background: 'white' }}>
+                  {name} · {group.count} · {formatBytes(group.size)}
+                </span>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(130px, 1fr))', gap: 10 }}>
+          {ROOT_DIRS.filter((dir) => dir.path !== COMPUTER_PATH).map((dir) => (
+            <button key={dir.path} onClick={() => navigate(dir.path)}
+              style={{ display: 'flex', alignItems: 'center', gap: 10, border: '1px solid #e5e7eb', borderRadius: 8, background: 'white', padding: 12, cursor: 'pointer', textAlign: 'left', color: '#1f2937' }}>
+              <span style={{ fontSize: 22 }}>{dir.icon}</span>
+              <span style={{ fontWeight: 600 }}>{dir.label}</span>
+            </button>
+          ))}
+        </div>
+
+        <div style={{ border: '1px solid #dfe3ea', borderRadius: 8, background: 'white', overflow: 'hidden' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: 12, borderBottom: '1px solid #edf0f4' }}>
+            <Database size={16} color="#0078d4" />
+            <strong style={{ fontSize: 13 }}>KV 键管理</strong>
+            <input value={kvPrefix} onChange={(event) => setKvPrefix(event.target.value)} placeholder="按前缀过滤，例如 fs:content:"
+              style={{ flex: 1, minWidth: 180, padding: '5px 8px', border: '1px solid #d1d5db', borderRadius: 5, fontSize: 12 }} />
+            <button className="app-toolbar-btn" onClick={() => loadKvStats(kvPrefix)} title="刷新 KV 统计"><RefreshCw size={13} />刷新</button>
+          </div>
+          <div style={{ maxHeight: 260, overflow: 'auto' }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
+              <thead style={{ position: 'sticky', top: 0, background: '#f8fafc', zIndex: 1 }}>
+                <tr style={{ color: '#64748b', textAlign: 'left' }}>
+                  <th style={{ padding: 8 }}>键</th><th style={{ padding: 8, width: 120 }}>分类</th><th style={{ padding: 8, width: 90 }}>大小</th><th style={{ padding: 8, width: 70 }}></th>
+                </tr>
+              </thead>
+              <tbody>
+                {keys.length === 0 && <tr><td colSpan={4} style={{ padding: 18, color: '#9ca3af', textAlign: 'center' }}>{kvLoading ? '统计中...' : '没有匹配的 KV 键'}</td></tr>}
+                {keys.map((key) => (
+                  <tr key={key.name} style={{ borderTop: '1px solid #f1f5f9' }}>
+                    <td style={{ padding: 8, fontFamily: 'Consolas, monospace', wordBreak: 'break-all' }}>{key.name}</td>
+                    <td style={{ padding: 8, color: '#64748b' }}>{key.category}</td>
+                    <td style={{ padding: 8 }}>{formatBytes(key.size)}</td>
+                    <td style={{ padding: 8, textAlign: 'right' }}>
+                      <button onClick={() => deleteKvKey(key.name)} title="删除 KV 键" style={{ border: 'none', background: 'transparent', color: '#c42b1c', cursor: 'pointer' }}><Trash2 size={14} /></button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    );
+  };
 
   return (
     <div style={{ display: 'flex', height: '100%', color: '#222', background: '#fff' }}>
@@ -347,7 +505,7 @@ export const FileExplorer: React.FC<AppProps> = ({ initialPath }) => {
 
       {/* Main area (opaque) */}
       <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', background: '#ffffff' }}
-        onDragOver={(e) => { e.preventDefault(); if (!inTrash) setDragOver(true); }}
+        onDragOver={(e) => { e.preventDefault(); if (!inTrash && !isComputer) setDragOver(true); }}
         onDragLeave={() => setDragOver(false)}
         onDrop={handleDrop}>
         {/* Toolbar */}
@@ -363,12 +521,12 @@ export const FileExplorer: React.FC<AppProps> = ({ initialPath }) => {
             style={{ padding: 4, background: 'transparent', border: 'none', cursor: 'pointer', color: '#222', opacity: histIdx >= history.length - 1 ? 0.3 : 1 }}>
             <ChevronRight size={16} />
           </button>
-          <button onClick={() => navigate('/')}
+          <button onClick={() => navigate(COMPUTER_PATH)}
             style={{ padding: 4, background: 'transparent', border: 'none', cursor: 'pointer', color: '#222' }}>
             <Home size={16} />
           </button>
           <div style={{ flex: 1, display: 'flex', alignItems: 'center', gap: 4, fontSize: 12, color: '#555' }}>
-            <span style={{ cursor: 'pointer' }} onClick={() => navigate('/')}>根目录</span>
+            <span style={{ cursor: 'pointer', color: isComputer ? '#000' : undefined }} onClick={() => navigate(COMPUTER_PATH)}>我的电脑</span>
             {pathParts.map((part, i) => {
               const p = '/' + pathParts.slice(0, i + 1).join('/');
               return (
@@ -380,7 +538,12 @@ export const FileExplorer: React.FC<AppProps> = ({ initialPath }) => {
               );
             })}
           </div>
-          {inTrash ? (
+          {isComputer ? (
+            <button onClick={() => loadKvStats(kvPrefix)}
+              style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '4px 10px', borderRadius: 4, border: '1px solid #ccc', background: 'white', cursor: 'pointer', color: '#222', fontSize: 12 }}>
+              <RefreshCw size={13} />刷新磁盘
+            </button>
+          ) : inTrash ? (
             <>
               <button onClick={async () => {
                 if (!items.length) return;
@@ -401,10 +564,10 @@ export const FileExplorer: React.FC<AppProps> = ({ initialPath }) => {
               <Upload size={13} />上传
             </button>
           )}
-          <button onClick={() => setViewMode(viewMode === 'grid' ? 'list' : 'grid')}
+          {!isComputer && <button onClick={() => setViewMode(viewMode === 'grid' ? 'list' : 'grid')}
             style={{ padding: 4, background: 'transparent', border: 'none', cursor: 'pointer', color: '#222' }}>
             {viewMode === 'grid' ? <List size={16} /> : <Grid size={16} />}
-          </button>
+          </button>}
         </div>
 
         {/* File area (opaque white background) */}
@@ -416,7 +579,7 @@ export const FileExplorer: React.FC<AppProps> = ({ initialPath }) => {
           onContextMenu={handleBgRightClick}
           onClick={() => { setSelected(null); closeMenu(); }}
         >
-          {loading ? (
+          {isComputer ? renderComputerView() : loading ? (
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: 100, opacity: 0.5 }}>加载中...</div>
           ) : items.length === 0 ? (
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: 150, opacity: 0.4, gap: 8 }}>
@@ -429,14 +592,25 @@ export const FileExplorer: React.FC<AppProps> = ({ initialPath }) => {
                 const isImage = item.type === 'file' && item.mimeType.startsWith('image/');
                 return (
                   <div key={item.uuid}
+                    draggable={!inTrash}
+                    onDragStart={(e) => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('application/x-pageos-uuid', item.uuid); }}
+                    onDragOver={(e) => { if (item.type === 'directory' && !inTrash) { e.preventDefault(); setDragOverFolder(item.uuid); } }}
+                    onDragLeave={() => { if (dragOverFolder === item.uuid) setDragOverFolder(null); }}
+                    onDrop={async (e) => {
+                      if (item.type !== 'directory' || inTrash) return;
+                      e.preventDefault(); e.stopPropagation();
+                      setDragOverFolder(null);
+                      const uuid = e.dataTransfer.getData('application/x-pageos-uuid');
+                      if (uuid && uuid !== item.uuid) await moveUuidToPath(uuid, itemPath(item));
+                    }}
                     onClick={(e) => { e.stopPropagation(); handleItemClick(item); }}
                     onDoubleClick={() => handleItemDoubleClick(item)}
                     onContextMenu={(e) => handleItemRightClick(e, item)}
                     style={{
                       display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4,
                       padding: 6, borderRadius: 6, cursor: 'pointer',
-                      background: selected === item.uuid ? 'rgba(0,120,212,0.18)' : 'transparent',
-                      border: selected === item.uuid ? '1px solid rgba(0,120,212,0.4)' : '1px solid transparent',
+                      background: dragOverFolder === item.uuid ? 'rgba(22,163,74,0.16)' : (selected === item.uuid ? 'rgba(0,120,212,0.18)' : 'transparent'),
+                      border: dragOverFolder === item.uuid ? '1px dashed rgba(22,163,74,0.7)' : (selected === item.uuid ? '1px solid rgba(0,120,212,0.4)' : '1px solid transparent'),
                     }}>
                     {isImage
                       ? <ImageThumb meta={item} size={56} />
@@ -462,10 +636,21 @@ export const FileExplorer: React.FC<AppProps> = ({ initialPath }) => {
                   const isImage = item.type === 'file' && item.mimeType.startsWith('image/');
                   return (
                     <tr key={item.uuid}
+                      draggable={!inTrash}
+                      onDragStart={(e) => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('application/x-pageos-uuid', item.uuid); }}
+                      onDragOver={(e) => { if (item.type === 'directory' && !inTrash) { e.preventDefault(); setDragOverFolder(item.uuid); } }}
+                      onDragLeave={() => { if (dragOverFolder === item.uuid) setDragOverFolder(null); }}
+                      onDrop={async (e) => {
+                        if (item.type !== 'directory' || inTrash) return;
+                        e.preventDefault(); e.stopPropagation();
+                        setDragOverFolder(null);
+                        const uuid = e.dataTransfer.getData('application/x-pageos-uuid');
+                        if (uuid && uuid !== item.uuid) await moveUuidToPath(uuid, itemPath(item));
+                      }}
                       onClick={() => handleItemClick(item)}
                       onDoubleClick={() => handleItemDoubleClick(item)}
                       onContextMenu={(e) => handleItemRightClick(e, item)}
-                      style={{ background: selected === item.uuid ? 'rgba(0,120,212,0.12)' : 'transparent', cursor: 'pointer' }}>
+                      style={{ background: dragOverFolder === item.uuid ? 'rgba(22,163,74,0.14)' : (selected === item.uuid ? 'rgba(0,120,212,0.12)' : 'transparent'), cursor: 'pointer', outline: dragOverFolder === item.uuid ? '1px dashed rgba(22,163,74,0.6)' : undefined }}>
                       <td style={{ padding: 6, display: 'flex', alignItems: 'center', gap: 8 }}>
                         {isImage ? <ImageThumb meta={item} size={24} /> : <span>{getMimeIcon(item)}</span>}
                         <span>{item.name}</span>

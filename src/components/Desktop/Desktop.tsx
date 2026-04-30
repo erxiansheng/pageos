@@ -85,7 +85,7 @@ export const Desktop: React.FC = () => {
   }, []);
 
   const builtIns: IconDescriptor[] = useMemo(() => [
-    { key: 'builtin:my-computer', emoji: '\u{1F4BB}', label: '我的电脑', onOpen: () => openApp('file-explorer') },
+    { key: 'builtin:my-computer', emoji: '\u{1F4BB}', label: '我的电脑', onOpen: () => openApp('file-explorer', { initialPath: 'pageos://computer' }) },
     { key: 'builtin:ai-chat', emoji: '\u{1F916}', label: 'AI 助手', onOpen: () => openApp('ai-chat') },
     { key: 'builtin:settings', emoji: '\u2699\uFE0F', label: '设置', onOpen: () => openApp('settings') },
     { key: 'builtin:vscode', emoji: '\u{1F4BB}', label: 'VS Code', onOpen: () => openApp('vscode') },
@@ -457,12 +457,8 @@ const DesktopDraggableIcon: React.FC<DraggableProps> = ({
     // If the drop was consumed by a folder, don't save a free position
     // (otherwise the icon visually overlaps the destination — bug #1).
     if (dragOriginRef.current && !dragConsumed.value) {
-      const snapped: Pos = {
-        x: Math.round((pos.x - LEFT_PAD) / (ICON_W + GRID_GAP)) * (ICON_W + GRID_GAP) + LEFT_PAD,
-        y: Math.round((pos.y - TOP_PAD) / (ICON_H + GRID_GAP)) * (ICON_H + GRID_GAP) + TOP_PAD,
-      };
-      setPos(snapped);
-      onMoveTo(snapped);
+      setPos(pos);
+      onMoveTo(pos);
     } else if (dragConsumed.value) {
       setPos({ x, y });
     }

@@ -169,9 +169,9 @@ export const StickyNotes: React.FC<AppProps> = () => {
   const stripHtml = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
 
   return (
-    <div style={{ display: 'flex', height: '100%', background: '#fff', color: '#333', fontSize: 13 }}>
+    <div style={{ display: 'flex', height: '100%', background: 'linear-gradient(135deg, #f8fafc 0%, #eef6f3 100%)', color: '#263238', fontSize: 13, padding: 8, gap: 8 }}>
       {/* Left categories */}
-      <div style={{ width: 180, background: '#f4f5f7', borderRight: '1px solid #e0e0e0', overflowY: 'auto', padding: '8px 0' }}>
+      <div style={{ width: 190, background: '#17212b', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 8, overflowY: 'auto', padding: '10px 0', boxShadow: '0 10px 24px rgba(15,23,42,0.18)' }}>
         <Cat icon={<BookOpen size={14} />} label="全部笔记" active={filter.type === 'all'} onClick={() => setFilter({ type: 'all' })} count={notes.filter(n => !n.trashed).length} />
         <Cat icon={<Star size={14} />} label="星标" active={filter.type === 'starred'} onClick={() => setFilter({ type: 'starred' })} count={notes.filter(n => !n.trashed && n.starred).length} />
         <Cat icon={<Trash2 size={14} />} label="回收站" active={filter.type === 'trash'} onClick={() => setFilter({ type: 'trash' })} count={notes.filter(n => n.trashed).length} />
@@ -193,19 +193,19 @@ export const StickyNotes: React.FC<AppProps> = () => {
       </div>
 
       {/* Note list */}
-      <div style={{ width: 280, background: '#fafafa', borderRight: '1px solid #e0e0e0', display: 'flex', flexDirection: 'column' }}>
-        <div style={{ padding: 8, display: 'flex', gap: 6, borderBottom: '1px solid #e0e0e0' }}>
-          <div style={{ flex: 1, display: 'flex', alignItems: 'center', background: 'white', border: '1px solid #ddd', borderRadius: 4, padding: '0 8px' }}>
-            <Search size={12} color="#888" />
+      <div style={{ width: 300, background: 'rgba(255,255,255,0.84)', border: '1px solid rgba(15,23,42,0.08)', borderRadius: 8, display: 'flex', flexDirection: 'column', overflow: 'hidden', boxShadow: '0 10px 28px rgba(15,23,42,0.10)' }}>
+        <div style={{ padding: 10, display: 'flex', gap: 8, borderBottom: '1px solid #e6ebf0' }}>
+          <div style={{ flex: 1, display: 'flex', alignItems: 'center', background: '#f8fafc', border: '1px solid #d9e2ec', borderRadius: 6, padding: '0 8px' }}>
+            <Search size={12} color="#64748b" />
             <input value={search} onChange={e => setSearch(e.target.value)} placeholder="搜索笔记"
               style={{ flex: 1, border: 'none', outline: 'none', padding: '6px 4px', fontSize: 12, background: 'transparent' }} />
           </div>
           <button onClick={createNote} title="新建笔记"
-            style={{ background: '#0078d4', color: 'white', border: 'none', borderRadius: 4, padding: '0 10px', cursor: 'pointer' }}>
+            style={{ background: '#16a34a', color: 'white', border: 'none', borderRadius: 6, padding: '0 10px', cursor: 'pointer', boxShadow: '0 4px 10px rgba(22,163,74,0.25)' }}>
             <Plus size={14} />
           </button>
         </div>
-        <div style={{ padding: '4px 8px', borderBottom: '1px solid #e0e0e0', fontSize: 11, color: '#666', display: 'flex', gap: 6, alignItems: 'center' }}>
+        <div style={{ padding: '6px 10px', borderBottom: '1px solid #e6ebf0', fontSize: 11, color: '#64748b', display: 'flex', gap: 6, alignItems: 'center' }}>
           <span>共 {filtered.length} 条</span>
           <div style={{ flex: 1 }} />
           排序：
@@ -216,14 +216,17 @@ export const StickyNotes: React.FC<AppProps> = () => {
             <option value="title">标题</option>
           </select>
         </div>
-        <div style={{ flex: 1, overflowY: 'auto' }}>
+        <div style={{ flex: 1, overflowY: 'auto', padding: 8 }}>
           {filtered.length === 0 && <div style={{ padding: 24, color: '#999', textAlign: 'center', fontSize: 12 }}>暂无笔记</div>}
           {filtered.map(n => (
             <div key={n.id} onClick={() => setActiveId(n.id)}
               style={{
-                padding: '10px 12px', borderBottom: '1px solid #eee', cursor: 'pointer',
-                background: n.id === activeId ? '#e6f3ff' : 'transparent',
-                borderLeft: n.id === activeId ? '3px solid #0078d4' : '3px solid transparent',
+                padding: '11px 12px', marginBottom: 8, borderRadius: 8, cursor: 'pointer',
+                background: n.id === activeId ? '#ecfdf3' : '#ffffff',
+                border: n.id === activeId ? '1px solid rgba(22,163,74,0.36)' : '1px solid rgba(15,23,42,0.06)',
+                boxShadow: n.id === activeId ? '0 8px 18px rgba(22,163,74,0.14)' : '0 2px 8px rgba(15,23,42,0.04)',
+                transform: n.id === activeId ? 'translateY(-1px)' : undefined,
+                transition: 'background 0.14s ease, box-shadow 0.14s ease, transform 0.14s ease',
               }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                 {n.starred && <Star size={11} fill="#ffb900" color="#ffb900" />}
@@ -243,7 +246,7 @@ export const StickyNotes: React.FC<AppProps> = () => {
       </div>
 
       {/* Editor */}
-      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', background: '#fff' }}>
+      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', background: 'rgba(255,255,255,0.92)', border: '1px solid rgba(15,23,42,0.08)', borderRadius: 8, overflow: 'hidden', boxShadow: '0 12px 32px rgba(15,23,42,0.10)' }}>
         {!active ? (
           <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#aaa', flexDirection: 'column', gap: 12 }}>
             <BookOpen size={64} strokeWidth={1} />
@@ -251,7 +254,7 @@ export const StickyNotes: React.FC<AppProps> = () => {
           </div>
         ) : (
           <>
-            <div style={{ padding: '14px 24px 8px' }}>
+            <div style={{ padding: '16px 26px 10px', background: 'linear-gradient(180deg, #ffffff 0%, #fbfdfc 100%)' }}>
               <input value={active.title} onChange={e => updateActive({ title: e.target.value })}
                 style={{ width: '100%', fontSize: 22, fontWeight: 600, border: 'none', outline: 'none', padding: '4px 0' }} />
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 4, fontSize: 11, color: '#888', flexWrap: 'wrap' }}>
@@ -264,7 +267,7 @@ export const StickyNotes: React.FC<AppProps> = () => {
                   <Star size={14} fill={active.starred ? '#ffb900' : 'none'} />
                 </button>
                 {active.tags.map(t => (
-                  <span key={t} style={{ background: '#f0f7ff', color: '#0078d4', padding: '2px 8px', borderRadius: 10, fontSize: 11 }}>
+                  <span key={t} style={{ background: '#ecfdf3', color: '#15803d', padding: '2px 8px', borderRadius: 10, fontSize: 11 }}>
                     #{t} <span onClick={() => removeTag(t)} style={{ cursor: 'pointer', marginLeft: 4 }}>×</span>
                   </span>
                 ))}
@@ -290,7 +293,7 @@ export const StickyNotes: React.FC<AppProps> = () => {
             </div>
 
             {/* Toolbar */}
-            <div style={{ padding: '4px 16px', borderBottom: '1px solid #e0e0e0', borderTop: '1px solid #e0e0e0', display: 'flex', gap: 2, background: '#f9f9f9' }}>
+            <div style={{ padding: '6px 18px', borderBottom: '1px solid #e6ebf0', borderTop: '1px solid #e6ebf0', display: 'flex', gap: 2, background: '#f8fafc' }}>
               <TbBtn onClick={() => exec('formatBlock', '<h1>')} icon={<Heading1 size={14} />} title="标题1" />
               <TbBtn onClick={() => exec('formatBlock', '<h2>')} icon={<Heading2 size={14} />} title="标题2" />
               <TbBtn onClick={() => exec('formatBlock', '<h3>')} icon={<Heading3 size={14} />} title="标题3" />
@@ -314,12 +317,12 @@ export const StickyNotes: React.FC<AppProps> = () => {
               onInput={(e) => updateEditorContent(e.currentTarget.innerHTML)}
               onBlur={(e) => updateEditorContent(e.currentTarget.innerHTML)}
               style={{
-                flex: 1, padding: '20px 28px', overflowY: 'auto', outline: 'none',
-                fontSize: 14, lineHeight: 1.7, color: '#333', background: '#fff',
+                flex: 1, padding: '24px 32px', overflowY: 'auto', outline: 'none',
+                fontSize: 15, lineHeight: 1.75, color: '#263238', background: '#fff',
               }}
             />
 
-            <div style={{ padding: '4px 24px', borderTop: '1px solid #eee', fontSize: 10, color: '#aaa', display: 'flex', gap: 12 }}>
+            <div style={{ padding: '6px 24px', borderTop: '1px solid #e6ebf0', fontSize: 10, color: '#94a3b8', display: 'flex', gap: 12, background: '#fbfdff' }}>
               <span>创建：{fmt(active.createdAt)}</span>
               <span>修改：{fmt(active.modifiedAt)}</span>
               <span>{saveState === 'failed' ? '保存失败' : saveState === 'saving' ? '保存中...' : '已保存'}</span>
@@ -342,28 +345,28 @@ const Cat: React.FC<{ icon: React.ReactNode; label: string; active: boolean; onC
       onMouseLeave={() => setHover(false)}
       style={{
         display: 'flex', alignItems: 'center', gap: 8, padding: '6px 16px', cursor: 'pointer',
-        background: active ? '#e6f3ff' : (hover ? '#eef4fb' : 'transparent'),
-        borderLeft: active ? '3px solid #0078d4' : '3px solid transparent',
-        color: active ? '#0078d4' : (hover ? '#0078d4' : '#444'),
+        background: active ? 'rgba(34,197,94,0.18)' : (hover ? 'rgba(255,255,255,0.08)' : 'transparent'),
+        borderLeft: active ? '3px solid #22c55e' : '3px solid transparent',
+        color: active ? '#9ef3c0' : (hover ? '#ffffff' : '#d5dee7'),
         fontSize: 12,
         transition: 'background 0.12s ease, color 0.12s ease',
       }}>
       {icon}
       <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{label}</span>
-      {count !== undefined && count > 0 && <span style={{ fontSize: 10, color: hover && !active ? '#0078d4' : '#999' }}>{count}</span>}
+      {count !== undefined && count > 0 && <span style={{ fontSize: 10, color: active ? '#bbf7d0' : (hover ? '#ffffff' : '#94a3b8') }}>{count}</span>}
     </div>
   );
 };
 
 const SectionTitle: React.FC<{ label: string; action?: React.ReactNode }> = ({ label, action }) => (
-  <div style={{ display: 'flex', alignItems: 'center', padding: '12px 16px 4px', fontSize: 10, fontWeight: 700, color: '#999', textTransform: 'uppercase' }}>
+  <div style={{ display: 'flex', alignItems: 'center', padding: '12px 16px 4px', fontSize: 10, fontWeight: 700, color: '#93a4b5', textTransform: 'uppercase' }}>
     <span style={{ flex: 1 }}>{label}</span>{action}
   </div>
 );
 
 const TbBtn: React.FC<{ icon: React.ReactNode; title: string; onClick: () => void }> = ({ icon, title, onClick }) => (
   <button title={title} onMouseDown={(e) => e.preventDefault()} onClick={onClick}
-    style={{ background: 'none', border: 'none', padding: '4px 6px', cursor: 'pointer', color: '#444', borderRadius: 3 }}>
+    style={{ background: 'white', border: '1px solid #e2e8f0', padding: '4px 6px', cursor: 'pointer', color: '#334155', borderRadius: 5, boxShadow: '0 1px 2px rgba(15,23,42,0.04)' }}>
     {icon}
   </button>
 );

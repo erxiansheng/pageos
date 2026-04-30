@@ -2,6 +2,22 @@ import type { FSMeta } from '@/types/fs.types';
 
 const BASE = '/api/fs';
 
+export interface KVKeyUsage {
+  name: string;
+  size: number;
+  category: string;
+  expiration?: number;
+}
+
+export interface KVStats {
+  limitBytes: number;
+  usedBytes: number;
+  freeBytes: number;
+  keyCount: number;
+  groups: Record<string, { count: number; size: number }>;
+  keys: KVKeyUsage[];
+}
+
 /** Build a non-conflicting filename in `parent`, e.g. "file.txt" -> "file (2).txt" */
 async function uniqueName(parent: string, desired: string): Promise<string> {
   const items = await fsApi.list(parent);
@@ -113,5 +129,32 @@ export const fsApi = {
     if (!res.ok) return null;
     const data = await res.json();
     return data.item ?? null;
+  },
+
+  async kvStats(prefix = ''): Promise<KVStats | null> {
+    const res = await fetch(`${BASE}/kv?prefix=${encodeURIComponent(prefix)}`, {
+      credentials: 'include',
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (!data.ok) return null;
+    return {
+      limitBytes: data.limitBytes,
+      usedBytes: data.usedBytes,
+      freeBytes: data.freeBytes,
+      keyCount: data.keyCount,
+      groups: data.groups ?? {},
+      keys: data.keys ?? [],
+    };
+  },
+
+  async deleteKvKey(key: string): Promise<boolean> {
+    const res = await fetch(`${BASE}/kv`, {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ key }),
+      credentials: 'include',
+    });
+    return res.ok;
   },
 };

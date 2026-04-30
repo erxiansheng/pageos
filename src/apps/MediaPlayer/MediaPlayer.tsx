@@ -18,9 +18,9 @@ interface PlaylistItem {
 
 type Section = 'discover' | 'fav' | 'local';
 
-const ACCENT = '#c20c0c';
-const PANEL_BG = '#1a1a1a';
-const SIDEBAR_BG = '#0f0f0f';
+const ACCENT = '#ff3b68';
+const PANEL_BG = '#101014';
+const SIDEBAR_BG = '#17171d';
 
 export const MediaPlayer: React.FC<AppProps> = ({ initialFile }) => {
   const audioRef = useRef<HTMLAudioElement>(null);
@@ -164,12 +164,12 @@ export const MediaPlayer: React.FC<AppProps> = ({ initialFile }) => {
   }, [section, musicLib, favorites, playlist, search]);
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', background: PANEL_BG, color: '#e0e0e0', fontSize: 13 }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '8px 14px', background: ACCENT, color: 'white' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', background: PANEL_BG, color: '#e5e7eb', fontSize: 13 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 14px', background: 'linear-gradient(90deg, #111827 0%, #1f2937 58%, #2b1722 100%)', color: 'white', borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
         <Music size={18} />
         <span style={{ fontWeight: 600, fontSize: 14 }}>云音乐</span>
         <div style={{ display: 'flex', alignItems: 'center', maxWidth: 280, marginLeft: 12,
-          background: 'rgba(255,255,255,0.18)', borderRadius: 14, padding: '3px 10px' }}>
+          background: 'rgba(255,255,255,0.12)', border: '1px solid rgba(255,255,255,0.12)', borderRadius: 14, padding: '4px 10px' }}>
           <Search size={12} />
           <input value={search} onChange={e => setSearch(e.target.value)} placeholder="搜索歌曲"
             style={{ background: 'transparent', border: 'none', outline: 'none', color: 'white', marginLeft: 6, fontSize: 12 }} />
@@ -179,7 +179,7 @@ export const MediaPlayer: React.FC<AppProps> = ({ initialFile }) => {
       </div>
 
       <div style={{ flex: 1, display: 'flex', overflow: 'hidden' }}>
-        <div style={{ width: 180, background: SIDEBAR_BG, padding: 8, display: 'flex', flexDirection: 'column', gap: 2 }}>
+        <div style={{ width: 190, background: SIDEBAR_BG, padding: 10, display: 'flex', flexDirection: 'column', gap: 3, borderRight: '1px solid rgba(255,255,255,0.06)' }}>
           <div style={{ fontSize: 10, color: '#888', padding: '6px 10px 4px' }}>推荐</div>
           <SideItem label="发现音乐" icon={<Music size={14} />} active={section === 'discover'} onClick={() => setSection('discover')} />
           <div style={{ fontSize: 10, color: '#888', padding: '12px 10px 4px' }}>我的音乐</div>
@@ -189,8 +189,8 @@ export const MediaPlayer: React.FC<AppProps> = ({ initialFile }) => {
           <SideItem label={`播放队列 (${playlist.length})`} icon={<ListMusic size={14} />} active={false} onClick={() => {}} />
         </div>
 
-        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-          <div style={{ padding: '14px 20px 10px', borderBottom: '1px solid #2a2a2a' }}>
+        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', background: '#121218' }}>
+          <div style={{ padding: '16px 22px 12px', borderBottom: '1px solid rgba(255,255,255,0.06)', background: 'linear-gradient(180deg, #171821 0%, #121218 100%)' }}>
             <div style={{ fontSize: 18, fontWeight: 600, color: 'white' }}>
               {section === 'discover' ? '发现音乐' : section === 'fav' ? '我喜欢的音乐' : '本地音乐'}
             </div>
@@ -217,7 +217,7 @@ export const MediaPlayer: React.FC<AppProps> = ({ initialFile }) => {
                           else setCurrentIdx(i);
                         }
                       }}
-                      style={{ cursor: 'pointer', background: isCurrent ? 'rgba(194,12,12,0.12)' : (idx % 2 ? '#1f1f1f' : 'transparent') }}>
+                      style={{ cursor: 'pointer', background: isCurrent ? 'rgba(255,59,104,0.16)' : (idx % 2 ? 'rgba(255,255,255,0.025)' : 'transparent'), transition: 'background 0.12s ease' }}>
                       <td style={{ padding: '6px 10px', width: 32, color: '#888', textAlign: 'center' }}>{(idx + 1).toString().padStart(2, '0')}</td>
                       <td style={{ padding: '6px 4px', width: 24 }}>
                         <Heart size={12}
@@ -226,7 +226,7 @@ export const MediaPlayer: React.FC<AppProps> = ({ initialFile }) => {
                           onClick={(e) => { e.stopPropagation(); toggleFav(row.id); }}
                           style={{ cursor: 'pointer' }} />
                       </td>
-                      <td style={{ padding: '6px 10px', color: isCurrent ? ACCENT : '#ddd' }}>{row.name}</td>
+                      <td style={{ padding: '7px 10px', color: isCurrent ? '#ff8aa4' : '#ddd' }}>{row.name}</td>
                     </tr>
                   );
                 })}
@@ -244,7 +244,7 @@ export const MediaPlayer: React.FC<AppProps> = ({ initialFile }) => {
           onEnded={() => { if (!current?.isVideo) onEnded(); }} />
 
         {current && (
-          <div style={{ width: 240, background: SIDEBAR_BG, padding: 16, borderLeft: '1px solid #2a2a2a',
+          <div style={{ width: 252, background: '#15151b', padding: 18, borderLeft: '1px solid rgba(255,255,255,0.06)',
             display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}>
             {isVideo ? (
               <video ref={videoRef} style={{ width: '100%', borderRadius: 6 }}
@@ -253,10 +253,10 @@ export const MediaPlayer: React.FC<AppProps> = ({ initialFile }) => {
                 onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={onEnded} />
             ) : (
               <>
-                <div style={{ width: 180, height: 180, borderRadius: '50%',
-                  background: `radial-gradient(circle at 50% 50%, #444 0%, #222 70%, #111 100%)`,
+                <div style={{ width: 184, height: 184, borderRadius: '50%',
+                  background: `radial-gradient(circle at 50% 50%, #4b5563 0%, #20222a 66%, #08090d 100%)`,
                   border: '12px solid #0a0a0a', display: 'flex', alignItems: 'center', justifyContent: 'center',
-                  boxShadow: '0 6px 24px rgba(0,0,0,0.6)', animation: playing ? 'mp-spin 12s linear infinite' : 'none' }}>
+                  boxShadow: '0 14px 34px rgba(0,0,0,0.58), 0 0 0 1px rgba(255,255,255,0.05)', animation: playing ? 'mp-spin 12s linear infinite' : 'none' }}>
                   <div style={{ width: 44, height: 44, borderRadius: '50%', background: ACCENT,
                     display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontSize: 18 }}>♪</div>
                 </div>
@@ -271,7 +271,7 @@ export const MediaPlayer: React.FC<AppProps> = ({ initialFile }) => {
         )}
       </div>
 
-      <div style={{ padding: '10px 16px', background: '#0a0a0a', borderTop: '1px solid #2a2a2a' }}>
+      <div style={{ padding: '10px 16px', background: '#0d0f13', borderTop: '1px solid rgba(255,255,255,0.08)', boxShadow: '0 -8px 24px rgba(0,0,0,0.22)' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
           <span style={{ fontSize: 10, color: '#888', minWidth: 40, textAlign: 'right' }}>{fmt(currentTime)}</span>
           <input type="range" min={0} max={duration || 100} value={currentTime} step={0.1}
@@ -325,8 +325,8 @@ export const MediaPlayer: React.FC<AppProps> = ({ initialFile }) => {
 
 const SideItem: React.FC<{ label: string; icon: React.ReactNode; active: boolean; onClick: () => void }> = ({ label, icon, active, onClick }) => (
   <button onClick={onClick} style={{
-    display: 'flex', alignItems: 'center', gap: 8, padding: '6px 10px', borderRadius: 4,
-    background: active ? 'rgba(194,12,12,0.18)' : 'transparent', color: active ? '#fff' : '#bbb',
+    display: 'flex', alignItems: 'center', gap: 8, padding: '7px 10px', borderRadius: 6,
+    background: active ? 'rgba(255,59,104,0.18)' : 'transparent', color: active ? '#fff' : '#bbb',
     border: 'none', cursor: 'pointer', fontSize: 12, textAlign: 'left',
     transition: 'background 0.12s, color 0.12s',
   }}

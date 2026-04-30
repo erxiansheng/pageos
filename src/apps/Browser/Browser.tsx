@@ -1,6 +1,6 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useCallback, useState, useRef, useEffect } from 'react';
 import type { AppProps } from '@/types/app.types';
-import { Globe, RefreshCw, ArrowLeft, ArrowRight, Home, AlertTriangle, Star, StarOff, X } from 'lucide-react';
+import { Globe, RefreshCw, ArrowLeft, ArrowRight, Home, AlertTriangle, Star, StarOff, X, ExternalLink, ShieldCheck } from 'lucide-react';
 
 interface Bookmark {
   id: string;
@@ -10,17 +10,48 @@ interface Bookmark {
 
 const BOOKMARKS_KEY = 'pageos:browser:bookmarks';
 const HOME_URL = 'https://www.baidu.com';
+const DEFAULT_BOOKMARKS: Bookmark[] = [
+  { id: 'default:baidu', title: '百度', url: 'https://www.baidu.com' },
+  { id: 'default:github', title: 'GitHub', url: 'https://github.com' },
+  { id: 'default:bing', title: 'Bing', url: 'https://www.bing.com' },
+  { id: 'default:cs', title: 'CS', url: 'https://cs.dasb.cn/' },
+  { id: 'default:xj', title: 'XJ', url: 'https://xj.dasb.cn/' },
+  { id: 'default:jj', title: 'JJ', url: 'https://jj.dasb.cn/' },
+  { id: 'default:blog', title: 'Blog', url: 'https://blog.dasb.cn/' },
+];
+
+function mergeDefaultBookmarks(saved: Bookmark[]): Bookmark[] {
+  const existing = new Set(saved.map((item) => item.url));
+  return [...saved, ...DEFAULT_BOOKMARKS.filter((item) => !existing.has(item.url))];
+}
+
+function escapeAttr(value: string): string {
+  return value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+}
+
+function makeProxyDoc(html: string, baseUrl: string): string {
+  const base = `<base href="${escapeAttr(baseUrl)}">`;
+  const bridge = `<script>(function(){
+document.addEventListener('click',function(event){
+  var link=event.target&&event.target.closest&&event.target.closest('a[href]');
+  if(!link||link.target==='_blank'||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
+  event.preventDefault(); parent.postMessage({__pageosBrowserNavigate:link.href},'*');
+},true);
+document.addEventListener('submit',function(event){
+  var form=event.target; if(!form||!form.action)return;
+  event.preventDefault(); parent.postMessage({__pageosBrowserNavigate:form.action},'*');
+},true);
+})();</script>`;
+  if (/<head[^>]*>/i.test(html)) return html.replace(/<head([^>]*)>/i, `<head$1>${base}${bridge}`);
+  return `<!doctype html><html><head>${base}${bridge}</head><body>${html}</body></html>`;
+}
 
 function loadBookmarks(): Bookmark[] {
   try {
     const raw = localStorage.getItem(BOOKMARKS_KEY);
-    if (raw) return JSON.parse(raw);
+    if (raw) return mergeDefaultBookmarks(JSON.parse(raw));
   } catch { /* ignore */ }
-  return [
-    { id: '1', title: '百度', url: 'https://www.baidu.com' },
-    { id: '2', title: 'GitHub', url: 'https://github.com' },
-    { id: '3', title: 'Bing', url: 'https://www.bing.com' },
-  ];
+  return DEFAULT_BOOKMARKS;
 }
 
 function saveBookmarks(bm: Bookmark[]) {
@@ -34,9 +65,41 @@ export const Browser: React.FC<AppProps> = (_props) => {
   const [error, setError] = useState(false);
   const [bookmarks, setBookmarks] = useState<Bookmark[]>(() => loadBookmarks());
   const [showBmPanel, setShowBmPanel] = useState(false);
+  const [compatMode, setCompatMode] = useState(true);
+  const [proxyHtml, setProxyHtml] = useState('');
   const iframeRef = useRef<HTMLIFrameElement>(null);
 
   useEffect(() => { saveBookmarks(bookmarks); }, [bookmarks]);
+
+  const loadProxy = useCallback(async (target: string) => {
+    setLoading(true);
+    setError(false);
+    try {
+      const res = await fetch(`/api/browser/proxy?url=${encodeURIComponent(target)}`, { credentials: 'include' });
+      if (!res.ok) throw new Error('proxy failed');
+      const data = await res.json();
+      if (!data.ok) throw new Error(data.error ?? 'proxy failed');
+      const finalUrl = data.url || target;
+      setProxyHtml(makeProxyDoc(String(data.html ?? ''), finalUrl));
+      setUrl(finalUrl);
+      setInputUrl(finalUrl);
+    } catch {
+      setProxyHtml('');
+      setError(true);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => { loadProxy(HOME_URL); }, [loadProxy]);
+
+  useEffect(() => {
+    const handler = (event: MessageEvent) => {
+      if (event.data?.__pageosBrowserNavigate) navigate(String(event.data.__pageosBrowserNavigate));
+    };
+    window.addEventListener('message', handler);
+    return () => window.removeEventListener('message', handler);
+  });
 
   const navigate = (target: string) => {
     let u = target.trim();
@@ -52,6 +115,8 @@ export const Browser: React.FC<AppProps> = (_props) => {
     setInputUrl(u);
     setLoading(true);
     setError(false);
+    if (compatMode) loadProxy(u);
+    else setProxyHtml('');
   };
 
   const isBookmarked = bookmarks.some(b => b.url === url);
@@ -90,7 +155,7 @@ export const Browser: React.FC<AppProps> = (_props) => {
           style={{ padding: 4, background: 'transparent', border: 'none', cursor: 'pointer', color: 'var(--win-text)' }}>
           <ArrowRight size={16} />
         </button>
-        <button onClick={() => { setLoading(true); setError(false); iframeRef.current?.contentWindow?.location.reload(); }}
+        <button onClick={() => { setLoading(true); setError(false); if (compatMode) loadProxy(url); else iframeRef.current?.contentWindow?.location.reload(); }}
           title="刷新"
           style={{ padding: 4, background: 'transparent', border: 'none', cursor: 'pointer', color: 'var(--win-text)' }}>
           <RefreshCw size={14} />
@@ -99,6 +164,11 @@ export const Browser: React.FC<AppProps> = (_props) => {
           title="主页（百度）"
           style={{ padding: 4, background: 'transparent', border: 'none', cursor: 'pointer', color: 'var(--win-text)' }}>
           <Home size={16} />
+        </button>
+        <button onClick={() => { const next = !compatMode; setCompatMode(next); setError(false); if (!next) { setProxyHtml(''); setLoading(true); } else loadProxy(url); }}
+          title={compatMode ? '当前为兼容模式：通过 PageOS 代理渲染页面' : '当前为直连模式：使用 iframe 直接访问'}
+          style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '4px 8px', background: compatMode ? 'rgba(22,163,74,0.14)' : 'transparent', border: '1px solid var(--win-surface-stroke)', cursor: 'pointer', color: 'var(--win-text)', borderRadius: 5, fontSize: 12 }}>
+          <ShieldCheck size={13} />{compatMode ? '兼容' : '直连'}
         </button>
 
         <form
@@ -126,6 +196,11 @@ export const Browser: React.FC<AppProps> = (_props) => {
           title="收藏夹"
           style={{ padding: '4px 8px', background: showBmPanel ? 'rgba(0,120,212,0.15)' : 'transparent', border: 'none', cursor: 'pointer', color: 'var(--win-text)', borderRadius: 4, fontSize: 12 }}>
           ★ 收藏夹
+        </button>
+        <button onClick={() => window.open(url, '_blank')}
+          title="在系统浏览器中打开"
+          style={{ padding: 4, background: 'transparent', border: 'none', cursor: 'pointer', color: 'var(--win-text)' }}>
+          <ExternalLink size={14} />
         </button>
       </div>
 
@@ -186,7 +261,7 @@ export const Browser: React.FC<AppProps> = (_props) => {
         fontSize: 11, color: '#b37a00', flexShrink: 0,
       }}>
         <AlertTriangle size={12} />
-        部分网站因 X-Frame-Options/CSP 限制无法嵌入显示，可在地址栏直接输入关键字搜索。
+        {compatMode ? '兼容模式会通过 PageOS 代理渲染页面，能访问更多禁止 iframe 嵌入的网站。' : '直连模式下部分网站可能因 X-Frame-Options/CSP 限制无法嵌入显示。'}
       </div>
 
       {/* Loading indicator */}
@@ -206,13 +281,22 @@ export const Browser: React.FC<AppProps> = (_props) => {
             在新标签页中打开
           </button>
         </div>
+      ) : compatMode ? (
+        <iframe
+          ref={iframeRef}
+          srcDoc={proxyHtml || '<!doctype html><html><body></body></html>'}
+          style={{ flex: 1, border: 'none', width: '100%', background: 'white' }}
+          onLoad={() => setLoading(false)}
+          sandbox="allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox"
+          title="兼容浏览器"
+        />
       ) : (
         <iframe
           ref={iframeRef}
           src={url}
           style={{ flex: 1, border: 'none', width: '100%' }}
           onLoad={() => setLoading(false)}
-          onError={() => { setLoading(false); setError(true); }}
+          onError={() => { setCompatMode(true); loadProxy(url); }}
           sandbox="allow-scripts allow-forms allow-same-origin allow-popups allow-popups-to-escape-sandbox"
           title="内嵌浏览器"
         />

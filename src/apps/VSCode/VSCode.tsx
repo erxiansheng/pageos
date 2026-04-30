@@ -13,6 +13,7 @@ import { useSystemStore } from '@/store/system.store';
 import {
   Folder, FolderOpen, FileText, ChevronRight, ChevronDown,
   X, Save, Files, Search, Plus, RefreshCw, Play, SquareTerminal, Download,
+  Upload,
 } from 'lucide-react';
 
 /* ── Code execution ───────────────────────────────────────────────────────
@@ -87,6 +88,8 @@ export const VSCode: React.FC<AppProps> = ({ initialFile }) => {
   const [projectRoot, setProjectRoot] = useState<string>(() => localStorage.getItem('pageos:vscode:projectRoot') ?? '/');
   const [showProjectPicker, setShowProjectPicker] = useState<boolean>(() => !localStorage.getItem('pageos:vscode:projectRoot'));
   const [clipboardEntry, setClipboardEntry] = useState(desktopClipboard.get());
+  const [dragTargetPath, setDragTargetPath] = useState<string | null>(null);
+  const [explorerDragOver, setExplorerDragOver] = useState(false);
   const { menu: treeMenu, open: openTreeMenu, close: closeTreeMenu } = useContextMenu();
   const addNotification = useSystemStore((s) => s.addNotification);
   const pyodideRef = useRef<unknown>(null);
@@ -217,6 +220,62 @@ export const VSCode: React.FC<AppProps> = ({ initialFile }) => {
     refreshRoot();
     addNotification({ title: entry.mode === 'cut' ? '已移动' : '已复制', body: result.name, type: 'success', duration: 1600 });
   }, [addNotification, canPasteInto, refreshRoot]);
+
+  const uploadFilesTo = useCallback(async (parent: string, files: FileList | File[]) => {
+    const incoming = Array.from(files);
+    if (incoming.length === 0) return;
+    let uploaded = 0;
+    for (const file of incoming) {
+      if (file.size > 25 * 1024 * 1024) { modal.alert(`${file.name} 超过 25MB 限制`, { title: '上传失败' }); continue; }
+      const content = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result ?? ''));
+        reader.onerror = () => reject(new Error('read failed'));
+        reader.readAsDataURL(file);
+      }).catch(() => null);
+      if (!content) continue;
+      const meta = await fsApi.upload(parent, file.name, content, file.type || 'application/octet-stream');
+      if (meta) uploaded++;
+    }
+    if (uploaded) {
+      refreshRoot();
+      addNotification({ title: '已上传文件', body: `${uploaded} 个文件到 ${parent}`, type: 'success', duration: 1800 });
+    }
+  }, [addNotification, refreshRoot]);
+
+  const pickUpload = (parent = projectRoot) => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.multiple = true;
+    input.onchange = () => uploadFilesTo(parent, input.files ?? []);
+    input.click();
+  };
+
+  const findMetaByUuid = useCallback((uuid: string): FSMeta | null => {
+    for (const item of rootItems) if (item.uuid === uuid) return item;
+    for (const node of tree.values()) {
+      if (node.meta.uuid === uuid) return node.meta;
+      const child = node.children?.find((item) => item.uuid === uuid);
+      if (child) return child;
+    }
+    return null;
+  }, [rootItems, tree]);
+
+  const moveFsItemTo = useCallback(async (uuid: string, targetPath: string) => {
+    const source = findMetaByUuid(uuid);
+    if (source) {
+      const sourcePath = itemPath(source);
+      if (source.parent === targetPath) return;
+      if (source.type === 'directory' && (targetPath === sourcePath || targetPath.startsWith(`${sourcePath}/`))) {
+        addNotification({ title: '无法移动', body: '不能把文件夹移动到它自己或它的子文件夹中', type: 'warning' });
+        return;
+      }
+    }
+    const result = await fsApi.move(uuid, targetPath);
+    if (!result) { addNotification({ title: '移动失败', body: '无法移动到目标文件夹', type: 'error' }); return; }
+    refreshRoot();
+    addNotification({ title: '已移动', body: result.name, type: 'success', duration: 1400 });
+  }, [addNotification, findMetaByUuid, refreshRoot]);
 
   const saveAll = async () => {
     const dirty = tabs.filter((tab) => tab.dirty);
@@ -409,6 +468,7 @@ export const VSCode: React.FC<AppProps> = ({ initialFile }) => {
       ...(isDir ? [
         { label: '新建文件', icon: '📄', onClick: () => newFile(targetPath) },
         { label: '新建文件夹', icon: '📁', onClick: () => newFolder(targetPath) },
+        { label: '上传文件到此文件夹', icon: '⬆️', onClick: () => pickUpload(targetPath) },
         { label: '粘贴到此文件夹', icon: '📥', disabled: !clipboardEntry || !canPasteInto(targetPath), onClick: () => pasteTo(targetPath) },
         { divider: true },
       ] : []),
@@ -444,13 +504,29 @@ export const VSCode: React.FC<AppProps> = ({ initialFile }) => {
       <React.Fragment key={meta.uuid}>
         <div onClick={() => isDir ? toggleDir(meta) : openFile(meta)}
           onContextMenu={(e) => handleTreeRightClick(e, meta)}
+          draggable
+          onDragStart={(e) => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('application/x-pageos-uuid', meta.uuid); }}
+          onDragOver={(e) => { if (isDir) { e.preventDefault(); setDragTargetPath(itemPath(meta)); } }}
+          onDragLeave={() => { if (dragTargetPath === itemPath(meta)) setDragTargetPath(null); }}
+          onDrop={async (e) => {
+            if (!isDir) return;
+            e.preventDefault(); e.stopPropagation();
+            const targetPath = itemPath(meta);
+            setDragTargetPath(null);
+            const files = e.dataTransfer.files;
+            if (files.length) { await uploadFilesTo(targetPath, files); return; }
+            const uuid = e.dataTransfer.getData('application/x-pageos-uuid');
+            if (uuid && uuid !== meta.uuid) await moveFsItemTo(uuid, targetPath);
+          }}
           style={{
             display: 'flex', alignItems: 'center', gap: 4, padding: '2px 6px',
             paddingLeft: 6 + depth * 12, cursor: 'pointer', fontSize: 12,
             color: '#cccccc',
+            background: dragTargetPath === itemPath(meta) ? 'rgba(22,163,74,0.22)' : undefined,
+            outline: dragTargetPath === itemPath(meta) ? '1px dashed rgba(34,197,94,0.65)' : undefined,
           }}
-          onMouseEnter={e => e.currentTarget.style.background = '#2a2d2e'}
-          onMouseLeave={e => e.currentTarget.style.background = 'transparent'}>
+          onMouseEnter={e => { if (dragTargetPath !== itemPath(meta)) e.currentTarget.style.background = '#2a2d2e'; }}
+          onMouseLeave={e => { if (dragTargetPath !== itemPath(meta)) e.currentTarget.style.background = 'transparent'; }}>
           {isDir ? (expanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />) : <span style={{ width: 12 }} />}
           {isDir ? (expanded ? <FolderOpen size={14} color="#dcb67a" /> : <Folder size={14} color="#dcb67a" />) : <FileText size={14} color="#75beff" />}
           <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{meta.name}</span>
@@ -520,6 +596,7 @@ export const VSCode: React.FC<AppProps> = ({ initialFile }) => {
           )}
           <button onClick={() => newFile()} title="新建文件" style={{ background: 'none', border: 'none', color: '#bbb', cursor: 'pointer' }}><Plus size={14} /></button>
           <button onClick={() => newFolder()} title="新建文件夹" style={{ background: 'none', border: 'none', color: '#bbb', cursor: 'pointer', fontSize: 13 }}>📁</button>
+          <button onClick={() => pickUpload(projectRoot)} title="上传文件到项目根目录" style={{ background: 'none', border: 'none', color: '#bbb', cursor: 'pointer' }}><Upload size={13} /></button>
           <button onClick={() => pasteTo(projectRoot)} disabled={!clipboardEntry || !canPasteInto(projectRoot)} title="粘贴到项目根目录"
             style={{ background: 'none', border: 'none', color: clipboardEntry && canPasteInto(projectRoot) ? '#bbb' : '#555', cursor: clipboardEntry && canPasteInto(projectRoot) ? 'pointer' : 'not-allowed', fontSize: 13 }}>📥</button>
           <button onClick={refreshRoot} title="刷新" style={{ background: 'none', border: 'none', color: '#bbb', cursor: 'pointer' }}><RefreshCw size={12} /></button>
@@ -533,7 +610,32 @@ export const VSCode: React.FC<AppProps> = ({ initialFile }) => {
             </button>
           </div>
         )}
-        <div style={{ flex: 1, overflowY: 'auto', overflowX: 'hidden' }}>
+        <div
+          style={{ flex: 1, overflowY: 'auto', overflowX: 'hidden', outline: explorerDragOver ? '1px dashed rgba(34,197,94,0.7)' : undefined, outlineOffset: -2 }}
+          onDragOver={(e) => { e.preventDefault(); if (view === 'explorer') setExplorerDragOver(true); }}
+          onDragLeave={() => setExplorerDragOver(false)}
+          onDrop={async (e) => {
+            if (view !== 'explorer') return;
+            e.preventDefault();
+            setExplorerDragOver(false);
+            const files = e.dataTransfer.files;
+            if (files.length) { await uploadFilesTo(projectRoot, files); return; }
+            const uuid = e.dataTransfer.getData('application/x-pageos-uuid');
+            if (uuid) await moveFsItemTo(uuid, projectRoot);
+          }}
+          onContextMenu={(e) => {
+            if (view !== 'explorer') return;
+            e.preventDefault();
+            openTreeMenu(e, [
+              { label: '新建文件', icon: '📄', onClick: () => newFile(projectRoot) },
+              { label: '新建文件夹', icon: '📁', onClick: () => newFolder(projectRoot) },
+              { label: '上传文件', icon: '⬆️', onClick: () => pickUpload(projectRoot) },
+              { label: '粘贴到项目根目录', icon: '📥', disabled: !clipboardEntry || !canPasteInto(projectRoot), onClick: () => pasteTo(projectRoot) },
+              { divider: true },
+              { label: '刷新', icon: '🔄', onClick: refreshRoot },
+            ]);
+          }}
+        >
           {view === 'search' ? (
             <div style={{ padding: '0 8px 8px' }}>
               {searching && <div style={{ color: '#888', fontSize: 12, padding: '8px 0' }}>搜索中...</div>}

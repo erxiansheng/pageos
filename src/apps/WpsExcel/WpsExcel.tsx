@@ -6,7 +6,11 @@ import { modal } from '@/components/Modal/Modal';
 import { useSystemStore } from '@/store/system.store';
 import { fsBus } from '@/lib/fsBus';
 import { XLSX_MIME, blobToDataUrl, contentToArrayBuffer, downloadBlob, ensureExtension, isDataUrl } from '@/lib/officeFiles';
-import { Save, FilePlus, Plus, Minus, Calculator, Upload, Download, Trash2 } from 'lucide-react';
+import {
+  Save, FilePlus, Plus, Minus, Calculator, Upload, Download, Trash2,
+  Copy, ClipboardPaste, Scissors, Bold, Italic, Underline, AlignLeft,
+  AlignCenter, AlignRight, Type, PaintBucket,
+} from 'lucide-react';
 
 const DEFAULT_ROWS = 30;
 const DEFAULT_COLS = 12;
@@ -18,12 +22,36 @@ interface SheetData {
   rows: number;
   cols: number;
   cells: Record<string, string>;
+  styles: Record<string, CellStyle>;
 }
 
 interface WorkbookData {
   sheets: SheetData[];
   activeSheetId: string;
 }
+
+type CellAlign = 'left' | 'center' | 'right';
+
+interface CellStyle {
+  fontFamily?: string;
+  fontSize?: number;
+  color?: string;
+  backgroundColor?: string;
+  bold?: boolean;
+  italic?: boolean;
+  underline?: boolean;
+  align?: CellAlign;
+}
+
+interface CellClipboard {
+  raw: string;
+  style?: CellStyle;
+  cutFrom?: string;
+  sheetId: string;
+}
+
+const FONT_SIZES = [10, 11, 12, 14, 16, 18, 20, 24, 28, 32];
+const FONT_FAMILIES = ['Segoe UI', 'Arial', 'Calibri', 'Microsoft YaHei', 'SimSun', 'Consolas'];
 
 function colName(index: number): string {
   let n = index + 1;
@@ -49,7 +77,7 @@ function parseRef(ref: string): { row: number; col: number } | null {
 }
 
 function createSheet(name: string): SheetData {
-  return { id: crypto.randomUUID(), name, rows: DEFAULT_ROWS, cols: DEFAULT_COLS, cells: {} };
+  return { id: crypto.randomUUID(), name, rows: DEFAULT_ROWS, cols: DEFAULT_COLS, cells: {}, styles: {} };
 }
 
 function blankWorkbook(): WorkbookData {
@@ -67,6 +95,7 @@ function normaliseWorkbook(value: unknown): WorkbookData | null {
       rows: Math.max(1, sheet.rows || DEFAULT_ROWS),
       cols: Math.max(1, sheet.cols || DEFAULT_COLS),
       cells: sheet.cells || {},
+      styles: sheet.styles || {},
     }));
     const activeSheetId = sheets.some((sheet) => sheet.id === candidate.activeSheetId)
       ? String(candidate.activeSheetId)
@@ -80,6 +109,7 @@ function normaliseWorkbook(value: unknown): WorkbookData | null {
       rows: Math.max(1, candidate.rows || DEFAULT_ROWS),
       cols: Math.max(1, candidate.cols || DEFAULT_COLS),
       cells: candidate.cells as Record<string, string>,
+      styles: (candidate.styles as Record<string, CellStyle>) || {},
     };
     return { sheets: [sheet], activeSheetId: sheet.id };
   }
@@ -135,6 +165,7 @@ function workbookFromArrayBuffer(buffer: ArrayBuffer): WorkbookData {
       rows: Math.max(DEFAULT_ROWS, range.e.r + 1),
       cols: Math.max(DEFAULT_COLS, range.e.c + 1),
       cells,
+      styles: {},
     };
   });
   if (sheets.length === 0) sheets.push(createSheet('Sheet1'));
@@ -149,15 +180,47 @@ function sheetToWorksheet(sheet: SheetData): XLSX.WorkSheet {
     const address = XLSX.utils.encode_cell({ r: parsed.row, c: parsed.col });
     if (raw.startsWith('=')) {
       worksheet[address] = { t: 'n', f: raw.slice(1), v: 0 };
-      return;
+    } else {
+      const trimmed = raw.trim();
+      const numeric = Number(trimmed);
+      if (trimmed !== '' && !Number.isNaN(numeric) && /^[-+]?\d+(\.\d+)?$/.test(trimmed)) worksheet[address] = { t: 'n', v: numeric };
+      else worksheet[address] = { t: 's', v: raw };
     }
-    const trimmed = raw.trim();
-    const numeric = Number(trimmed);
-    if (trimmed !== '' && !Number.isNaN(numeric) && /^[-+]?\d+(\.\d+)?$/.test(trimmed)) worksheet[address] = { t: 'n', v: numeric };
-    else worksheet[address] = { t: 's', v: raw };
+    const style = sheet.styles[ref];
+    if (style) (worksheet[address] as XLSX.CellObject & { s?: unknown }).s = toXlsxStyle(style);
+  });
+  Object.entries(sheet.styles).forEach(([ref, style]) => {
+    if (sheet.cells[ref] !== undefined) return;
+    const parsed = parseRef(ref);
+    if (!parsed) return;
+    const address = XLSX.utils.encode_cell({ r: parsed.row, c: parsed.col });
+    worksheet[address] = { t: 's', v: '' };
+    (worksheet[address] as XLSX.CellObject & { s?: unknown }).s = toXlsxStyle(style);
   });
   worksheet['!ref'] = XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: sheet.rows - 1, c: sheet.cols - 1 } });
   return worksheet;
+}
+
+function normaliseHex(color?: string): string | undefined {
+  if (!color || !/^#[0-9a-f]{6}$/i.test(color)) return undefined;
+  return color.toUpperCase();
+}
+
+function toXlsxStyle(style: CellStyle) {
+  const color = normaliseHex(style.color)?.slice(1);
+  const fill = normaliseHex(style.backgroundColor)?.slice(1);
+  return {
+    font: {
+      name: style.fontFamily,
+      sz: style.fontSize,
+      bold: style.bold,
+      italic: style.italic,
+      underline: style.underline,
+      color: color ? { rgb: color } : undefined,
+    },
+    fill: fill ? { patternType: 'solid', fgColor: { rgb: fill } } : undefined,
+    alignment: style.align ? { horizontal: style.align } : undefined,
+  };
 }
 
 function safeSheetName(name: string): string {
@@ -225,16 +288,20 @@ export const WpsExcel: React.FC<AppProps> = ({ initialFile }) => {
   const [workbook, setWorkbook] = useState<WorkbookData>(() => blankWorkbook());
   const [active, setActive] = useState<string>('A1');
   const [editingValue, setEditingValue] = useState<string>('');
+  const [editingCell, setEditingCell] = useState<string | null>(null);
+  const [cellClipboard, setCellClipboard] = useState<CellClipboard | null>(null);
   const [fileMeta, setFileMeta] = useState<{ uuid: string; name: string; mimeType?: string } | null>(
     initialFile ? { uuid: initialFile.uuid, name: initialFile.name, mimeType: initialFile.mimeType } : null,
   );
   const [modified, setModified] = useState(false);
   const [loading, setLoading] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const cellInputRef = useRef<HTMLInputElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const addNotification = useSystemStore((state) => state.addNotification);
 
   const sheet = useMemo(() => workbook.sheets.find((item) => item.id === workbook.activeSheetId) ?? workbook.sheets[0], [workbook]);
+  const activeStyle = sheet?.styles[active] ?? {};
 
   useEffect(() => {
     let alive = true;
@@ -244,6 +311,7 @@ export const WpsExcel: React.FC<AppProps> = ({ initialFile }) => {
         if (!alive) return;
         setWorkbook(next);
         setActive('A1');
+        setEditingCell(null);
         setModified(false);
       })
       .finally(() => { if (alive) setLoading(false); });
@@ -251,6 +319,12 @@ export const WpsExcel: React.FC<AppProps> = ({ initialFile }) => {
   }, [initialFile?.content, initialFile?.mimeType, initialFile?.name]);
 
   useEffect(() => { setEditingValue(sheet?.cells[active] ?? ''); }, [active, sheet?.cells]);
+
+  useEffect(() => {
+    if (!editingCell) return;
+    const id = window.setTimeout(() => cellInputRef.current?.focus(), 0);
+    return () => window.clearTimeout(id);
+  }, [editingCell]);
 
   const updateActiveSheet = useCallback((updater: (current: SheetData) => SheetData) => {
     setWorkbook((current) => ({
@@ -268,6 +342,30 @@ export const WpsExcel: React.FC<AppProps> = ({ initialFile }) => {
       return { ...current, cells };
     });
   }, [updateActiveSheet]);
+
+  const setCellStyle = useCallback((ref: string, patch: CellStyle) => {
+    updateActiveSheet((current) => {
+      const styles = { ...current.styles };
+      const merged = { ...(styles[ref] ?? {}), ...patch };
+      Object.entries(merged).forEach(([key, value]) => {
+        if (value === undefined || value === false || value === '') delete (merged as Record<string, unknown>)[key];
+      });
+      if (Object.keys(merged).length === 0) delete styles[ref];
+      else styles[ref] = merged;
+      return { ...current, styles };
+    });
+  }, [updateActiveSheet]);
+
+  const replaceCellStyle = useCallback((ref: string, style?: CellStyle) => {
+    updateActiveSheet((current) => {
+      const styles = { ...current.styles };
+      if (!style || Object.keys(style).length === 0) delete styles[ref];
+      else styles[ref] = { ...style };
+      return { ...current, styles };
+    });
+  }, [updateActiveSheet]);
+
+  const applyActiveStyle = useCallback((patch: CellStyle) => setCellStyle(active, patch), [active, setCellStyle]);
 
   const save = useCallback(async () => {
     const promptedName = fileMeta?.name ?? await modal.prompt('保存为：', '新建表格.xlsx', { title: '保存表格' });
@@ -306,6 +404,7 @@ export const WpsExcel: React.FC<AppProps> = ({ initialFile }) => {
     const next = blankWorkbook();
     setWorkbook(next);
     setActive('A1');
+    setEditingCell(null);
     setFileMeta(null);
     setModified(false);
   };
@@ -316,6 +415,7 @@ export const WpsExcel: React.FC<AppProps> = ({ initialFile }) => {
     const next = createSheet(name.trim() || `Sheet${workbook.sheets.length + 1}`);
     setWorkbook((current) => ({ ...current, sheets: [...current.sheets, next], activeSheetId: next.id }));
     setActive('A1');
+    setEditingCell(null);
     setModified(true);
   };
 
@@ -327,6 +427,7 @@ export const WpsExcel: React.FC<AppProps> = ({ initialFile }) => {
       return { sheets, activeSheetId: sheets[0].id };
     });
     setActive('A1');
+    setEditingCell(null);
     setModified(true);
   };
 
@@ -338,6 +439,7 @@ export const WpsExcel: React.FC<AppProps> = ({ initialFile }) => {
       const next = workbookFromArrayBuffer(await file.arrayBuffer());
       setWorkbook(next);
       setActive('A1');
+      setEditingCell(null);
       setFileMeta(null);
       setModified(true);
       addNotification({ title: '导入完成', body: file.name, type: 'success' });
@@ -359,10 +461,66 @@ export const WpsExcel: React.FC<AppProps> = ({ initialFile }) => {
     setActive(cellRef(nextRow, nextCol));
   };
 
+  const beginEdit = (ref: string, seed?: string) => {
+    const raw = sheet?.cells[ref] ?? '';
+    setActive(ref);
+    setEditingValue(seed ?? raw);
+    setEditingCell(ref);
+  };
+
+  const commitEdit = (move?: { row: number; col: number }) => {
+    setCellRaw(active, editingValue);
+    setEditingCell(null);
+    if (move) moveActive(move.row, move.col);
+  };
+
+  const copyActiveCell = async (cut = false) => {
+    const raw = sheet.cells[active] ?? '';
+    const style = sheet.styles[active];
+    setCellClipboard({ raw, style, cutFrom: cut ? active : undefined, sheetId: sheet.id });
+    try { await navigator.clipboard?.writeText(raw); } catch { /* ignore */ }
+    addNotification({ title: cut ? '已剪切单元格' : '已复制单元格', body: `${active} ${raw || '(空)'}`, type: 'info', duration: 1400 });
+  };
+
+  const pasteToActive = async () => {
+    let raw = cellClipboard?.raw;
+    try {
+      const text = await navigator.clipboard?.readText();
+      if (text !== undefined && text !== '') raw = text;
+    } catch { /* ignore */ }
+    if (raw === undefined) return;
+    setCellRaw(active, raw);
+    setEditingValue(raw);
+    if (cellClipboard) replaceCellStyle(active, cellClipboard.style);
+    if (cellClipboard?.cutFrom && cellClipboard.sheetId === sheet.id && cellClipboard.cutFrom !== active) {
+      setCellRaw(cellClipboard.cutFrom, '');
+      replaceCellStyle(cellClipboard.cutFrom);
+      setCellClipboard(null);
+    }
+    addNotification({ title: '已粘贴', body: active, type: 'success', duration: 1200 });
+  };
+
   const handleCellKey = (event: React.KeyboardEvent<HTMLInputElement>) => {
-    if (event.key === 'Enter') { setCellRaw(active, editingValue); moveActive(1, 0); }
-    else if (event.key === 'Tab') { event.preventDefault(); setCellRaw(active, editingValue); moveActive(0, event.shiftKey ? -1 : 1); }
-    else if (event.key === 'Escape') { setEditingValue(sheet?.cells[active] ?? ''); }
+    if (event.key === 'Enter') { event.preventDefault(); commitEdit({ row: 1, col: 0 }); }
+    else if (event.key === 'Tab') { event.preventDefault(); commitEdit({ row: 0, col: event.shiftKey ? -1 : 1 }); }
+    else if (event.key === 'Escape') { setEditingValue(sheet?.cells[active] ?? ''); setEditingCell(null); }
+  };
+
+  const handleGridKey = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'c') { event.preventDefault(); copyActiveCell(false); return; }
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'x') { event.preventDefault(); copyActiveCell(true); return; }
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'v') { event.preventDefault(); pasteToActive(); return; }
+    if (editingCell) return;
+    if (event.key === 'Enter') { event.preventDefault(); beginEdit(active); return; }
+    if (event.key === 'Delete' || event.key === 'Backspace') { event.preventDefault(); setCellRaw(active, ''); setEditingValue(''); return; }
+    if (event.key === 'ArrowUp') { event.preventDefault(); moveActive(-1, 0); return; }
+    if (event.key === 'ArrowDown') { event.preventDefault(); moveActive(1, 0); return; }
+    if (event.key === 'ArrowLeft') { event.preventDefault(); moveActive(0, -1); return; }
+    if (event.key === 'ArrowRight') { event.preventDefault(); moveActive(0, 1); return; }
+    if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      event.preventDefault();
+      beginEdit(active, event.key);
+    }
   };
 
   if (!sheet) return null;
@@ -381,10 +539,40 @@ export const WpsExcel: React.FC<AppProps> = ({ initialFile }) => {
         <button className="app-toolbar-btn" onClick={() => updateActiveSheet((current) => ({ ...current, cols: current.cols + 2 }))} title="添加 2 列"><Plus size={12} /> 列</button>
         <button className="app-toolbar-btn" onClick={() => updateActiveSheet((current) => ({ ...current, cols: Math.max(2, current.cols - 2) }))} title="删除 2 列"><Minus size={12} /> 列</button>
         <div style={{ width: 1, alignSelf: 'stretch', background: '#e5e5e5', margin: '0 4px' }} />
+        <button className="app-toolbar-btn" onClick={() => copyActiveCell(false)} title="复制单元格 (Ctrl+C)"><Copy size={12} /></button>
+        <button className="app-toolbar-btn" onClick={() => copyActiveCell(true)} title="剪切单元格 (Ctrl+X)"><Scissors size={12} /></button>
+        <button className="app-toolbar-btn" onClick={pasteToActive} title="粘贴到当前单元格 (Ctrl+V)"><ClipboardPaste size={12} /></button>
+        <div style={{ width: 1, alignSelf: 'stretch', background: '#e5e5e5', margin: '0 4px' }} />
         <button className="app-toolbar-btn" onClick={addSheet} title="新建工作表"><Plus size={12} /> 工作表</button>
         <button className="app-toolbar-btn" onClick={removeSheet} disabled={workbook.sheets.length <= 1} title="删除当前工作表"><Trash2 size={12} /></button>
         <div style={{ flex: 1 }} />
         <span style={{ fontSize: 12, color: '#666' }}>{loading ? '载入中...' : fileMeta?.name ?? '未命名表格'}{modified ? ' •' : ''}</span>
+      </div>
+
+      <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '6px 8px', background: '#fbfbfb', borderBottom: '1px solid #e5e5e5', flexWrap: 'wrap' }}>
+        <Type size={14} color="#666" />
+        <select value={activeStyle.fontFamily ?? 'Segoe UI'} onChange={(event) => applyActiveStyle({ fontFamily: event.target.value })}
+          style={{ height: 26, border: '1px solid #ddd', borderRadius: 4, background: 'white', fontSize: 12 }}>
+          {FONT_FAMILIES.map((font) => <option key={font} value={font}>{font}</option>)}
+        </select>
+        <select value={activeStyle.fontSize ?? 12} onChange={(event) => applyActiveStyle({ fontSize: Number(event.target.value) })}
+          style={{ height: 26, border: '1px solid #ddd', borderRadius: 4, background: 'white', fontSize: 12 }}>
+          {FONT_SIZES.map((size) => <option key={size} value={size}>{size}</option>)}
+        </select>
+        <button className="app-toolbar-btn" onClick={() => applyActiveStyle({ bold: !activeStyle.bold })} title="加粗" style={{ background: activeStyle.bold ? 'rgba(0,120,212,0.16)' : undefined }}><Bold size={13} /></button>
+        <button className="app-toolbar-btn" onClick={() => applyActiveStyle({ italic: !activeStyle.italic })} title="斜体" style={{ background: activeStyle.italic ? 'rgba(0,120,212,0.16)' : undefined }}><Italic size={13} /></button>
+        <button className="app-toolbar-btn" onClick={() => applyActiveStyle({ underline: !activeStyle.underline })} title="下划线" style={{ background: activeStyle.underline ? 'rgba(0,120,212,0.16)' : undefined }}><Underline size={13} /></button>
+        <label className="app-toolbar-btn" title="字体颜色" style={{ gap: 4 }}>
+          <Type size={12} />
+          <input type="color" value={activeStyle.color ?? '#1a1a1a'} onChange={(event) => applyActiveStyle({ color: event.target.value })} style={{ width: 22, height: 18, padding: 0, border: 'none', background: 'transparent' }} />
+        </label>
+        <label className="app-toolbar-btn" title="填充颜色" style={{ gap: 4 }}>
+          <PaintBucket size={12} />
+          <input type="color" value={activeStyle.backgroundColor ?? '#ffffff'} onChange={(event) => applyActiveStyle({ backgroundColor: event.target.value })} style={{ width: 22, height: 18, padding: 0, border: 'none', background: 'transparent' }} />
+        </label>
+        <button className="app-toolbar-btn" onClick={() => applyActiveStyle({ align: 'left' })} title="左对齐" style={{ background: activeStyle.align === 'left' ? 'rgba(0,120,212,0.16)' : undefined }}><AlignLeft size={13} /></button>
+        <button className="app-toolbar-btn" onClick={() => applyActiveStyle({ align: 'center' })} title="居中" style={{ background: activeStyle.align === 'center' ? 'rgba(0,120,212,0.16)' : undefined }}><AlignCenter size={13} /></button>
+        <button className="app-toolbar-btn" onClick={() => applyActiveStyle({ align: 'right' })} title="右对齐" style={{ background: activeStyle.align === 'right' ? 'rgba(0,120,212,0.16)' : undefined }}><AlignRight size={13} /></button>
       </div>
 
       <div style={{ display: 'flex', gap: 2, padding: '5px 8px 0', background: '#f7f7f7', borderBottom: '1px solid #e5e5e5', overflowX: 'auto' }}>
@@ -408,12 +596,12 @@ export const WpsExcel: React.FC<AppProps> = ({ initialFile }) => {
         <span style={{ fontWeight: 600, fontSize: 13, width: 58, textAlign: 'center', background: 'white', border: '1px solid #ddd', borderRadius: 3, padding: '2px 4px' }}>{active}</span>
         <Calculator size={14} color="#666" />
         <input ref={inputRef} value={editingValue} onChange={(event) => setEditingValue(event.target.value)}
-          onKeyDown={handleCellKey} onBlur={() => setCellRaw(active, editingValue)}
+          onKeyDown={handleCellKey} onBlur={() => { setCellRaw(active, editingValue); setEditingCell(null); }}
           placeholder="输入值或公式（如 =SUM(A1:A5)）"
           style={{ flex: 1, padding: '4px 8px', border: '1px solid #ddd', borderRadius: 3, fontSize: 13, fontFamily: 'Consolas, monospace' }} />
       </div>
 
-      <div style={{ flex: 1, overflow: 'auto', background: 'white' }}>
+      <div tabIndex={0} onKeyDown={handleGridKey} style={{ flex: 1, overflow: 'auto', background: 'white', outline: 'none' }}>
         <table style={{ borderCollapse: 'collapse', fontSize: 12 }}>
           <thead>
             <tr>
@@ -430,15 +618,40 @@ export const WpsExcel: React.FC<AppProps> = ({ initialFile }) => {
                   const raw = sheet.cells[ref] ?? '';
                   const display = evaluateCell(raw, sheet.cells, new Set([ref]));
                   const isActive = active === ref;
+                  const style = sheet.styles[ref] ?? {};
+                  const textAlign = style.align ?? (/^-?\d/.test(display) ? 'right' : 'left');
+                  const isEditing = editingCell === ref;
                   return (
-                    <td key={col} onClick={() => setActive(ref)} onDoubleClick={() => { setActive(ref); setTimeout(() => inputRef.current?.focus(), 0); }}
+                    <td key={col} onClick={() => beginEdit(ref)} onDoubleClick={() => { beginEdit(ref); setTimeout(() => cellInputRef.current?.select(), 0); }}
                       style={{
-                        border: '1px solid #e5e5e5', background: isActive ? 'rgba(0,120,212,0.08)' : 'white',
+                        border: '1px solid #e5e5e5', background: style.backgroundColor ?? (isActive ? 'rgba(0,120,212,0.08)' : 'white'),
                         outline: isActive ? '2px solid #0078d4' : undefined,
-                        minWidth: 96, height: 24, padding: '0 6px', cursor: 'cell',
-                        textAlign: /^-?\d/.test(display) ? 'right' : 'left', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
+                        minWidth: 96, height: 26, padding: isEditing ? 0 : '0 6px', cursor: 'cell',
+                        textAlign, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
+                        color: style.color,
+                        fontFamily: style.fontFamily,
+                        fontSize: style.fontSize,
+                        fontWeight: style.bold ? 700 : undefined,
+                        fontStyle: style.italic ? 'italic' : undefined,
+                        textDecoration: style.underline ? 'underline' : undefined,
                       }}>
-                      {display}
+                      {isEditing ? (
+                        <input
+                          ref={cellInputRef}
+                          value={editingValue}
+                          onChange={(event) => setEditingValue(event.target.value)}
+                          onKeyDown={handleCellKey}
+                          onBlur={() => commitEdit()}
+                          style={{
+                            width: '100%', height: '100%', border: 'none', outline: 'none', padding: '0 6px',
+                            background: 'transparent', color: style.color ?? '#111', textAlign,
+                            fontFamily: style.fontFamily, fontSize: style.fontSize ?? 12,
+                            fontWeight: style.bold ? 700 : undefined,
+                            fontStyle: style.italic ? 'italic' : undefined,
+                            textDecoration: style.underline ? 'underline' : undefined,
+                          }}
+                        />
+                      ) : display}
                     </td>
                   );
                 })}
