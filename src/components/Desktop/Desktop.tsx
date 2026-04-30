@@ -519,6 +519,8 @@ const DesktopDraggableIcon: React.FC<DraggableProps> = ({
     dragOriginRef.current = { dx: e.clientX - rect.left, dy: e.clientY - rect.top };
     lastDragPosRef.current = pos;
     e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('application/x-pageos-desktop-key', icon.key);
+    e.dataTransfer.setData('text/plain', icon.label);
     if (icon.item) {
       e.dataTransfer.setData('application/x-pageos-uuid', icon.item.uuid);
       e.dataTransfer.setData('application/x-pageos-parent', icon.item.parent);
@@ -595,11 +597,7 @@ const DesktopDraggableIcon: React.FC<DraggableProps> = ({
           top: pos.y,
           width: ICON_W,
           opacity: dragging ? 0.6 : 1,
-          // CRITICAL: when dragging, disable pointer events so the underlying
-          // folder receives onDragOver/onDrop. Otherwise the source icon (with
-          // higher zIndex during drag) intercepts the events and the file is
-          // never moved into the folder.
-          pointerEvents: dragging ? 'none' : undefined,
+          pointerEvents: undefined,
           background: isDropTarget
             ? 'rgba(0,120,212,0.45)'
             : selected

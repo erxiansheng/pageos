@@ -21,6 +21,14 @@ interface Note {
 
 const STORAGE = 'pageos:notes:v2';
 const NB_STORAGE = 'pageos:notes:notebooks';
+const FONT_SIZE_OPTIONS = [
+  { label: '12', value: '2' },
+  { label: '15', value: '3' },
+  { label: '18', value: '4' },
+  { label: '24', value: '5' },
+  { label: '32', value: '6' },
+  { label: '48', value: '7' },
+];
 
 function loadNotes(): Note[] {
   try { return JSON.parse(localStorage.getItem(STORAGE) ?? '[]'); } catch { return []; }
@@ -52,6 +60,7 @@ export const StickyNotes: React.FC<AppProps> = () => {
   const [sortBy, setSortBy] = useState<'modified' | 'created' | 'title'>('modified');
   const [saveState, setSaveState] = useState<'saved' | 'saving' | 'failed'>('saved');
   const editorRef = useRef<HTMLDivElement>(null);
+  const selectionRef = useRef<Range | null>(null);
 
   useEffect(() => {
     setSaveState('saving');
@@ -130,8 +139,28 @@ export const StickyNotes: React.FC<AppProps> = () => {
     if (activeId === id) setActiveId(null);
   };
 
+  const saveEditorSelection = () => {
+    const editor = editorRef.current;
+    const selection = window.getSelection();
+    if (!editor || !selection || selection.rangeCount === 0) return;
+    const node = selection.anchorNode;
+    if (node && editor.contains(node)) selectionRef.current = selection.getRangeAt(0).cloneRange();
+  };
+
+  const restoreEditorSelection = () => {
+    const range = selectionRef.current;
+    if (!range || !editorRef.current) return;
+    const selection = window.getSelection();
+    if (!selection) return;
+    editorRef.current.focus();
+    selection.removeAllRanges();
+    selection.addRange(range);
+  };
+
   const exec = (cmd: string, val?: string) => {
+    restoreEditorSelection();
     document.execCommand(cmd, false, val);
+    saveEditorSelection();
     if (editorRef.current && active) updateActive({ content: editorRef.current.innerHTML });
   };
 
@@ -301,6 +330,10 @@ export const StickyNotes: React.FC<AppProps> = () => {
               <TbBtn onClick={() => exec('bold')} icon={<Bold size={14} />} title="加粗" />
               <TbBtn onClick={() => exec('italic')} icon={<Italic size={14} />} title="斜体" />
               <TbBtn onClick={() => exec('underline')} icon={<Underline size={14} />} title="下划线" />
+              <select defaultValue="3" title="字号" onPointerDown={saveEditorSelection} onChange={(e) => exec('fontSize', e.target.value)}
+                style={{ height: 27, border: '1px solid #e2e8f0', borderRadius: 5, background: 'white', color: '#334155', fontSize: 12, padding: '0 6px', cursor: 'pointer' }}>
+                {FONT_SIZE_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+              </select>
               <Sep />
               <TbBtn onClick={() => exec('insertUnorderedList')} icon={<ListIcon size={14} />} title="无序列表" />
               <TbBtn onClick={() => exec('insertOrderedList')} icon={<ListOrdered size={14} />} title="有序列表" />
@@ -315,6 +348,9 @@ export const StickyNotes: React.FC<AppProps> = () => {
               contentEditable={!active.trashed}
               suppressContentEditableWarning
               onInput={(e) => updateEditorContent(e.currentTarget.innerHTML)}
+              onMouseUp={saveEditorSelection}
+              onKeyUp={saveEditorSelection}
+              onFocus={saveEditorSelection}
               onBlur={(e) => updateEditorContent(e.currentTarget.innerHTML)}
               style={{
                 flex: 1, padding: '24px 32px', overflowY: 'auto', outline: 'none',

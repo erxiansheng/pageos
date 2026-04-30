@@ -555,9 +555,17 @@ export const WpsExcel: React.FC<AppProps> = ({ initialFile }) => {
   };
 
   const commitEdit = (move?: { row: number; col: number }) => {
-    setCellRaw(active, editingValue);
+    const target = editingCell ?? active;
+    setCellRaw(target, editingValue);
     setEditingCell(null);
+    setActive(target);
     if (move) moveActive(move.row, move.col);
+  };
+
+  const commitPendingEdit = () => {
+    if (!editingCell) return;
+    setCellRaw(editingCell, editingValue);
+    setEditingCell(null);
   };
 
   const copyCells = async (refs: string[], cut = false) => {
@@ -693,10 +701,10 @@ export const WpsExcel: React.FC<AppProps> = ({ initialFile }) => {
   };
 
   const beginSelection = (ref: string) => {
+    commitPendingEdit();
     selectionDragRef.current = { anchor: ref, didDrag: false };
     setActive(ref);
     setSelection({ anchor: ref, focus: ref });
-    setEditingCell(null);
     setEditingValue(sheet.cells[ref] ?? '');
   };
 
@@ -711,17 +719,16 @@ export const WpsExcel: React.FC<AppProps> = ({ initialFile }) => {
   const finishSelection = (ref: string) => {
     const drag = selectionDragRef.current;
     selectionDragRef.current = null;
-    if (!drag || !drag.didDrag) beginEdit(ref);
-    else {
-      setActive(ref);
-      setEditingCell(null);
-      setEditingValue(sheet.cells[ref] ?? '');
-    }
+    setActive(ref);
+    setEditingCell(null);
+    setEditingValue(sheet.cells[ref] ?? '');
+    if (!drag || !drag.didDrag) setSelection({ anchor: ref, focus: ref });
   };
 
   const openCellMenu = (event: React.MouseEvent, ref: string) => {
     const refs = selectedSet.has(ref) ? selectedRefs : [ref];
     if (!selectedSet.has(ref)) {
+      commitPendingEdit();
       setActive(ref);
       setSelection({ anchor: ref, focus: ref });
       setEditingCell(null);
@@ -832,7 +839,11 @@ export const WpsExcel: React.FC<AppProps> = ({ initialFile }) => {
         <span style={{ fontWeight: 600, fontSize: 13, width: 58, textAlign: 'center', background: 'white', border: '1px solid #ddd', borderRadius: 3, padding: '2px 4px' }}>{active}</span>
         <Calculator size={14} color="#666" />
         <input ref={inputRef} value={editingValue} onChange={(event) => setEditingValue(event.target.value)}
-          onKeyDown={handleCellKey} onBlur={() => { setCellRaw(active, editingValue); setEditingCell(null); }}
+          onKeyDown={handleCellKey} onBlur={() => {
+            const target = editingCell ?? active;
+            setCellRaw(target, editingValue);
+            setEditingCell(null);
+          }}
           placeholder="输入值或公式（如 =SUM(A1:A5)）"
           style={{ flex: 1, padding: '4px 8px', border: '1px solid #ddd', borderRadius: 3, fontSize: 13, fontFamily: 'Consolas, monospace' }} />
       </div>
@@ -863,7 +874,7 @@ export const WpsExcel: React.FC<AppProps> = ({ initialFile }) => {
                       onMouseDown={(event) => { if (event.button === 0) { event.preventDefault(); beginSelection(ref); } }}
                       onMouseEnter={() => extendSelection(ref)}
                       onMouseUp={(event) => { if (event.button === 0) finishSelection(ref); }}
-                      onDoubleClick={() => { beginEdit(ref); setTimeout(() => cellInputRef.current?.select(), 0); }}
+                      onDoubleClick={() => { commitPendingEdit(); beginEdit(ref); setTimeout(() => cellInputRef.current?.select(), 0); }}
                       onContextMenu={(event) => openCellMenu(event, ref)}
                       style={{
                         border: '1px solid #e5e5e5', background: style.backgroundColor ?? (isSelected ? 'rgba(0,120,212,0.08)' : 'white'),

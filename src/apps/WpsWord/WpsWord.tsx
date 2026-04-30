@@ -5,7 +5,7 @@ import { fsApi } from '@/api/fs.api';
 import { modal } from '@/components/Modal/Modal';
 import { useSystemStore } from '@/store/system.store';
 import { fsBus } from '@/lib/fsBus';
-import { DOCX_MIME, blobToDataUrl, contentToArrayBuffer, downloadBlob, ensureExtension, htmlDocument, isDataUrl } from '@/lib/officeFiles';
+import { DOCX_MIME, contentToArrayBuffer, downloadBlob, htmlDocument, isDataUrl } from '@/lib/officeFiles';
 import {
   Bold, Italic, Underline, Strikethrough, AlignLeft, AlignCenter, AlignRight,
   List, ListOrdered, Save, FilePlus, Undo2, Redo2, Type, Upload, Download, Printer,
@@ -41,6 +41,10 @@ function mimeForName(name: string): string {
   return /\.wpsdoc$/i.test(name) ? 'application/x-pageos-word' : DOCX_MIME;
 }
 
+function ensureWordExtension(name: string): string {
+  return /\.(wpsdoc|docx?|html?)$/i.test(name) ? name : `${name}.wpsdoc`;
+}
+
 function plainTextToHtml(text: string): string {
   return text
     .split(/\r?\n/)
@@ -59,6 +63,7 @@ function escapeHtml(value: string): string {
 
 async function loadHtml(content: string | undefined, name?: string, mimeType?: string): Promise<string> {
   if (!content) return '<p>开始撰写你的文档...</p>';
+  if (/<\w+[^>]*>/.test(content)) return content;
   if (isDocx(name, mimeType, content)) {
     const buffer = await contentToArrayBuffer(content);
     const result = await mammoth.convertToHtml({ arrayBuffer: buffer });
@@ -76,8 +81,8 @@ async function docxBlobFromHtml(html: string, title: string): Promise<Blob> {
 }
 
 async function contentForName(name: string, html: string): Promise<string> {
-  if (/\.wpsdoc$/i.test(name)) return html;
-  return blobToDataUrl(await docxBlobFromHtml(html, name));
+  void name;
+  return html;
 }
 
 export const WpsWord: React.FC<AppProps> = ({ initialFile }) => {
@@ -118,8 +123,8 @@ export const WpsWord: React.FC<AppProps> = ({ initialFile }) => {
 
   const save = useCallback(async () => {
     if (!editorRef.current) return;
-    const promptedName = fileMeta?.name ?? await modal.prompt('保存为：', '新建文档.docx', { title: '保存文档' });
-    const targetName = promptedName ? ensureExtension(promptedName, /\.wpsdoc$/i.test(promptedName) ? '.wpsdoc' : '.docx') : '';
+    const promptedName = fileMeta?.name ?? await modal.prompt('保存为：', '新建文档.wpsdoc', { title: '保存文档' });
+    const targetName = promptedName ? ensureWordExtension(promptedName) : '';
     if (!targetName) return;
     let payload: string;
     try {
@@ -217,7 +222,7 @@ export const WpsWord: React.FC<AppProps> = ({ initialFile }) => {
       <input ref={importInputRef} type="file" accept=".docx,.html,.htm,.txt,.md" style={{ display: 'none' }} onChange={handleImport} />
       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 4, padding: '6px 10px', background: 'white', borderBottom: '1px solid #e5e5e5' }}>
         <ToolBtn onClick={createDoc} title="新建"><FilePlus size={14} /></ToolBtn>
-        <ToolBtn onClick={save} title="保存为 docx / wpsdoc (Ctrl+S)"><Save size={14} /></ToolBtn>
+        <ToolBtn onClick={save} title="保存到云文档 (Ctrl+S)"><Save size={14} /></ToolBtn>
         <ToolBtn onClick={() => importInputRef.current?.click()} title="导入 docx / html / txt"><Upload size={14} /></ToolBtn>
         <ToolBtn onClick={exportDocx} title="导出 docx"><Download size={14} /></ToolBtn>
         <ToolBtn onClick={printDoc} title="打印"><Printer size={14} /></ToolBtn>

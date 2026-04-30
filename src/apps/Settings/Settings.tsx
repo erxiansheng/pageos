@@ -320,8 +320,8 @@ const AboutSection: React.FC = () => (
 
     {[
       ['操作系统', 'PageOS 1.0'],
-      ['内核', 'Cloudflare Edge Runtime'],
-      ['存储', 'Cloudflare KV'],
+      ['内核', 'Edge Runtime'],
+      ['存储', 'KV'],
       ['前端框架', 'React 19 + TypeScript'],
       ['构建工具', 'Vite 8'],
       ['样式', 'TailwindCSS 4'],
@@ -331,5 +331,12 @@ const AboutSection: React.FC = () => (
         <span style={{ fontWeight: 500 }}>{v}</span>
       </div>
     ))}
+    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 0', borderBottom: '1px solid var(--win-surface-stroke)', fontSize: 14 }}>
+      <span style={{ color: 'var(--win-text-secondary)' }}>作者B站</span>
+      <a href="https://space.bilibili.com/305679133" target="_blank" rel="noreferrer"
+        style={{ fontWeight: 600, color: 'var(--win-accent)', textDecoration: 'none' }}>
+        点击访问
+      </a>
+    </div>
   </div>
 );

@@ -576,7 +576,7 @@ export const FileExplorer: React.FC<AppProps> = ({ initialPath }) => {
         {/* File area (opaque white background) */}
         <div
           style={{
-            flex: 1, overflowY: 'auto', padding: 8, background: '#ffffff',
+            flex: 1, overflowY: 'auto', padding: 8, background: '#ffffff', minHeight: 0,
             outline: dragOver ? '2px dashed #0078d4' : 'none',
           }}
           onContextMenu={handleBgRightClick}
@@ -585,12 +585,12 @@ export const FileExplorer: React.FC<AppProps> = ({ initialPath }) => {
           {isComputer ? renderComputerView() : loading ? (
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: 100, opacity: 0.5 }}>加载中...</div>
           ) : items.length === 0 ? (
-            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: 150, opacity: 0.4, gap: 8 }}>
+            <div onContextMenu={handleBgRightClick} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: '100%', opacity: 0.4, gap: 8 }}>
               <span style={{ fontSize: 40 }}>{inTrash ? '🗑️' : '📂'}</span>
               <span style={{ fontSize: 13 }}>{inTrash ? '回收站为空' : '此文件夹为空'}</span>
             </div>
           ) : viewMode === 'grid' ? (
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, 90px)', gap: 8 }}>
+            <div onContextMenu={handleBgRightClick} style={{ minHeight: '100%', display: 'grid', gridTemplateColumns: 'repeat(auto-fill, 90px)', alignContent: 'start', gap: 8 }}>
               {items.map(item => {
                 const isImage = item.type === 'file' && item.mimeType.startsWith('image/');
                 return (
@@ -635,6 +635,7 @@ export const FileExplorer: React.FC<AppProps> = ({ initialPath }) => {
               })}
             </div>
           ) : (
+            <div onContextMenu={handleBgRightClick} style={{ minHeight: '100%' }}>
             <table style={{ width: '100%', fontSize: 12, borderCollapse: 'collapse' }}>
               <thead><tr style={{ borderBottom: '1px solid #eee', textAlign: 'left', color: '#666' }}>
                 <th style={{ padding: 6 }}>名称</th><th style={{ padding: 6 }}>大小</th><th style={{ padding: 6 }}>修改时间</th>
@@ -675,6 +676,7 @@ export const FileExplorer: React.FC<AppProps> = ({ initialPath }) => {
                 })}
               </tbody>
             </table>
+            </div>
           )}
         </div>
 
