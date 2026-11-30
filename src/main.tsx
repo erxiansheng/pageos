@@ -8,3 +8,8 @@ createRoot(document.getElementById('root')!).render(
     <App />
   </StrictMode>,
 )
+
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  void navigator.serviceWorker.register('/native-sw.js', { scope: '/', updateViaCache: 'none' })
+    .catch(error => console.warn('无法准备离线资源', error));
+}

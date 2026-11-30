@@ -1,11 +1,19 @@
 import React from 'react';
 import type { AppDefinition } from '@/types/app.types';
-import {
-  Folder, Image, Calculator as CalculatorIcon, Settings2,
-  Globe, MessageSquare, Gamepad2, Crosshair, Rocket,
-} from 'lucide-react';
-import { FileText } from 'lucide-react';
-import { VSCodeIcon, TerminalIcon, NotesIcon, MusicIcon, WordIcon, ExcelIcon } from '@/components/Icons/AppIcons';
+import { toolCategories, toolDirectory } from '../../vendor/dasb-tools/src/tool-directory';
+import type { AppProps } from '@/types/app.types';
+
+const png = new Set(['animation', 'archive', 'audiomass', 'code-editor', 'cyberchef', 'encrypt', 'gis', 'image', 'ittools', 'json', 'markdown', 'mindmap', 'qrcode', 'videoeditor', 'wiki']);
+const ico = new Set(['converter', 'wasm']);
+
+const appIcon = (id: string) => React.createElement('img', {
+  src: `/app-icons/${id}.${png.has(id) ? 'png' : ico.has(id) ? 'ico' : 'svg'}`,
+  width: 28,
+  height: 28,
+  alt: '',
+  className: 'pageos-app-logo',
+  draggable: false,
+});
 
 // Lazy imports for code-splitting
 const FileExplorer = React.lazy(() =>
@@ -35,8 +43,8 @@ const Terminal = React.lazy(() =>
 const MediaPlayer = React.lazy(() =>
   import('./MediaPlayer/MediaPlayer').then(m => ({ default: m.MediaPlayer }))
 );
-const VSCode = React.lazy(() =>
-  import('./VSCode/VSCode').then(m => ({ default: m.VSCode }))
+const CodeEditor = React.lazy(() =>
+  import('./CodeEditor/CodeEditor').then(m => ({ default: m.CodeEditor }))
 );
 const StickyNotes = React.lazy(() =>
   import('./StickyNotes/StickyNotes').then(m => ({ default: m.StickyNotes }))
@@ -47,21 +55,42 @@ const WpsWord = React.lazy(() =>
 const WpsExcel = React.lazy(() =>
   import('./WpsExcel/WpsExcel').then(m => ({ default: m.WpsExcel }))
 );
-const ArcadeHall = React.lazy(() =>
-  import('./WebPortal/WebPortal').then(m => ({ default: m.ArcadeHall }))
-);
-const CS16 = React.lazy(() =>
-  import('./WebPortal/WebPortal').then(m => ({ default: m.CS16 }))
-);
-const StarHunter = React.lazy(() =>
-  import('./WebPortal/WebPortal').then(m => ({ default: m.StarHunter }))
-);
+const DasbTool = React.lazy(() => import('./DasbTools/DasbTool').then(m => ({ default: m.DasbTool })));
+
+function OfficeWord(props: AppProps) {
+  const file = props.initialFile;
+  const legacy = file && /\.wpsdoc$/i.test(file.name) || file && !file.content.startsWith('data:') && Boolean(file.content);
+  return legacy ? React.createElement(WpsWord, props) :
+    React.createElement(DasbTool, { ...props, title: 'Office 文字', route: '/tools/word/', office: 'word' });
+}
+
+function OfficeSheet(props: AppProps) {
+  const file = props.initialFile;
+  const legacy = file && (/\.wpsxls$/i.test(file.name) || file.content.trim().startsWith('{'));
+  return legacy ? React.createElement(WpsExcel, props) :
+    React.createElement(DasbTool, { ...props, title: 'Office 表格', route: '/tools/sheet/', office: 'sheet' });
+}
+
+const toolApps = Object.fromEntries(toolDirectory.filter(tool => tool.id !== 'office').map(tool => {
+  const id = `dasb-${tool.id}`;
+  const component = (props: AppProps) => React.createElement(DasbTool, { ...props, title: tool.name, route: tool.href });
+  const def: AppDefinition = {
+    id, name: tool.name, icon: appIcon(tool.id), component,
+    defaultWidth: 1120, defaultHeight: 720, category: tool.category, searchTerms: tool.repo,
+  };
+  return [id, def];
+}));
+
+export const appCategories = [{ id: 'system', name: '系统应用' }, ...toolCategories.map(category => ({
+  id: category.id,
+  name: { image: '图像', document: '文档', audio: '音频', video: '视频', development: '开发', other: '实用工具' }[category.id] ?? category.name,
+}))];
 
 export const appRegistry: Record<string, AppDefinition> = {
   'file-explorer': {
     id: 'file-explorer',
     name: '文件管理器',
-    icon: React.createElement(Folder, { size: 20, color: '#FFB900' }),
+    icon: appIcon('file-explorer'),
     component: FileExplorer,
     defaultWidth: 900,
     defaultHeight: 600,
@@ -70,7 +99,7 @@ export const appRegistry: Record<string, AppDefinition> = {
   'notepad': {
     id: 'notepad',
     name: '记事本',
-    icon: React.createElement(FileText, { size: 20, color: '#FFCA28' }),
+    icon: appIcon('notepad'),
     component: Notepad,
     defaultWidth: 700,
     defaultHeight: 500,
@@ -78,18 +107,22 @@ export const appRegistry: Record<string, AppDefinition> = {
   },
   'wps-word': {
     id: 'wps-word',
-    name: 'WPS 文字',
-    icon: React.createElement(WordIcon, { size: 20 }),
-    component: WpsWord,
+    name: 'Office 文字',
+    icon: appIcon('wps-word'),
+    component: OfficeWord,
+    category: 'document',
+    searchTerms: 'word wps docx onlyoffice',
     defaultWidth: 980,
     defaultHeight: 680,
     fileAssociations: ['application/x-pageos-word', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', '.wpsdoc', '.doc', '.docx'],
   },
   'wps-excel': {
     id: 'wps-excel',
-    name: 'WPS 表格',
-    icon: React.createElement(ExcelIcon, { size: 20 }),
-    component: WpsExcel,
+    name: 'Office 表格',
+    icon: appIcon('wps-excel'),
+    component: OfficeSheet,
+    category: 'document',
+    searchTerms: 'excel wps xlsx onlyoffice',
     defaultWidth: 1000,
     defaultHeight: 680,
     fileAssociations: ['application/x-pageos-excel', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', '.wpsxls', '.xls', '.xlsx', '.csv'],
@@ -97,7 +130,7 @@ export const appRegistry: Record<string, AppDefinition> = {
   'image-viewer': {
     id: 'image-viewer',
     name: '图片查看器',
-    icon: React.createElement(Image, { size: 20, color: '#66BB6A' }),
+    icon: appIcon('image-viewer'),
     component: ImageViewer,
     defaultWidth: 800,
     defaultHeight: 600,
@@ -106,7 +139,7 @@ export const appRegistry: Record<string, AppDefinition> = {
   'calculator': {
     id: 'calculator',
     name: '计算器',
-    icon: React.createElement(CalculatorIcon, { size: 20, color: '#9C27B0' }),
+    icon: appIcon('calculator'),
     component: Calculator,
     defaultWidth: 340,
     defaultHeight: 520,
@@ -115,7 +148,7 @@ export const appRegistry: Record<string, AppDefinition> = {
   'settings': {
     id: 'settings',
     name: '设置',
-    icon: React.createElement(Settings2, { size: 20, color: '#607D8B' }),
+    icon: appIcon('settings'),
     component: Settings,
     defaultWidth: 720,
     defaultHeight: 540,
@@ -124,39 +157,15 @@ export const appRegistry: Record<string, AppDefinition> = {
   'browser': {
     id: 'browser',
     name: '浏览器',
-    icon: React.createElement(Globe, { size: 20, color: '#0078D4' }),
+    icon: appIcon('browser'),
     component: Browser,
     defaultWidth: 1000,
     defaultHeight: 680,
   },
-  'arcade-hall': {
-    id: 'arcade-hall',
-    name: '街机游戏厅',
-    icon: React.createElement(Gamepad2, { size: 20, color: '#f59e0b' }),
-    component: ArcadeHall,
-    defaultWidth: 1120,
-    defaultHeight: 720,
-  },
-  'cs16': {
-    id: 'cs16',
-    name: 'CS1.6',
-    icon: React.createElement(Crosshair, { size: 20, color: '#22c55e' }),
-    component: CS16,
-    defaultWidth: 1120,
-    defaultHeight: 720,
-  },
-  'star-hunter': {
-    id: 'star-hunter',
-    name: '星际猎手',
-    icon: React.createElement(Rocket, { size: 20, color: '#38bdf8' }),
-    component: StarHunter,
-    defaultWidth: 1120,
-    defaultHeight: 720,
-  },
   'ai-chat': {
     id: 'ai-chat',
     name: 'AI 助手',
-    icon: React.createElement(MessageSquare, { size: 20, color: '#0078D4' }),
+    icon: appIcon('ai-chat'),
     component: AIChat,
     defaultWidth: 640,
     defaultHeight: 600,
@@ -164,15 +173,15 @@ export const appRegistry: Record<string, AppDefinition> = {
   'terminal': {
     id: 'terminal',
     name: '终端',
-    icon: React.createElement(TerminalIcon, { size: 20 }),
+    icon: appIcon('terminal'),
     component: Terminal,
     defaultWidth: 720,
     defaultHeight: 460,
   },
   'media-player': {
     id: 'media-player',
-    name: '云音乐',
-    icon: React.createElement(MusicIcon, { size: 20 }),
+    name: '影音播放器',
+    icon: appIcon('media-player'),
     component: MediaPlayer,
     defaultWidth: 900,
     defaultHeight: 600,
@@ -180,21 +189,23 @@ export const appRegistry: Record<string, AppDefinition> = {
   },
   'vscode': {
     id: 'vscode',
-    name: 'VS Code',
-    icon: React.createElement(VSCodeIcon, { size: 20 }),
-    component: VSCode,
+    name: 'Ace 代码编辑器',
+    icon: appIcon('code-editor'),
+    component: CodeEditor,
+    searchTerms: 'code ace vscode',
     defaultWidth: 1100,
     defaultHeight: 720,
   },
   'sticky-notes': {
     id: 'sticky-notes',
-    name: '云笔记',
-    icon: React.createElement(NotesIcon, { size: 20 }),
+    name: '便笺',
+    icon: appIcon('sticky-notes'),
     component: StickyNotes,
     defaultWidth: 1000,
     defaultHeight: 640,
     singleton: true,
   },
+  ...toolApps,
 };
 
 export type AppId = keyof typeof appRegistry;

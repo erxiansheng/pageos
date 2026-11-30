@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { useSystemStore } from '@/store/system.store';
 import { useContextMenu } from '@/hooks/useContextMenu';
 import { useOpenApp } from '@/hooks/useOpenApp';
@@ -88,16 +88,13 @@ export const Desktop: React.FC = () => {
   const builtIns: IconDescriptor[] = useMemo(() => [
     { key: 'builtin:my-computer', icon: appRegistry['file-explorer'].icon, label: '我的电脑', onOpen: () => openApp('file-explorer', { initialPath: 'pageos://computer' }) },
     { key: 'builtin:browser', icon: appRegistry.browser.icon, label: '浏览器', onOpen: () => openApp('browser') },
-    { key: 'builtin:arcade-hall', icon: appRegistry['arcade-hall'].icon, label: '街机游戏厅', onOpen: () => openApp('arcade-hall') },
-    { key: 'builtin:cs16', icon: appRegistry.cs16.icon, label: 'CS1.6', onOpen: () => openApp('cs16') },
-    { key: 'builtin:star-hunter', icon: appRegistry['star-hunter'].icon, label: '星际猎手', onOpen: () => openApp('star-hunter') },
     { key: 'builtin:ai-chat', icon: appRegistry['ai-chat'].icon, label: 'AI 助手', onOpen: () => openApp('ai-chat') },
     { key: 'builtin:settings', icon: appRegistry.settings.icon, label: '设置', onOpen: () => openApp('settings') },
-    { key: 'builtin:vscode', icon: appRegistry.vscode.icon, label: 'VS Code', onOpen: () => openApp('vscode') },
-    { key: 'builtin:wps-word', icon: appRegistry['wps-word'].icon, label: 'WPS 文字', onOpen: () => openApp('wps-word') },
-    { key: 'builtin:wps-excel', icon: appRegistry['wps-excel'].icon, label: 'WPS 表格', onOpen: () => openApp('wps-excel') },
-    { key: 'builtin:media-player', icon: appRegistry['media-player'].icon, label: '音乐', onOpen: () => openApp('media-player') },
-    { key: 'builtin:sticky-notes', icon: appRegistry['sticky-notes'].icon, label: '云笔记', onOpen: () => openApp('sticky-notes') },
+    { key: 'builtin:vscode', icon: appRegistry.vscode.icon, label: appRegistry.vscode.name, onOpen: () => openApp('vscode') },
+    { key: 'builtin:wps-word', icon: appRegistry['wps-word'].icon, label: appRegistry['wps-word'].name, onOpen: () => openApp('wps-word') },
+    { key: 'builtin:wps-excel', icon: appRegistry['wps-excel'].icon, label: appRegistry['wps-excel'].name, onOpen: () => openApp('wps-excel') },
+    { key: 'builtin:media-player', icon: appRegistry['media-player'].icon, label: appRegistry['media-player'].name, onOpen: () => openApp('media-player') },
+    { key: 'builtin:sticky-notes', icon: appRegistry['sticky-notes'].icon, label: appRegistry['sticky-notes'].name, onOpen: () => openApp('sticky-notes') },
     { key: 'builtin:recycle', icon: '\u{1F5D1}\uFE0F', label: '回收站', onOpen: () => openApp('file-explorer', { initialPath: '/Recycle Bin' }) },
   ], [openApp]);
 

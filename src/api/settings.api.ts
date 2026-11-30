@@ -1,26 +1,21 @@
-import type { SystemSettings } from '@/store/system.store';
+import { useSystemStore, type SystemSettings } from '@/store/system.store';
 
-export const settingsApi = {
-  /** Returns the saved settings object, or null if nothing saved / request failed. */
-  async get(): Promise<Partial<SystemSettings> | null> {
-    try {
-      const res = await fetch('/api/settings', { credentials: 'include' });
-      if (!res.ok) return null;
-      const data = await res.json();
-      // backend shape: { ok: true, settings: {...} | null }
-      return data?.settings ?? null;
-    } catch {
-      return null;
-    }
-  },
+const cloudKeys = ['theme', 'wallpaper', 'accentColor', 'username', 'volume', 'syncIntervalSec'] as const;
 
-  async set(settings: Partial<SystemSettings>): Promise<boolean> {
-    const res = await fetch('/api/settings', {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(settings),
-      credentials: 'include',
-    });
-    return res.ok;
-  },
-};
+function cloudSettings(settings: Partial<SystemSettings>) {
+  return Object.fromEntries(cloudKeys.filter(key => settings[key] !== undefined).map(key => [key, settings[key]])) as Partial<SystemSettings>;
+}
+
+export async function syncSettings(signal: AbortSignal) {
+  const { settings, settingsDirty } = useSystemStore.getState();
+  const response = await fetch('/api/settings', settingsDirty ? {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cloudSettings(settings)), signal,
+  } : { signal, cache: 'no-store' });
+  if (!response.ok) throw new Error('系统设置同步失败');
+  const data = await response.json();
+  signal.throwIfAborted();
+  useSystemStore.setState(state => state.settings !== settings ? state : {
+    settings: settingsDirty ? state.settings : { ...state.settings, ...cloudSettings(data.settings ?? {}) },
+    settingsDirty: false,
+  });
+}

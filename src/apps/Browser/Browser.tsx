@@ -9,7 +9,7 @@ interface Bookmark {
 }
 
 const BOOKMARKS_KEY = 'pageos:browser:bookmarks';
-const HOME_URL = 'https://blog.dasb.cn/';
+const HOME_URL = 'about:blank';
 const DEFAULT_BOOKMARKS: Bookmark[] = [
   { id: 'default:blog', title: 'Blog', url: 'https://blog.dasb.cn/' },
   { id: 'default:cs', title: 'CS1.6', url: 'https://cs.dasb.cn/' },
@@ -60,7 +60,7 @@ function saveBookmarks(bm: Bookmark[]) {
 
 export const Browser: React.FC<AppProps> = (_props) => {
   const [url, setUrl] = useState(HOME_URL);
-  const [inputUrl, setInputUrl] = useState(HOME_URL);
+  const [inputUrl, setInputUrl] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(false);
   const [bookmarks, setBookmarks] = useState<Bookmark[]>(() => loadBookmarks());
@@ -93,7 +93,7 @@ export const Browser: React.FC<AppProps> = (_props) => {
 
   useEffect(() => {
     const handler = (event: MessageEvent) => {
-      if (event.data?.__pageosBrowserNavigate) navigate(String(event.data.__pageosBrowserNavigate));
+      if (event.source === iframeRef.current?.contentWindow && event.data?.__pageosBrowserNavigate) navigate(String(event.data.__pageosBrowserNavigate));
     };
     window.addEventListener('message', handler);
     return () => window.removeEventListener('message', handler);
@@ -158,12 +158,12 @@ export const Browser: React.FC<AppProps> = (_props) => {
           style={{ padding: 4, background: 'transparent', border: 'none', cursor: 'pointer', color: 'var(--win-text)' }}>
           <RefreshCw size={14} />
         </button>
-        <button onClick={() => navigate(HOME_URL)}
-          title="主页（Blog）"
+        <button onClick={() => { setUrl(HOME_URL); setInputUrl(''); setProxyHtml(''); setError(false); }}
+          title="主页"
           style={{ padding: 4, background: 'transparent', border: 'none', cursor: 'pointer', color: 'var(--win-text)' }}>
           <Home size={16} />
         </button>
-        <button onClick={() => { const next = !compatMode; setCompatMode(next); setError(false); if (!next) { setProxyHtml(''); setLoading(true); } else loadProxy(url); }}
+        <button onClick={() => { const next = !compatMode; setCompatMode(next); setError(false); if (!next) { setProxyHtml(''); setLoading(true); } else if (url !== HOME_URL) loadProxy(url); }}
           title={compatMode ? '当前为兼容模式：通过 PageOS 代理渲染页面' : '当前为直连模式：使用 iframe 直接访问'}
           style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '4px 8px', background: compatMode ? 'rgba(22,163,74,0.14)' : 'transparent', border: '1px solid var(--win-surface-stroke)', cursor: 'pointer', color: 'var(--win-text)', borderRadius: 5, fontSize: 12 }}>
           <ShieldCheck size={13} />{compatMode ? '兼容' : '直连'}
@@ -185,7 +185,7 @@ export const Browser: React.FC<AppProps> = (_props) => {
             style={{ flex: 1, border: 'none', background: 'transparent', outline: 'none', fontSize: 13, color: 'var(--win-text)' }}
           />
         </form>
-        <button onClick={toggleBookmark}
+        <button onClick={toggleBookmark} disabled={url === HOME_URL}
           title={isBookmarked ? '取消收藏' : '添加收藏'}
           style={{ padding: 4, background: 'transparent', border: 'none', cursor: 'pointer', color: isBookmarked ? '#f7a800' : 'var(--win-text)' }}>
           {isBookmarked ? <Star size={14} fill="#f7a800" /> : <StarOff size={14} />}
@@ -195,7 +195,7 @@ export const Browser: React.FC<AppProps> = (_props) => {
           style={{ padding: '4px 8px', background: showBmPanel ? 'rgba(0,120,212,0.15)' : 'transparent', border: 'none', cursor: 'pointer', color: 'var(--win-text)', borderRadius: 4, fontSize: 12 }}>
           ★ 收藏夹
         </button>
-        <button onClick={() => window.open(url, '_blank')}
+        <button onClick={() => window.open(url, '_blank', 'noopener')} disabled={url === HOME_URL}
           title="在系统浏览器中打开"
           style={{ padding: 4, background: 'transparent', border: 'none', cursor: 'pointer', color: 'var(--win-text)' }}>
           <ExternalLink size={14} />
@@ -268,14 +268,16 @@ export const Browser: React.FC<AppProps> = (_props) => {
       )}
 
       {/* iframe */}
-      {error ? (
+      {url === HOME_URL ? (
+        <div style={{ flex: 1, display: 'grid', placeItems: 'center', color: 'var(--win-text-secondary)' }}>输入网址或打开收藏访问网页</div>
+      ) : error ? (
         <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 12, color: 'var(--win-text-secondary)' }}>
           <span style={{ fontSize: 40 }}>🚫</span>
           <div style={{ textAlign: 'center' }}>
             <div style={{ fontWeight: 500, marginBottom: 4 }}>无法加载此页面</div>
             <div style={{ fontSize: 12 }}>该网站可能禁止了嵌入显示</div>
           </div>
-          <button onClick={() => window.open(url, '_blank')} className="btn-accent">
+          <button onClick={() => window.open(url, '_blank', 'noopener')} disabled={url === HOME_URL} className="btn-accent">
             在新标签页中打开
           </button>
         </div>
@@ -296,7 +298,7 @@ export const Browser: React.FC<AppProps> = (_props) => {
           tabIndex={0}
           onLoad={() => setLoading(false)}
           onMouseDown={() => iframeRef.current?.focus()}
-          onError={() => { setCompatMode(true); loadProxy(url); }}
+          onError={() => { setError(true); setLoading(false); }}
           sandbox="allow-scripts allow-forms allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-pointer-lock allow-fullscreen"
           allow="fullscreen; gamepad; autoplay; pointer-lock"
           allowFullScreen

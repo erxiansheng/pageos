@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import type { AppProps } from '@/types/app.types';
 import { useSystemStore } from '@/store/system.store';
-import { settingsApi } from '@/api/settings.api';
+import { useAuthStore } from '@/store/auth.store';
 import { authApi } from '@/api/auth.api';
 import { syncNow } from '@/lib/syncManager';
 import {
@@ -22,18 +22,9 @@ export const Settings: React.FC<AppProps> = (_props) => {
     { key: 'about', label: '关于', icon: <Info size={16} /> },
   ];
 
-  const save = async (newSettings: typeof settings) => {
+  const save = (newSettings: typeof settings) => {
     setSettings(newSettings);
-    try {
-      const ok = await settingsApi.set(newSettings);
-      if (ok) {
-        addNotification({ title: '设置已保存', body: '更改已应用', type: 'info' });
-      } else {
-        addNotification({ title: '保存失败', body: '无法写入服务器', type: 'warning' });
-      }
-    } catch {
-      addNotification({ title: '保存失败', body: '无法写入服务器', type: 'warning' });
-    }
+    addNotification({ title: '设置已保存到本机', type: 'info' });
   };
 
   return (
@@ -204,6 +195,7 @@ const AISection: React.FC<{ settings: any; onSave: (s: any) => void }> = ({ sett
 const NetworkSection: React.FC<{ settings: any; onSave: (s: any) => void }> = ({ settings, onSave }) => {
   const [interval, setIntervalSec] = useState<number>(settings.syncIntervalSec ?? 30);
   const lastSyncAt = useSystemStore((s) => s.lastSyncAt);
+  const { isAuthenticated, openLogin } = useAuthStore();
   const [syncing, setSyncing] = useState(false);
 
   const apply = () => {
@@ -222,9 +214,7 @@ const NetworkSection: React.FC<{ settings: any; onSave: (s: any) => void }> = ({
       <h2 style={{ marginBottom: 20, fontSize: 18, fontWeight: 600 }}>网络与同步</h2>
 
       <div style={{ marginBottom: 20, padding: 14, borderRadius: 8, background: 'rgba(0,120,212,0.06)', border: '1px solid rgba(0,120,212,0.18)', fontSize: 13, lineHeight: 1.6 }}>
-        开机时会将文件索引加载到本地 IndexedDB，以加快启动。
-        运行期间会按下面设定的间隔静默同步与服务器的差异；
-        同步成功不提示，同步失败会在右下角推送通知。
+        文件保存在浏览器的 IndexedDB 中。登录后可在设备之间同步 PageOS 文件和系统偏好。
       </div>
 
       <label style={{ display: 'block', marginBottom: 4, fontSize: 13, fontWeight: 500 }}>
@@ -244,8 +234,8 @@ const NetworkSection: React.FC<{ settings: any; onSave: (s: any) => void }> = ({
       </div>
 
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 16 }}>
-        <button className="app-toolbar-btn primary" onClick={triggerSync} disabled={syncing}>
-          {syncing ? '同步中…' : '立即同步'}
+        <button className="app-toolbar-btn primary" onClick={isAuthenticated ? triggerSync : openLogin} disabled={syncing}>
+          {!isAuthenticated ? '登录云端同步' : syncing ? '同步中…' : '立即同步'}
         </button>
         <span style={{ fontSize: 12, color: 'var(--win-text-secondary)' }}>
           {lastSyncAt ? `上次同步：${new Date(lastSyncAt).toLocaleString('zh-CN')}` : '尚未进行同步'}
@@ -253,7 +243,7 @@ const NetworkSection: React.FC<{ settings: any; onSave: (s: any) => void }> = ({
       </div>
 
       <div style={{ fontSize: 12, color: 'var(--win-text-secondary)' }}>
-        提示：如果有多个设备同时编辑同一个文件，以服务器的最后一次保存为准。
+        如果多台设备同时编辑同一个文件，发现版本冲突时会保留本机编辑并通知你。
       </div>
     </div>
   );
@@ -261,6 +251,7 @@ const NetworkSection: React.FC<{ settings: any; onSave: (s: any) => void }> = ({
 
 /* ── Security Section ── */
 const SecuritySection: React.FC = () => {
+  const { isAuthenticated, openLogin } = useAuthStore();
   const [current, setCurrent] = useState('');
   const [newPw, setNewPw] = useState('');
   const [confirm, setConfirm] = useState('');
@@ -268,13 +259,13 @@ const SecuritySection: React.FC = () => {
   const { addNotification } = useSystemStore();
 
   const changePassword = async () => {
-    if (!newPw) { setMsg('请输入新密码'); return; }
+    if (newPw.length < 8) { setMsg('请输入至少 8 位的新密码'); return; }
     if (newPw !== confirm) { setMsg('两次密码不一致'); return; }
     try {
       // Verify current password first
       const res = await authApi.login(current);
       if (!res.ok) { setMsg('当前密码错误'); return; }
-      await authApi.setPassword(newPw);
+      if (!(await authApi.setPassword(newPw)).ok) { setMsg('修改失败，请重试'); return; }
       addNotification({ title: '密码已更改', body: '新密码已生效', type: 'info' });
       setCurrent(''); setNewPw(''); setConfirm(''); setMsg('');
     } catch {
@@ -285,6 +276,7 @@ const SecuritySection: React.FC = () => {
   return (
     <div>
       <h2 style={{ marginBottom: 20, fontSize: 18, fontWeight: 600 }}>安全</h2>
+      {!isAuthenticated ? <button className="btn-accent" onClick={openLogin}>登录云端同步</button> : <>
       <h3 style={{ marginBottom: 14, fontSize: 14, fontWeight: 600 }}>更改密码</h3>
 
       <label style={{ display: 'block', marginBottom: 4, fontSize: 13 }}>当前密码</label>
@@ -302,6 +294,7 @@ const SecuritySection: React.FC = () => {
       {msg && <div style={{ color: '#f47174', marginBottom: 12, fontSize: 13 }}>{msg}</div>}
 
       <button className="btn-accent" onClick={changePassword}>更改密码</button>
+      </>}
     </div>
   );
 };

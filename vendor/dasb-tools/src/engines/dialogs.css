@@ -1,0 +1,50 @@
+.editor-dialog {
+  width: min(440px, calc(100vw - 32px));
+  color: #263550;
+  background: #fff;
+  border: 1px solid #d7dfec;
+  border-radius: 12px;
+  padding: 24px;
+  box-shadow: 0 20px 80px #10192f55;
+}
+.editor-dialog h2 {
+  font-size: 17px;
+  margin: 0 0 22px;
+}
+.editor-dialog form > label {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 14px;
+  margin: 15px 0;
+  font-size: 12px;
+}
+.editor-dialog input:not([type="checkbox"]),
+.editor-dialog select {
+  width: 200px;
+  padding: 8px;
+  border: 1px solid #d7dfec;
+  border-radius: 5px;
+  background: #fff;
+  color: #263550;
+}
+.editor-dialog input[type="checkbox"] {
+  accent-color: var(--accent);
+}
+.editor-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  border-top: 1px solid #edf0f6;
+  margin-top: 22px;
+  padding-top: 18px;
+}
+.editor-dialog-actions button {
+  padding: 8px 18px;
+  font-size: 12px;
+}
+.editor-dialog-actions button[type="submit"] {
+  background: var(--accent);
+  color: white;
+  border-color: var(--accent);
+}

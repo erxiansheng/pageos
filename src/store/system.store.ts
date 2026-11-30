@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { persist } from 'zustand/middleware';
 
 export interface SystemSettings {
   theme: 'light' | 'dark';
@@ -31,6 +32,7 @@ const defaultSettings: SystemSettings = {
 
 interface SystemStore {
   settings: SystemSettings;
+  settingsDirty: boolean;
   isLoaded: boolean;
   notifications: Notification[];
   /** Timestamp (ms) of the last successful background sync. */
@@ -49,14 +51,15 @@ export interface Notification {
   duration?: number;
 }
 
-export const useSystemStore = create<SystemStore>((set, get) => ({
+export const useSystemStore = create<SystemStore>()(persist((set, get) => ({
   settings: defaultSettings,
+  settingsDirty: false,
   isLoaded: false,
   notifications: [],
   lastSyncAt: null,
 
   setSettings: (patch) =>
-    set((s) => ({ settings: { ...s.settings, ...patch } })),
+    set((s) => ({ settings: { ...s.settings, ...patch }, settingsDirty: true })),
 
   setLoaded: (val) => set({ isLoaded: val }),
 
@@ -72,4 +75,11 @@ export const useSystemStore = create<SystemStore>((set, get) => ({
 
   removeNotification: (id) =>
     set((s) => ({ notifications: s.notifications.filter((n) => n.id !== id) })),
+}), {
+  name: 'pageos:system-settings',
+  partialize: state => ({ settings: state.settings, settingsDirty: state.settingsDirty, lastSyncAt: state.lastSyncAt }),
+  merge: (stored, current) => {
+    const cached = stored as Partial<SystemStore> | undefined;
+    return { ...current, ...cached, settings: { ...current.settings, ...cached?.settings } };
+  },
 }));

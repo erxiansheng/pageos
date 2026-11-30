@@ -1,4 +1,4 @@
-﻿import type { EventContext } from '@cloudflare/workers-types';
+import type { EventContext } from '@cloudflare/workers-types';
 import { requireAuth, jsonResponse } from '../_middleware';
 
 interface Env {
@@ -19,7 +19,9 @@ export const onRequest: (ctx: EventContext<Env, string, unknown>) => Promise<Res
     let body: Record<string, unknown>;
     try { body = await request.json(); } catch { return jsonResponse({ ok: false, error: 'Invalid JSON' }, { status: 400 }); }
 
-    await kv.put('settings:system', JSON.stringify(body));
+    const stored = await kv.get('settings:system');
+    const previous = stored ? JSON.parse(stored) : {};
+    await kv.put('settings:system', JSON.stringify({ ...previous, ...body }));
     return jsonResponse({ ok: true });
   }
 

@@ -4,17 +4,22 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "tsc -b && vite build",
+    "dev": "npm run build && vite preview --host 127.0.0.1",
+    "dev:desktop": "vite",
+    "build": "npm run build:app && npm run build:tools && npm run build:models && node scripts/assemble-pageos.mjs",
     "lint": "eslint .",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "build:app": "tsc -b && vite build",
+    "build:tools": "node scripts/build-tools.mjs",
+    "build:models": "node scripts/prepare-models.mjs"
   },
   "dependencies": {
-    "@monaco-editor/react": "^4.7.0",
     "@tailwindcss/vite": "^4.2.4",
+    "ace-builds": "1.45.2",
+    "dompurify": "3.5.0",
+    "html-docx-js": "0.3.1",
     "lucide-react": "^1.8.0",
     "mammoth": "^1.12.0",
-    "monaco-editor": "^0.55.1",
     "react": "^19.2.5",
     "react-dom": "^19.2.5",
     "tailwindcss": "^4.2.4",

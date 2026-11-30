@@ -1,0 +1,7 @@
+{
+  "office": { "repository": "https://github.com/ranuts/document.git", "commit": "d1c9b03263aabe14789297f5c717fefff2fe4f0d", "license": "AGPL-3.0" },
+  "pdf": { "repository": "https://github.com/alam00000/bentopdf.git", "commit": "18c4aac8bce50cd449982d65b08f7f7abbd0e2cf", "license": "AGPL-3.0-only" },
+  "api": { "repository": "https://github.com/hoppscotch/hoppscotch.git", "commit": "55908a76a1d0555c9bbb5d74244c14173df95b06", "license": "MIT" },
+  "mindmap": { "repository": "https://github.com/wanglin2/mind-map.git", "commit": "e8e5ef9c41bc13ca7b13084e078123adff002242", "license": "MIT", "vendored": "vendor/mindmap" },
+  "image": { "repository": "https://github.com/koneb71/pikado.git", "commit": "b0ead2f47a6de0262d826007ae5605c145f0689a", "license": "MIT", "vendored": "vendor/pikado" }
+}

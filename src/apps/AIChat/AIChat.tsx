@@ -2,19 +2,30 @@ import React, { useState, useRef, useEffect, useCallback } from 'react';
 import type { AppProps } from '@/types/app.types';
 import { aiApi, type ChatMessage } from '@/api/ai.api';
 import { useSystemStore } from '@/store/system.store';
-import { settingsApi } from '@/api/settings.api';
+import { useAuthStore } from '@/store/auth.store';
 import { Send, Bot, Trash2, Settings } from 'lucide-react';
 
-export const AIChat: React.FC<AppProps> = (_props) => {
-  const [messages, setMessages] = useState<ChatMessage[]>([
-    { role: 'system', content: 'You are a helpful assistant built into PageOS. Respond in Chinese by default. You can help with file management, coding, analysis, and general questions.' },
-  ]);
+const CHAT_KEY = 'pageos:assistant-chat';
+const greeting: ChatMessage = { role: 'system', content: 'You are a helpful assistant. Respond in Chinese by default.' };
+
+function savedChat(): ChatMessage[] {
+  try { return JSON.parse(localStorage.getItem(CHAT_KEY) ?? 'null') ?? [greeting]; }
+  catch { return [greeting]; }
+}
+
+export const AIChat: React.FC<AppProps> = () => {
+  const [messages, setMessages] = useState<ChatMessage[]>(savedChat);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [streaming, setStreaming] = useState('');
   const [showConfig, setShowConfig] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
   const { settings, addNotification } = useSystemStore();
+  const { isAuthenticated, openLogin } = useAuthStore();
+
+  useEffect(() => {
+    try { localStorage.setItem(CHAT_KEY, JSON.stringify(messages)); } catch { /* Browser storage is unavailable. */ }
+  }, [messages]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -24,6 +35,7 @@ export const AIChat: React.FC<AppProps> = (_props) => {
 
   const send = useCallback(async () => {
     if (!input.trim() || loading) return;
+    if (!isAuthenticated) { openLogin(); return; }
     if (!settings.aiApiKey) {
       setShowConfig(true);
       addNotification({ title: 'AI 未配置', body: '请先在此处或系统设置中配置 API Key', type: 'warning' });
@@ -39,7 +51,7 @@ export const AIChat: React.FC<AppProps> = (_props) => {
 
     try {
       let full = '';
-      for await (const chunk of aiApi.chatStream(updated)) {
+      for await (const chunk of aiApi.chatStream(updated, settings)) {
         full += chunk;
         setStreaming(full);
       }
@@ -52,7 +64,7 @@ export const AIChat: React.FC<AppProps> = (_props) => {
       setLoading(false);
       setStreaming('');
     }
-  }, [input, loading, messages, settings.aiApiKey]);
+  }, [input, loading, messages, settings, isAuthenticated, openLogin, addNotification]);
 
   if (showConfig || !settings.aiApiKey) {
     return <AIConfig onBack={() => setShowConfig(false)} />;
@@ -172,19 +184,10 @@ export const AIChat: React.FC<AppProps> = (_props) => {
 const AIConfig: React.FC<{ onBack: () => void }> = ({ onBack }) => {
   const { settings, setSettings, addNotification } = useSystemStore();
   const [form, setForm] = useState({ ...settings });
-  const [saving, setSaving] = useState(false);
-
-  const save = async () => {
-    setSaving(true);
+  const save = () => {
     setSettings(form);
-    const ok = await settingsApi.set(form);
-    setSaving(false);
-    if (ok) {
-      addNotification({ title: 'AI 设置已保存', type: 'success' });
-      onBack();
-    } else {
-      addNotification({ title: '保存失败', body: '无法写入服务器', type: 'error' });
-    }
+    addNotification({ title: 'AI 设置已保存到本机', type: 'success' });
+    onBack();
   };
 
   return (
@@ -225,8 +228,8 @@ const AIConfig: React.FC<{ onBack: () => void }> = ({ onBack }) => {
       )}
 
       <div style={{ display: 'flex', gap: 8, marginTop: 16 }}>
-        <button className="btn-accent" onClick={save} disabled={saving}>
-          {saving ? '保存中…' : '保存配置'}
+        <button className="btn-accent" onClick={save}>
+          保存配置
         </button>
         <button onClick={onBack} style={{ padding: '6px 16px', borderRadius: 4, border: '1px solid var(--win-surface-stroke)', background: 'transparent', cursor: 'pointer', color: 'var(--win-text)', fontSize: 14 }}>取消</button>
       </div>

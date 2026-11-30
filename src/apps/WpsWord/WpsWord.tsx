@@ -1,4 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import DOMPurify from 'dompurify';
+import htmlDocxUrl from 'html-docx-js/dist/html-docx.js?url';
 import mammoth from 'mammoth/mammoth.browser';
 import type { AppProps } from '@/types/app.types';
 import { fsApi } from '@/api/fs.api';
@@ -23,7 +25,7 @@ async function loadHtmlDocx(): Promise<HtmlDocxRuntime> {
   if (existing) return existing;
   await new Promise<void>((resolve, reject) => {
     const script = document.createElement('script');
-    script.src = 'https://cdn.jsdelivr.net/npm/html-docx-js@0.3.1/dist/html-docx.js';
+    script.src = htmlDocxUrl;
     script.onload = () => resolve();
     script.onerror = () => reject(new Error('无法加载 docx 生成器'));
     document.head.appendChild(script);
@@ -104,7 +106,7 @@ export const WpsWord: React.FC<AppProps> = ({ initialFile }) => {
     loadHtml(initialFile?.content, initialFile?.name, initialFile?.mimeType)
       .then((html) => {
         if (!alive || !editorRef.current) return;
-        editorRef.current.innerHTML = html;
+        editorRef.current.innerHTML = DOMPurify.sanitize(html);
         setModified(false);
       })
       .catch(() => {
@@ -174,10 +176,10 @@ export const WpsWord: React.FC<AppProps> = ({ initialFile }) => {
     try {
       if (/\.docx$/i.test(file.name)) {
         const result = await mammoth.convertToHtml({ arrayBuffer: await file.arrayBuffer() });
-        editorRef.current.innerHTML = result.value || '<p><br></p>';
+        editorRef.current.innerHTML = DOMPurify.sanitize(result.value) || '<p><br></p>';
       } else {
         const text = await file.text();
-        editorRef.current.innerHTML = /<\w+[^>]*>/.test(text) ? text : plainTextToHtml(text);
+        editorRef.current.innerHTML = DOMPurify.sanitize(/<\w+[^>]*>/.test(text) ? text : plainTextToHtml(text));
       }
       setFileMeta(null);
       setModified(true);

@@ -1,228 +1,35 @@
 # PageOS
 
-PageOS 是一个运行在浏览器里的云桌面系统。它使用 React + TypeScript + Vite 构建前端，通过 Pages Functions 和 KV 存储提供登录、文件系统、设置同步、AI 代理等后端能力，适合部署成个人云桌面、在线办公演示站或轻量级 Web OS 项目。
+PageOS 是一个在浏览器中运行的本地桌面。打开即可使用文件管理、Office、代码编辑器和办公工具。文件保存在当前站点的 IndexedDB 中，系统偏好保存在浏览器中。在开始菜单或设置中登录后，可选择跨设备同步 PageOS 文件与系统偏好。
 
-> B 站作者主页：https://space.bilibili.com/305679133
+## 在本机运行
 
-## 功能特性
+需要 Node.js 24、npm、Git 和 curl。首轮构建会从锁定的上游版本获取编辑器和语音模型。后续构建可复用已下载的资源。
 
-- 桌面、开始菜单、任务栏、窗口管理、系统托盘。
-- 登录鉴权、首次运行设置密码、修改密码、会话管理。
-- 云文件系统：桌面、文档、图片、音乐、视频、下载、回收站。
-- 文件管理器：新建、上传、复制、剪切、粘贴、重命名、删除、拖拽移动。
-- 我的电脑：KV 云盘容量统计、KV 键查看与管理。
-- WPS 文字：富文本编辑、云端保存、导入文档、导出 docx、打印。
-- WPS 表格：单元格编辑、公式、样式、复制粘贴、多选批量格式设置、xlsx 导入导出。
-- VS Code 风格编辑器：文件树、代码编辑、文件交互。
-- 云笔记、云音乐、图片查看器、记事本、计算器、终端、AI 助手、浏览器。
-- 独立网页应用：街机游戏厅、CS1.6、星际猎手。
-
-## 技术栈
-
-- 前端：React 19、TypeScript、Vite 8、TailwindCSS 4。
-- 状态管理：Zustand。
-- 图标：lucide-react。
-- 编辑器：Monaco Editor。
-- Office 能力：xlsx、mammoth、html-docx-js。
-- 后端：Pages Functions。
-- 存储：KV，绑定变量名为 `PAGE_OS_KV`。
-
-## 项目结构
-
-```text
-pageos/
-├── functions/              # Pages Functions API
-│   └── api/
-│       ├── ai/             # AI 流式代理
-│       ├── auth/           # 登录、登出、设置密码、验证
-│       ├── fs/             # 云文件系统 CRUD / KV 管理
-│       └── settings/       # 系统设置
-├── public/                 # 静态资源
-├── src/
-│   ├── api/                # 前端 API 封装
-│   ├── apps/               # 桌面应用
-│   ├── components/         # 桌面、窗口、任务栏、开始菜单等组件
-│   ├── hooks/              # 通用 hooks
-│   ├── lib/                # 文件、同步、剪贴板等工具
-│   ├── store/              # Zustand stores
-│   └── types/              # 类型声明
-├── DEPLOY.md               # EdgeOne Pages 部署补充说明
-├── package.json
-├── vite.config.ts
-└── wrangler.toml
-```
-
-## 本地开发
-
-### 环境要求
-
-- Node.js 18 或更高版本。
-- npm。
-
-### 安装依赖
-
-```bash
-npm install
-```
-
-### 启动开发服务器
-
-```bash
-npm run dev
-```
-
-默认访问地址为 `http://localhost:5173/`。
-
-### 生产构建
-
-```bash
+```sh
+npm ci
 npm run build
+npm run preview -- --host 127.0.0.1
 ```
 
-构建产物会输出到 `dist/`。
+访问终端显示的本机地址。执行 `npm run dev` 可一次完成构建和本机预览。`npm run dev:desktop` 提供桌面壳热更新。完整工具和离线行为请在生产构建预览中验证。
 
-### 预览构建产物
+## 应用与文件
 
-```bash
-npm run preview
-```
+- 开始菜单按图像、文档、音频、视频、开发、实用工具列出 `dasb-tools` 的全部 30 项工作。Office 在文档组提供文字和表格两个独立入口，使用站内打包的 ONLYOFFICE 编辑器。原有 `.wpsdoc`、`.wpsxls` 和旧版内部序列化文件可继续打开。
+- Ace 代码编辑器支持 PageOS 的文件夹与多标签编辑，输入自动写入本机文件。代码编辑器和语法模式随应用打包。
+- 在 Office 中点击「保存到 PageOS 文档」可把当前文件放入 PageOS 的「文档」目录。其它工具可以使用各自的项目保存和导出功能，导出的文件可从文件管理器导入 PageOS。
+- 应用图标与原始来源见 [应用图标及许可](public/app-icons/README.md)。Office、PDF 和其余第三方组件的许可及对应源码入口随构建发布在 `/source.html`。
+- 原桌面的在线游戏入口保存在浏览器收藏夹。浏览器、接口调试、远程终端和在线 AI 根据用户操作主动联网。
 
-### 代码检查
+## 离线与同步
 
-```bash
-npm run lint
-```
+使用本机地址时，关闭互联网连接也能从本机服务打开完整工具。线上首次访问后，Service Worker 会缓存桌面和已加载的资源。可在工具窗口点击「缓存离线资源」预先下载相应的编辑器、模型或字体。语音识别和摘要模型随构建同源交付，体积较大。
 
-## 部署到腾讯 EdgeOne Pages
+文件、工具工作区和应用偏好绑定到站点地址及浏览器配置。请使用工具的项目导出或 PageOS 文件下载功能备份重要数据。登录后的同步范围是 PageOS 文件系统和系统偏好。各工具自己的工作区、备份与 AI 密钥仍保存在该浏览器，导入 PageOS 文件系统的文件可加入同步。文件超过云端单条记录限制时仍可保存在本机。同步检测到版本分歧时会保留本机编辑并提示。
 
-PageOS 推荐部署到腾讯 EdgeOne Pages，并绑定 EdgeOne KV 作为云文件系统和登录数据存储。
+现有同步密码继续适用。新部署可以按 [部署说明](DEPLOY.md) 设置云端同步。静态预览和未绑定后端的部署会正常提供本地桌面。
 
-### 1. 准备代码仓库
+## 源码
 
-将项目推送到 GitHub、GitLab、Gitee 或其他 EdgeOne Pages 支持的 Git 仓库。
-
-```bash
-git clone <your-repo-url>
-cd pageos
-npm install
-npm run build
-```
-
-确认本地构建成功后再部署。
-
-### 2. 创建 EdgeOne Pages 应用
-
-1. 登录腾讯云 EdgeOne 控制台。
-2. 进入 Pages，创建新应用。
-3. 选择连接 Git 仓库。
-4. 使用以下构建配置：
-
-| 配置项 | 值 |
-| --- | --- |
-| 构建命令 | `npm run build` |
-| 输出目录 | `dist` |
-| Node.js 版本 | `18` 或更高 |
-
-EdgeOne Pages 会自动识别 `functions/` 目录，并把其中的接口部署为 Pages Functions。
-
-### 3. 创建 KV 命名空间
-
-1. 在 EdgeOne 控制台进入 KV 存储。
-2. 新建一个 KV 命名空间。
-3. 命名可以自定义，例如 `PAGE_OS_KV`。
-4. 记录命名空间信息，稍后绑定到 Pages 应用。
-
-### 4. 绑定 KV 到 Pages Functions
-
-进入 Pages 应用设置，找到函数或环境变量相关配置，添加 KV 绑定：
-
-| Binding 变量名 | KV 命名空间 |
-| --- | --- |
-| `PAGE_OS_KV` | 选择刚创建的 KV 命名空间 |
-
-变量名必须是 `PAGE_OS_KV`，代码会通过这个绑定读取和写入系统数据。
-
-保存配置后重新部署应用。
-
-### 5. 首次访问并设置密码
-
-部署完成后打开 Pages 域名：
-
-1. 进入 PageOS 启动画面。
-2. 系统检测到 KV 中没有密码时，会进入首次设置密码流程。
-3. 设置密码后即可登录桌面。
-
-密码哈希、会话、文件、设置都会保存在 KV 中。
-
-### 6. 配置 AI 助手
-
-登录后打开设置里的 AI 设置，根据你的模型服务填写参数：
-
-| 提供商 | 需要配置 |
-| --- | --- |
-| OpenAI 兼容接口 | Base URL、API Key、模型名 |
-| OpenAI 官方 | API Key、模型名 |
-| Cloudflare AI | API Token、Account ID、模型名 |
-| Google Gemini | API Key、模型名 |
-
-AI 配置保存在 KV 中，不需要写入前端源码。
-
-## 使用 wrangler 部署到 Cloudflare Pages
-
-项目也保留了 `wrangler.toml`，如果你希望部署到 Cloudflare Pages，可以参考下面流程：
-
-1. 创建 Cloudflare KV 命名空间。
-2. 将命名空间 ID 填入 `wrangler.toml`：
-
-```toml
-[[kv_namespaces]]
-binding = "PAGE_OS_KV"
-id = "YOUR_KV_NAMESPACE_ID"
-preview_id = "YOUR_KV_PREVIEW_NAMESPACE_ID"
-```
-
-3. 构建项目：
-
-```bash
-npm run build
-```
-
-4. 部署 `dist/`，并确保 Pages Functions 可以绑定 `PAGE_OS_KV`。
-
-不同平台的 Pages Functions 配置界面可能略有差异，核心要求都是：输出目录为 `dist`，函数目录为 `functions`，KV Binding 名为 `PAGE_OS_KV`。
-
-## 常见问题
-
-### 登录页提示 KV 未绑定
-
-检查 Pages 项目的 KV 绑定变量名是否为 `PAGE_OS_KV`。修改后需要重新部署。
-
-### 忘记登录密码怎么办
-
-进入 KV 控制台，删除 `auth:password_hash`，然后刷新站点重新设置密码。也可以删除 `auth:session:*` 清理旧会话。
-
-### 文件或设置没有保存
-
-确认 KV 命名空间已绑定，并且 Functions 接口没有返回 401、500 或绑定缺失错误。
-
-### WPS 文字保存后再次打开为空
-
-云端保存使用 PageOS 内部 `.wpsdoc` 格式保存正文；需要外部 Word 文件时请使用“导出 docx”。旧版本生成的 docx 如果重新解析为空，可以复制内容后重新保存为 `.wpsdoc`。
-
-### AI 助手没有响应
-
-检查设置里的 API Key、Base URL、模型名是否正确，并确认你的模型服务允许从 Pages Functions 访问。
-
-## 开源说明
-
-欢迎 fork、二次开发和提交 Pull Request。建议提交前运行：
-
-```bash
-npm run build
-```
-
-如果你计划公开部署，请不要把任何真实 API Key、KV ID、密码或私有配置提交到仓库。
-
-## License
-
-当前仓库未附带许可证文件。开源前建议根据你的发布意图添加合适的许可证，例如 MIT、Apache-2.0 或 GPL 系列。
+`vendor/dasb-tools` 包含在 PageOS 中构建使用的工具源码，基线为 `dc68abefb9ece81eb2e6e57f6e8817209cbd76ae`。构建脚本保留其上游版本锁和依赖许可。本仓库不提交生成的编辑器产物或模型权重。

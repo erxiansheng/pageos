@@ -6,6 +6,8 @@ export interface AppDefinition {
   name: string;
   icon: React.ReactNode;
   component: ComponentType<AppProps>;
+  category?: string;
+  searchTerms?: string;
   defaultWidth: number;
   defaultHeight: number;
   minWidth?: number;

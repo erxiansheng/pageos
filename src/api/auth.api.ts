@@ -26,11 +26,11 @@ export const authApi = {
     }
   },
 
-  async setPassword(password: string): Promise<{ ok: boolean; error?: string }> {
+  async setPassword(password: string, setupKey?: string): Promise<{ ok: boolean; error?: string }> {
     const res = await fetch('/api/auth/set-password', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ password }),
+      body: JSON.stringify({ password, setupKey }),
       credentials: 'include',
     });
     return res.json();

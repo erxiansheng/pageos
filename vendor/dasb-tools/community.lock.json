@@ -1,0 +1,122 @@
+{
+  "excalidraw": {
+    "repository": "https://github.com/excalidraw/excalidraw.git",
+    "commit": "82d5847e57dcb6fb5982833ea9ec2137fe0b2bd5",
+    "license": "MIT"
+  },
+  "svg": {
+    "repository": "https://github.com/SVG-Edit/svgedit.git",
+    "commit": "c44f061d2f9a626d2771cc931298af5a45522d87",
+    "license": "MIT"
+  },
+  "squoosh": {
+    "repository": "https://github.com/GoogleChromeLabs/squoosh.git",
+    "commit": "e8d35e0fb66eb16eff6fe8fc773eabcbb7128de3",
+    "license": "Apache-2.0"
+  },
+  "wiki": {
+    "repository": "https://github.com/Jermolene/TiddlyWiki5.git",
+    "commit": "4215a9154d2b56721c8415f2f7f0b0aa6f655cd4",
+    "license": "BSD-3-Clause"
+  },
+  "ocr": {
+    "repository": "https://github.com/scribeocr/scribeocr.git",
+    "commit": "80ef03b13e7e9b204dd930a8b7593630b3a6ca3d",
+    "license": "AGPL-3.0"
+  },
+  "audiomass": {
+    "repository": "https://github.com/pkalogiros/AudioMass.git",
+    "commit": "21f5ee1362a47be6f0dbe6e4969a15e43d21b044",
+    "license": "MIT"
+  },
+  "multitrack": {
+    "repository": "https://github.com/naomiaro/waveform-playlist.git",
+    "commit": "cd8186bd81b2aff15cee6b0670dcb17c2f794fc1",
+    "license": "MIT"
+  },
+  "speech": {
+    "repository": "https://github.com/huggingface/transformers.js-examples.git",
+    "commit": "204b0948e88cd2bdc046316e78b754359653caea",
+    "license": "Apache-2.0"
+  },
+  "midi": {
+    "repository": "https://github.com/ryohey/signal.git",
+    "commit": "dc5e0313c1b1fd279c3f65b505f177532bd113ab",
+    "license": "MIT; A320U soundfont GPL-2.0"
+  },
+  "tags": {
+    "repository": "https://github.com/egoroof/browser-id3-writer.git",
+    "commit": "7775275a944aac74a91707b3d14fad910cd69c59",
+    "license": "MIT"
+  },
+  "converter": {
+    "repository": "https://github.com/ffmpegwasm/ffmpeg.wasm.git",
+    "commit": "f876f907c7e9b9bf51d4ed0b913a855a63ae63fc",
+    "license": "MIT; FFmpeg core GPL-2.0"
+  },
+  "videoeditor": {
+    "repository": "https://github.com/diffusionstudio/core.git",
+    "commit": "4e784a7136b3b08e7b9b0c69504085897bf18647",
+    "license": "MPL-2.0"
+  },
+  "player": {
+    "repository": "https://github.com/videojs/video.js.git",
+    "commit": "a877317fc294af27947e77cb05c62e70548e7151",
+    "license": "Apache-2.0"
+  },
+  "subtitles": {
+    "repository": "https://github.com/gsantiago/subtitle.js.git",
+    "commit": "e4c7ad0427dd102619a09378e69cfdcd831a7582",
+    "license": "MIT"
+  },
+  "animation": {
+    "repository": "https://github.com/piskelapp/piskel.git",
+    "commit": "8624c94c0c23555fb3c75f4cf18eaf39c58e794b",
+    "license": "Apache-2.0"
+  },
+  "cyberchef": {
+    "repository": "https://github.com/gchq/CyberChef.git",
+    "commit": "d4d96c6c3d2597fef836d81bfc04617d97c681a5",
+    "release": {
+      "tag": "v11.5.0",
+      "url": "https://github.com/gchq/CyberChef/releases/download/v11.5.0/CyberChef_8cd426dd4f40f1423912d5fad91b578a86a65112.zip"
+    },
+    "license": "Apache-2.0",
+    "runtimeCommit": "8cd426dd4f40f1423912d5fad91b578a86a65112"
+  },
+  "regex": {
+    "repository": "https://github.com/CJex/regulex.git",
+    "commit": "1d0995b70641bdd0f804ae30089d6b792ad59c94",
+    "license": "MIT"
+  },
+  "wasm": {
+    "repository": "https://github.com/WebAssembly/wabt.git",
+    "commit": "4fbd7198c766e3d450edfe3847ff6f45f360e078",
+    "license": "Apache-2.0"
+  },
+  "ittools": {
+    "repository": "https://github.com/CorentinTh/it-tools.git",
+    "commit": "d505845f918e946ec300af7b36efc107e2f66e9e",
+    "license": "GPL-3.0"
+  },
+  "archive": {
+    "repository": "https://github.com/gildas-lormeau/zip-manager.git",
+    "commit": "3b77a599d823691cc3b7b81e0715b4655423e578",
+    "license": "MIT"
+  },
+  "encrypt": {
+    "repository": "https://github.com/sh-dv/hat.sh.git",
+    "commit": "540d3ccfd2a12b4ed96b78a776c764f899678b6c",
+    "license": "MIT"
+  },
+  "qrcode": {
+    "repository": "https://github.com/kozakdenys/qr-code-styling.git",
+    "commit": "43d41710221204858ccbd5b5065ec41d23b50544",
+    "license": "MIT"
+  },
+  "gis": {
+    "repository": "https://github.com/mbloch/mapshaper.git",
+    "commit": "b44c0fa95effac3d91526c8b62dc0de0ab88b464",
+    "license": "MPL-2.0"
+  }
+}

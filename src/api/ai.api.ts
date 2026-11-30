@@ -1,3 +1,5 @@
+import type { SystemSettings } from '@/store/system.store';
+
 export interface ChatMessage {
   role: 'user' | 'assistant' | 'system';
   content: string;
@@ -8,11 +10,19 @@ export const aiApi = {
    * Streaming chat - returns an async generator of text chunks.
    * The server proxies to the configured AI provider.
    */
-  async *chatStream(messages: ChatMessage[]): AsyncGenerator<string> {
+  async *chatStream(messages: ChatMessage[], settings: SystemSettings): AsyncGenerator<string> {
     const res = await fetch('/api/ai/chat', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ messages, stream: true }),
+      body: JSON.stringify({
+        messages,
+        stream: true,
+        provider: settings.aiProvider,
+        apiKey: settings.aiApiKey,
+        model: settings.aiModel,
+        baseUrl: settings.aiBaseUrl,
+        accountId: settings.aiAccountId,
+      }),
       credentials: 'include',
     });
 

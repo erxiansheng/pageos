@@ -4,44 +4,40 @@ import { authApi } from '@/api/auth.api';
 import { useAuthStore } from '@/store/auth.store';
 import { useSystemStore } from '@/store/system.store';
 import { fsApi } from '@/api/fs.api';
-import { appRegistry } from '@/apps/registry';
+import { appCategories, appRegistry } from '@/apps/registry';
 import { modal } from '@/components/Modal/Modal';
 import { fsBus } from '@/lib/fsBus';
-import { Search, Power, Pin } from 'lucide-react';
+import { Search, LogIn, LogOut } from 'lucide-react';
 
 interface Props {
   onClose: () => void;
 }
 
-const DEFAULT_PINNED = [
-  'file-explorer', 'notepad', 'browser', 'vscode', 'sticky-notes',
-  'arcade-hall', 'cs16', 'star-hunter',
-  'wps-word', 'wps-excel',
-  'media-player', 'image-viewer', 'ai-chat', 'terminal', 'calculator', 'settings',
-];
-
 export const StartMenu: React.FC<Props> = ({ onClose }) => {
   const [query, setQuery] = useState('');
   const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number; appId: string } | null>(null);
   const openApp = useOpenApp();
-  const logout = useAuthStore((s) => s.logout);
+  const { isAuthenticated, openLogin, logout } = useAuthStore();
   const settings = useSystemStore((s) => s.settings);
   const addNotification = useSystemStore((s) => s.addNotification);
 
-  const allApps = Object.values(appRegistry);
-  const pinnedApps = DEFAULT_PINNED.map((id) => appRegistry[id]).filter(Boolean);
-
-  const list = query
-    ? allApps.filter((a) => a.name.toLowerCase().includes(query.toLowerCase()) || a.id.includes(query.toLowerCase()))
-    : pinnedApps;
+  const keyword = query.trim().toLowerCase();
+  const apps = Object.values(appRegistry);
+  const groups = keyword ? [{
+    id: 'results', name: '搜索结果',
+    apps: apps.filter(app => [app.name, app.id, app.searchTerms].some(value => value?.toLowerCase().includes(keyword))),
+  }] : appCategories.map(category => ({
+    ...category, apps: apps.filter(app => (app.category ?? 'system') === category.id),
+  }));
 
   const handleOpen = (id: string) => { openApp(id); onClose(); };
 
-  const handleLogout = async () => {
-    if (!(await modal.confirm('确定要注销并返回登录界面？', { title: '注销', danger: true, okText: '注销' }))) return;
-    await authApi.logout();
+  const handleAccount = async () => {
+    if (!isAuthenticated) { onClose(); openLogin(); return; }
+    if (!(await modal.confirm('退出云端同步并继续使用本机数据？', { title: '退出同步', okText: '退出同步' }))) return;
     logout();
     onClose();
+    void authApi.logout().catch(() => {});
   };
 
   const sendToDesktop = async (appId: string) => {
@@ -80,7 +76,7 @@ export const StartMenu: React.FC<Props> = ({ onClose }) => {
         style={{
           position: 'fixed', bottom: 54, left: '50%',
           transform: 'translateX(-50%)',
-          width: 640, maxHeight: 600,
+          width: 'min(640px, calc(100vw - 12px))', maxHeight: 'min(650px, calc(100dvh - 64px))',
           background: 'var(--win-surface)',
           backdropFilter: 'var(--win-blur)',
           WebkitBackdropFilter: 'var(--win-blur)',
@@ -103,36 +99,28 @@ export const StartMenu: React.FC<Props> = ({ onClose }) => {
             <Search size={16} style={{ opacity: 0.6, color: 'var(--win-text)' }} />
             <input
               type="text" value={query} onChange={(e) => setQuery(e.target.value)}
-              placeholder="搜索应用、文件…" autoFocus
+              placeholder="搜索应用…" autoFocus
               style={{ flex: 1, border: 'none', background: 'transparent', color: 'var(--win-text)', fontSize: 14, outline: 'none' }}
             />
           </div>
         </div>
 
         <div style={{ padding: '4px 22px 12px', flex: 1, overflowY: 'auto' }}>
-          <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--win-text-secondary)', marginBottom: 12, display: 'flex', alignItems: 'center', gap: 6 }}>
-            <Pin size={11} />
-            {query ? `搜索结果 (${list.length})` : '固定应用'}
-          </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: 6 }}>
-            {list.map((app) => (
-              <button
-                key={app.id}
-                onClick={() => handleOpen(app.id)}
-                onContextMenu={(e) => handleAppRightClick(e, app.id)}
-                className="start-app-tile"
-                title={app.name}
-              >
-                <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 36, height: 36 }}>{app.icon}</span>
-                <span style={{ fontSize: 11, textAlign: 'center', lineHeight: '14px', color: 'var(--win-text)' }}>{app.name}</span>
-              </button>
-            ))}
-            {list.length === 0 && (
-              <div style={{ gridColumn: '1 / -1', textAlign: 'center', padding: 20, color: 'var(--win-text-secondary)', fontSize: 12 }}>
-                没有找到匹配的应用
+          {groups.map(group => (
+            <section key={group.id} style={{ marginBottom: 12 }}>
+              <h2 style={{ fontSize: 13, fontWeight: 600, color: 'var(--win-text-secondary)', marginBottom: 8 }}>{group.name}</h2>
+              <div className="start-app-grid">
+                {group.apps.map(app => (
+                  <button key={app.id} onClick={() => handleOpen(app.id)} onContextMenu={event => handleAppRightClick(event, app.id)}
+                    className="start-app-tile" title={app.name}>
+                    <span className="start-app-logo">{app.icon}</span>
+                    <span className="start-app-label">{app.name}</span>
+                  </button>
+                ))}
+                {!group.apps.length && <div style={{ gridColumn: '1 / -1', padding: 20, textAlign: 'center' }}>没有找到匹配的应用</div>}
               </div>
-            )}
-          </div>
+            </section>
+          ))}
 
           {!query && (
             <>
@@ -156,17 +144,17 @@ export const StartMenu: React.FC<Props> = ({ onClose }) => {
           background: 'rgba(0,0,0,0.04)',
           display: 'flex', justifyContent: 'space-between', alignItems: 'center',
         }}>
-          <button className="start-bottom-btn">
+          <div className="start-bottom-btn">
             <span style={{
               width: 28, height: 28, borderRadius: '50%', background: 'var(--win-accent)',
               display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'white', fontSize: 13, fontWeight: 600,
             }}>{userInitial}</span>
-            <span style={{ fontSize: 13 }}>{username}</span>
-          </button>
+            <span style={{ fontSize: 13 }}>{username} · {isAuthenticated ? '同步已开启' : '本机模式'}</span>
+          </div>
 
-          <button onClick={handleLogout} className="start-bottom-btn" title="注销">
-            <Power size={16} />
-            <span style={{ fontSize: 13 }}>注销</span>
+          <button onClick={handleAccount} className="start-bottom-btn">
+            {isAuthenticated ? <LogOut size={16} /> : <LogIn size={16} />}
+            <span style={{ fontSize: 13 }}>{isAuthenticated ? '退出同步' : '登录云端同步'}</span>
           </button>
         </div>
       </div>

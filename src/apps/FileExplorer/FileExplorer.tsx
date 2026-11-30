@@ -10,6 +10,7 @@ import { ContextMenu } from '@/components/ContextMenu/ContextMenu';
 import { modal } from '@/components/Modal/Modal';
 import { desktopClipboard } from '@/lib/desktopClipboard';
 import { useSystemStore } from '@/store/system.store';
+import { useAuthStore } from '@/store/auth.store';
 import {
   ChevronRight, ChevronLeft, Home, Grid, List, Upload, Trash2, RotateCcw,
   HardDrive, Database, RefreshCw,
@@ -89,6 +90,8 @@ export const FileExplorer: React.FC<AppProps> = ({ initialPath }) => {
   });
   const [dragOver, setDragOver] = useState(false);
   const [dragOverFolder, setDragOverFolder] = useState<string | null>(null);
+  const [storage, setStorage] = useState<StorageEstimate>();
+  const { isAuthenticated, openLogin } = useAuthStore();
   const [kvStats, setKvStats] = useState<KVStats | null>(null);
   const [kvLoading, setKvLoading] = useState(false);
   const [kvPrefix, setKvPrefix] = useState('');
@@ -134,10 +137,15 @@ export const FileExplorer: React.FC<AppProps> = ({ initialPath }) => {
 
   const loadKvStats = useCallback(async (prefix = kvPrefix) => {
     setKvLoading(true);
-    const stats = await fsApi.kvStats(prefix);
-    setKvStats(stats);
-    setKvLoading(false);
-  }, [kvPrefix]);
+    try {
+      setStorage(await navigator.storage?.estimate());
+      setKvStats(isAuthenticated ? await fsApi.kvStats(prefix) : null);
+    } catch {
+      setKvStats(null);
+    } finally {
+      setKvLoading(false);
+    }
+  }, [isAuthenticated, kvPrefix]);
 
   useEffect(() => { loadDir(path); }, [path, loadDir]);
   useEffect(() => { if (isComputer) loadKvStats(); }, [isComputer, loadKvStats]);
@@ -404,9 +412,9 @@ export const FileExplorer: React.FC<AppProps> = ({ initialPath }) => {
 
   const pathParts = isComputer ? [] : path.split('/').filter(Boolean);
   const renderComputerView = () => {
-    const limitBytes = kvStats?.limitBytes ?? KV_LIMIT_BYTES;
-    const usedBytes = kvStats?.usedBytes ?? 0;
-    const percent = Math.min(100, Math.round((usedBytes / limitBytes) * 1000) / 10);
+    const limitBytes = isAuthenticated ? kvStats?.limitBytes ?? KV_LIMIT_BYTES : storage?.quota ?? 0;
+    const usedBytes = isAuthenticated ? kvStats?.usedBytes ?? 0 : storage?.usage ?? 0;
+    const percent = Math.min(100, Math.round((limitBytes ? usedBytes / limitBytes : 0) * 1000) / 10);
     const groups = Object.entries(kvStats?.groups ?? {}).sort((a, b) => b[1].size - a[1].size);
     const keys = kvStats?.keys ?? [];
     return (
@@ -416,7 +424,7 @@ export const FileExplorer: React.FC<AppProps> = ({ initialPath }) => {
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12 }}>
               <HardDrive size={22} color="#0078d4" />
               <div>
-                <div style={{ fontWeight: 700 }}>KV 云盘</div>
+                <div style={{ fontWeight: 700 }}>{isAuthenticated ? 'KV 云盘' : '浏览器存储'}</div>
                 <div style={{ fontSize: 11, color: '#6b7280' }}>最大容量 {formatBytes(limitBytes)}</div>
               </div>
             </div>
@@ -432,12 +440,12 @@ export const FileExplorer: React.FC<AppProps> = ({ initialPath }) => {
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10 }}>
               <Database size={22} color="#16a34a" />
               <div>
-                <div style={{ fontWeight: 700 }}>KV 内容</div>
-                <div style={{ fontSize: 11, color: '#6b7280' }}>{kvLoading ? '正在统计...' : `${kvStats?.keyCount ?? 0} 个键`}</div>
+                <div style={{ fontWeight: 700 }}>{isAuthenticated ? 'KV 内容' : '本机模式'}</div>
+                <div style={{ fontSize: 11, color: '#6b7280' }}>{!isAuthenticated ? '文件保存在当前浏览器' : kvLoading ? '正在统计…' : `${kvStats?.keyCount ?? 0} 个键`}</div>
               </div>
             </div>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-              {groups.length === 0 ? <span style={{ fontSize: 12, color: '#9ca3af' }}>暂无数据</span> : groups.map(([name, group]) => (
+              {!isAuthenticated ? <button onClick={openLogin} className="app-toolbar-btn">登录云端同步</button> : groups.length === 0 ? <span style={{ fontSize: 12, color: '#9ca3af' }}>暂无数据</span> : groups.map(([name, group]) => (
                 <span key={name} style={{ border: '1px solid #e5e7eb', borderRadius: 999, padding: '3px 8px', fontSize: 11, color: '#374151', background: 'white' }}>
                   {name} · {group.count} · {formatBytes(group.size)}
                 </span>
@@ -456,7 +464,7 @@ export const FileExplorer: React.FC<AppProps> = ({ initialPath }) => {
           ))}
         </div>
 
-        <div style={{ border: '1px solid #dfe3ea', borderRadius: 8, background: 'white', overflow: 'hidden' }}>
+        {isAuthenticated && <div style={{ border: '1px solid #dfe3ea', borderRadius: 8, background: 'white', overflow: 'hidden' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: 12, borderBottom: '1px solid #edf0f4' }}>
             <Database size={16} color="#0078d4" />
             <strong style={{ fontSize: 13 }}>KV 键管理</strong>
@@ -486,7 +494,7 @@ export const FileExplorer: React.FC<AppProps> = ({ initialPath }) => {
               </tbody>
             </table>
           </div>
-        </div>
+        </div>}
       </div>
     );
   };
@@ -564,7 +572,7 @@ export const FileExplorer: React.FC<AppProps> = ({ initialPath }) => {
           ) : (
             <button onClick={handleUploadClick}
               style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '4px 10px', borderRadius: 4, border: '1px solid #ccc', background: 'white', cursor: 'pointer', color: '#222', fontSize: 12 }}>
-              <Upload size={13} />上传
+              <Upload size={13} />导入文件
             </button>
           )}
           {!isComputer && <button onClick={() => setViewMode(viewMode === 'grid' ? 'list' : 'grid')}

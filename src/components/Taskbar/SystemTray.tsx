@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Volume2, VolumeX, Wifi, WifiOff, Bell, Save, Settings as SettingsIcon, Trash2 } from 'lucide-react';
 import { useSystemStore } from '@/store/system.store';
-import { settingsApi } from '@/api/settings.api';
+import { syncNow } from '@/lib/syncManager';
+import { useAuthStore } from '@/store/auth.store';
 import { useOpenApp } from '@/hooks/useOpenApp';
 import { readSyncHistory, clearSyncHistory, subscribeSyncHistory, type SyncHistoryEntry } from '@/lib/syncHistory';
 
@@ -16,7 +17,7 @@ export const SystemTray: React.FC = () => {
   const containerRef = useRef<HTMLDivElement>(null);
   const settings = useSystemStore((s) => s.settings);
   const setSettings = useSystemStore((s) => s.setSettings);
-  const addNotification = useSystemStore((s) => s.addNotification);
+  const { isAuthenticated, openLogin } = useAuthStore();
   const openApp = useOpenApp();
   const [history, setHistory] = useState<SyncHistoryEntry[]>(() => readSyncHistory());
 
@@ -60,14 +61,11 @@ export const SystemTray: React.FC = () => {
   const toggleMute = () => setVolume(muted ? 60 : 0);
 
   const saveAll = async () => {
+    if (!isAuthenticated) { setPanel(null); openLogin(); return; }
     setSaving(true);
     setSaveMsg(null);
-    const ok = await settingsApi.set(settings);
-    setSaving(false);
-    setSaveMsg(ok ? '已保存到云端' : '保存失败');
-    if (ok) addNotification({ title: '设置已同步', body: '当前所有偏好设置已保存', type: 'success' });
-    else addNotification({ title: '保存失败', body: '请检查网络连接或登录状态', type: 'error' });
-    setTimeout(() => setSaveMsg(null), 2500);
+    try { setSaveMsg(await syncNow() ? '同步完成' : '同步未完成'); }
+    finally { setSaving(false); }
   };
 
   return (
@@ -138,7 +136,7 @@ export const SystemTray: React.FC = () => {
             <div style={{ flex: 1 }}>
               <div style={{ fontSize: 12, fontWeight: 500 }}>{isOnline ? '互联网' : '已断开连接'}</div>
               <div style={{ fontSize: 11, opacity: 0.65 }}>
-                {isOnline ? '云端同步可用' : '更改将仅保存在本地'}
+                {isOnline && isAuthenticated ? '云端同步已开启' : '更改保存在本机'}
               </div>
             </div>
           </div>
@@ -146,7 +144,7 @@ export const SystemTray: React.FC = () => {
           <div style={{ marginTop: 12, paddingTop: 10, borderTop: '1px solid var(--win-surface-stroke)' }}>
             <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 6 }}>云端配置</div>
             <div style={{ fontSize: 11, opacity: 0.75, marginBottom: 8 }}>
-              将本地的主题、音量、AI 配置等同步到 KV 存储。
+              登录后可同步本机文件、主题和音量等系统偏好。
             </div>
             <button onClick={saveAll} disabled={saving || !isOnline}
               style={{
@@ -155,7 +153,7 @@ export const SystemTray: React.FC = () => {
                 background: 'var(--win-accent)', color: 'white', cursor: saving || !isOnline ? 'not-allowed' : 'pointer',
                 fontSize: 12, opacity: saving || !isOnline ? 0.6 : 1,
               }}>
-              <Save size={13} />{saving ? '正在保存…' : '立即同步设置'}
+              <Save size={13} />{!isAuthenticated ? '登录云端同步' : saving ? '同步中…' : '立即同步'}
             </button>
             {saveMsg && <div style={{ marginTop: 8, fontSize: 11, color: saveMsg.includes('失败') ? '#c42b1c' : '#107c10' }}>{saveMsg}</div>}
           </div>

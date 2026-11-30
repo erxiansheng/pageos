@@ -1,0 +1,28 @@
+{
+  "name":"dasb-community-editors",
+  "private":true,
+  "type":"module",
+  "scripts":{"build":"vite build"},
+  "dependencies":{
+    "@diffusionstudio/core":"4.0.3",
+    "@excalidraw/excalidraw":"0.18.1",
+    "@ffmpeg/ffmpeg":"0.12.15",
+    "@ffmpeg/util":"0.12.2",
+    "@ffmpeg/core":"0.12.10",
+    "@huggingface/transformers":"4.3.2",
+    "browser-id3-writer":"6.3.1",
+    "music-metadata":"11.10.3",
+    "qr-code-styling":"1.9.2",
+    "react":"19.2.0",
+    "react-dom":"19.2.0",
+    "buffer":"6.0.3",
+    "process":"0.11.10",
+    "stream-browserify":"3.0.0",
+    "styled-components":"6.1.19",
+    "subtitle":"4.2.2",
+    "video.js":"8.23.4",
+    "wabt":"1.0.39",
+    "waveform-playlist":"4.3.3"
+  },
+  "devDependencies":{"vite":"6.4.6","@vitejs/plugin-react":"4.4.1"}
+}
