@@ -66,6 +66,7 @@ self.addEventListener('fetch', event => {
   }
   path = staticURL(path);
   if (known.has(path)) event.respondWith(cacheFile(path));
+  else if (path.startsWith('/community/models/')) event.respondWith(new Response(null, { status: 404 }));
 });
 
 self.addEventListener('message', event => {

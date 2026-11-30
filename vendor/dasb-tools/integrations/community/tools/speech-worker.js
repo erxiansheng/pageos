@@ -2,7 +2,8 @@ import {pipeline,env}from'@huggingface/transformers';
 env.useBrowserCache=false;
 env.allowLocalModels=true;
 env.allowRemoteModels=false;
-env.localModelPath=location.origin+'/community/models/';
+// Transformers treats HTTP URLs as remote during its component metadata probe.
+env.localModelPath='/community/models/';
 env.backends.onnx.wasm.wasmPaths=location.origin+'/community/assets/onnx/';
 env.backends.onnx.wasm.numThreads=2;
 let recognizer,summarizer;
