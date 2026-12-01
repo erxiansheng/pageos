@@ -9,7 +9,11 @@ const require = createRequire(import.meta.url);
 const output = resolve('public/code-runtime');
 mkdirSync(output, { recursive: true });
 
-for (const file of ['pyodide.mjs', 'pyodide.asm.js', 'pyodide.asm.wasm', 'python_stdlib.zip']) {
+// EdgeOne serves .mjs files as application/octet-stream, which browsers reject for module imports.
+copyFileSync(require.resolve('pyodide/pyodide.mjs'), resolve(output, 'pyodide-browser.js'));
+rmSync(resolve(output, 'pyodide.mjs'), { force: true });
+
+for (const file of ['pyodide.asm.js', 'pyodide.asm.wasm', 'python_stdlib.zip']) {
   copyFileSync(require.resolve(`pyodide/${file}`), resolve(output, file));
 }
 

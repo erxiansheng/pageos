@@ -7,7 +7,7 @@ const source = new URL('/code-runtime/', self.location.origin).href;
 let python: Promise<PyodideAPI> | undefined;
 
 function loadPython() {
-  const entry = source + 'pyodide.mjs';
+  const entry = source + 'pyodide-browser.js';
   return import(/* @vite-ignore */ entry).then(({ loadPyodide }: typeof import('pyodide')) => loadPyodide({
     indexURL: source,
     packageBaseUrl: source,

@@ -13,16 +13,17 @@ import { DesktopCalendar } from '@/components/Desktop/DesktopCalendar';
 
 const previousDefaults = ['file-explorer', 'browser', 'sticky-notes', 'terminal', 'vscode', 'settings'];
 const prototypeDefaults = ['file-explorer', 'browser', 'sticky-notes', 'image-viewer', 'terminal', 'vscode', 'wps-word', 'wps-excel', 'settings'];
-const defaultPins = [
+const previousExpandedDefaults = [
   'file-explorer', 'terminal', 'browser', 'sticky-notes', 'image-viewer', 'media-player', 'calculator', 'settings',
   'dasb-mindmap', 'wps-word', 'wps-excel', 'vscode', 'dasb-pdf', 'dasb-api', 'ai-chat', 'dasb-qrcode',
 ];
+const defaultPins = [...previousExpandedDefaults, 'notepad', 'dasb-excalidraw', 'dasb-archive', 'arcade-hall'];
 const pinsKey = 'pageos:dock:pins';
 
 function loadPins(): string[] {
   try {
     const stored: unknown = JSON.parse(localStorage.getItem(pinsKey) ?? 'null');
-    if (Array.isArray(stored) && ![previousDefaults, prototypeDefaults].some(defaults =>
+    if (Array.isArray(stored) && ![previousDefaults, prototypeDefaults, previousExpandedDefaults].some(defaults =>
       defaults.length === stored.length && defaults.every((id, index) => id === stored[index]))) {
       return [...new Set(stored.filter(id => typeof id === 'string' && Object.hasOwn(appRegistry, id)))];
     }
@@ -30,12 +31,12 @@ function loadPins(): string[] {
   return defaultPins;
 }
 
-function applyDockMotion(dock: HTMLElement, clientX: number) {
+function applyDockMotion(dock: HTMLElement, clientX: number, gap: number) {
   const slots = Array.from(dock.querySelectorAll<HTMLElement>('.mac-dock-slot'));
   const metrics = slots.map(slot => {
     const bounds = slot.getBoundingClientRect();
     const distance = bounds.left + bounds.width / 2 - clientX;
-    const scale = dockInfluence(distance, (bounds.width + 7) * 2.5);
+    const scale = dockInfluence(distance, (bounds.width + gap) * 2.5);
     return { slot, scale, direction: Math.sign(distance) };
   });
   for (const { slot, scale, direction } of metrics) {
@@ -67,14 +68,18 @@ export function MacDesktopControls() {
   const minimized = running.filter(win => win.state === 'minimized' || win.isMinimizing);
   const dockApps = [...new Set([...pinned, ...running.map(win => win.appId)])];
   const slots = dockApps.length + minimized.length + 2;
-  const slotSize = Math.min(49, Math.max(37, Math.floor((viewport - 56) / slots) - 7));
-  const dockOverflow = slots * (slotSize + 7) + 32 > viewport - 24;
+  const dockGap = viewport >= 1100 ? 11 : viewport >= 740 ? 9 : 7;
+  const dockPadding = 14;
+  const dockChromeWidth = 2 * dockPadding + 2 + 7; // Horizontal padding, border and divider.
+  const dockMaxWidth = viewport - 24;
+  const slotSize = Math.min(49, Math.max(37, Math.floor((dockMaxWidth - dockChromeWidth) / slots) - dockGap));
+  const dockOverflow = slots * (slotSize + dockGap) + dockChromeWidth > dockMaxWidth;
 
   function moveDockPointer(event: PointerEvent<HTMLElement>) {
     if (event.pointerType === 'touch' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const { currentTarget, clientX } = event;
     cancelAnimationFrame(dockFrame.current);
-    dockFrame.current = requestAnimationFrame(() => applyDockMotion(currentTarget, clientX));
+    dockFrame.current = requestAnimationFrame(() => applyDockMotion(currentTarget, clientX, dockGap));
   }
 
   useEffect(() => {
@@ -217,7 +222,8 @@ export function MacDesktopControls() {
         }} /><small>{settings.volume}%</small></label>
         <button className="mac-control-row" onClick={() => { setPanel(undefined); openApp('settings'); }}><Settings2 size={17} /><span>系统设置</span></button>
       </section>}
-      <nav className="mac-dock" aria-label="Dock" data-overflow={dockOverflow} style={{ '--dock-slot': `${slotSize}px` } as CSSProperties} onPointerMove={moveDockPointer}
+      <nav className="mac-dock" aria-label="Dock" data-overflow={dockOverflow} style={{ '--dock-slot': `${slotSize}px`, '--dock-gap': `${dockGap}px`, '--dock-padding': `${dockPadding}px` } as CSSProperties}
+        onPointerMove={moveDockPointer}
         onPointerLeave={event => {
           cancelAnimationFrame(dockFrame.current);
           event.currentTarget.querySelectorAll('.mac-dock-slot').forEach(slot => slot.removeAttribute('style'));
