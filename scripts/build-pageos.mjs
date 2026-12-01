@@ -1,7 +1,8 @@
 import { spawnSync } from 'node:child_process';
-import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, statfsSync, symlinkSync } from 'node:fs';
+import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, statfsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { copySources, diskBuildRuntime, diskDirectory, isMemoryFilesystem } from '../vendor/dasb-tools/scripts/pages-build.mjs';
 
 const root = realpathSync(process.cwd());
@@ -26,54 +27,46 @@ function build(cwd, executable, env, consumeTools = false) {
   run(executable, ['scripts/assemble-pageos.mjs', ...(consumeTools ? ['--consume-tools'] : [])], cwd, env);
 }
 
-function stageEdgeOne(workspace) {
-  // EdgeOne's static builder skips its own copy when .edgeone/assets already
-  // exists after the configured build command. Keep assets a real directory
-  // inside the staging root so the platform can enumerate the entire output.
-  const staging = join(workspace, 'edgeone-output');
-  const assets = join(staging, 'assets');
-  const edgeone = join(root, '.edgeone');
-  const dist = join(root, 'dist');
-  mkdirSync(staging);
+export function stageBuild(workspace, destination, forEdgeOne) {
+  const source = join(workspace, 'dist');
   for (const file of ['index.html', 'native-sw.js', 'native-assets.json']) {
-    if (!existsSync(join(workspace, 'dist', file))) throw new Error(`Incomplete PageOS build: ${file}`);
+    if (!existsSync(join(source, file))) throw new Error(`Incomplete PageOS build: ${file}`);
   }
 
-  let hadStaging = false;
-  try {
-    const entry = lstatSync(edgeone);
-    if (!entry.isDirectory() && !entry.isSymbolicLink()) throw new Error(`Expected a staging directory at ${edgeone}`);
-    hadStaging = true;
-  } catch (error) {
-    if (error.code !== 'ENOENT') throw error;
-  }
-  if (hadStaging && existsSync(edgeone)) {
-    const existing = realpathSync(edgeone);
-    cpSync(existing, staging, {
-      recursive: true, verbatimSymlinks: true,
-      filter: source => source !== join(existing, 'assets'),
-    });
-  }
-  renameSync(join(workspace, 'dist'), assets);
-  if (hadStaging) {
-    // Rename alongside the current target so swapping a tmpfs directory does
-    // not copy any stale deployment payload back into memory or onto disk.
-    const backup = mkdtempSync(join(root, '.pageos-edgeone-'));
-    const saved = join(backup, 'output');
-    renameSync(edgeone, saved);
-    try { symlinkSync(staging, edgeone, 'dir'); }
-    catch (error) {
-      renameSync(saved, edgeone);
-      rmSync(backup, { recursive: true, force: true });
-      throw error;
+  const stagingRoot = forEdgeOne ? join(destination, '.edgeone') : destination;
+  const dist = join(destination, 'dist');
+  if (forEdgeOne) {
+    // Earlier builds used aliases to the scratch disk. EdgeOne packages the
+    // real .edgeone tree, so remove links left by those builds before staging.
+    for (const path of [stagingRoot, dist]) {
+      if (lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink()) rmSync(path);
     }
-    rmSync(backup, { recursive: true, force: true });
-  } else {
-    symlinkSync(staging, edgeone, 'dir');
+    mkdirSync(stagingRoot, { recursive: true });
   }
-  rmSync(dist, { recursive: true, force: true });
-  symlinkSync(assets, dist, 'dir');
-  console.log(`[pages] Disk-backed EdgeOne assets ready: ${assets}`);
+
+  const assets = forEdgeOne ? join(stagingRoot, 'assets') : dist;
+  // The static builder uses the existing .edgeone/assets tree, so only the
+  // final payload crosses from disk to the runner checkout, once.
+  rmSync(assets, { recursive: true, force: true });
+  if (forEdgeOne) {
+    const { bavail, bsize } = statfsSync(stagingRoot);
+    console.log(`[pages] Staging EdgeOne assets with ${(bavail * bsize / 1024 ** 3).toFixed(2)} GiB available`);
+  }
+  const staging = mkdtempSync(join(stagingRoot, '.pageos-assets-'));
+  try {
+    const payload = join(staging, 'payload');
+    cpSync(source, payload, {
+      recursive: true,
+      filter(path) {
+        if (lstatSync(path).isSymbolicLink()) throw new Error(`Unsupported link in PageOS build output: ${path}`);
+        return true;
+      },
+    });
+    renameSync(payload, assets);
+  } finally {
+    rmSync(staging, { recursive: true, force: true });
+  }
+  console.log(`[pages] Build assets ready: ${assets}`);
 }
 
 function main() {
@@ -100,13 +93,10 @@ function main() {
     run(executable, ['--version'], workspace, env);
     run(executable, [env.npm_execpath, 'ci', '--no-audit', '--no-fund'], workspace, env);
     build(workspace, executable, env, true);
-    stageEdgeOne(workspace);
+    stageBuild(workspace, root, onMemory);
   } finally {
-    // Only the packaged assets need to survive until the platform uploads them.
-    for (const name of ['node_modules', 'vendor', 'output', '.pageos-cache', 'tmp']) {
-      rmSync(join(workspace, name), { recursive: true, force: true });
-    }
+    rmSync(workspace, { recursive: true, force: true });
   }
 }
 
-main();
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main();
