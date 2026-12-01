@@ -7,15 +7,22 @@ import { fsApi } from '@/api/fs.api';
 import { appCategories, appIcon, appRegistry } from '@/apps/registry';
 import { modal } from '@/components/Modal/Modal';
 import { fsBus } from '@/lib/fsBus';
-import { Search, LogIn, LogOut } from 'lucide-react';
+import { Search, LogIn, LogOut, X, Grid2X2, Laptop, Image, FileText, Music2, Film, Code2, Shapes, Pin, Monitor, SquareArrowOutUpRight } from 'lucide-react';
+import { ContextMenu } from '@/components/ContextMenu/ContextMenu';
+import { useContextMenu } from '@/hooks/useContextMenu';
 
 interface Props {
   onClose: () => void;
+  mac?: { pinned: string[]; togglePin: (id: string) => void };
 }
 
-export const StartMenu: React.FC<Props> = ({ onClose }) => {
+const sectionIcons = { all: Grid2X2, system: Laptop, image: Image, document: FileText, audio: Music2, video: Film, development: Code2, other: Shapes };
+
+export const StartMenu: React.FC<Props> = ({ onClose, mac }) => {
   const [query, setQuery] = useState('');
+  const [category, setCategory] = useState('all');
   const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number; appId: string } | null>(null);
+  const macMenu = useContextMenu();
   const openApp = useOpenApp();
   const { isAuthenticated, openLogin, logout } = useAuthStore();
   const settings = useSystemStore((s) => s.settings);
@@ -62,12 +69,65 @@ export const StartMenu: React.FC<Props> = ({ onClose }) => {
   };
 
   const handleAppRightClick = (e: React.MouseEvent, appId: string) => {
+    if (mac) {
+      macMenu.open(e, [
+        { label: '打开应用', icon: <SquareArrowOutUpRight size={14} />, onClick: () => handleOpen(appId) },
+        { label: mac.pinned.includes(appId) ? '从 Dock 移除' : '固定到 Dock', icon: <Pin size={14} />, onClick: () => mac.togglePin(appId) },
+        { label: '创建桌面快捷方式', icon: <Monitor size={14} />, onClick: () => void sendToDesktop(appId) },
+      ]);
+      return;
+    }
     e.preventDefault(); e.stopPropagation();
     setCtxMenu({ x: e.clientX, y: e.clientY, appId });
   };
 
   const username = settings.username || 'User';
   const userInitial = username.charAt(0).toUpperCase();
+
+  if (mac) {
+    const visibleGroups = groups.filter(group => keyword || category === 'all' || group.id === category);
+    return (
+      <>
+        <section className="mac-launcher" id="pageos-app-library" role="dialog" aria-label="应用库">
+          <div className="mac-launcher-top">
+            <strong>应用库</strong>
+            <label className="mac-launcher-search">
+              <Search size={16} />
+              <input value={query} onChange={event => setQuery(event.target.value)} placeholder="搜索应用…" aria-label="搜索应用" autoFocus
+                onKeyDown={event => {
+                  const first = visibleGroups[0]?.apps[0];
+                  if (keyword && first && event.key === 'Enter' && !event.nativeEvent.isComposing) handleOpen(first.id);
+                }} />
+            </label>
+            <button className="mac-launcher-close" onClick={onClose} aria-label="关闭应用库"><X size={17} /></button>
+          </div>
+          <nav className="mac-launcher-nav" aria-label="应用分类">
+            {[{ id: 'all', name: '全部应用' }, ...appCategories].map(section => {
+              const Icon = sectionIcons[section.id as keyof typeof sectionIcons] ?? Shapes;
+              return <button key={section.id} aria-pressed={!keyword && section.id === category} onClick={() => { setQuery(''); setCategory(section.id); }}><Icon size={15} />{section.name}</button>;
+            })}
+          </nav>
+          <div className="mac-launcher-content">
+            {visibleGroups.map(group => (
+              <section key={group.id}>
+                <h2>{group.name}</h2>
+                {group.apps.length ? <div className="mac-launcher-grid">
+                  {group.apps.map(app => <button key={app.id} title={app.name} onClick={() => handleOpen(app.id)} onContextMenu={event => handleAppRightClick(event, app.id)}>
+                    {app.icon}<span>{app.name}</span>
+                  </button>)}
+                </div> : <p role="status">没有找到匹配的应用</p>}
+              </section>
+            ))}
+          </div>
+          <footer className="mac-launcher-foot">
+            <span>{username} · {isAuthenticated ? '同步已开启' : '本机模式'}</span>
+            <button onClick={handleAccount}>{isAuthenticated ? <LogOut size={14} /> : <LogIn size={14} />}{isAuthenticated ? '退出同步' : '登录云端同步'}</button>
+          </footer>
+        </section>
+        {macMenu.menu && <ContextMenu {...macMenu.menu} onClose={macMenu.close} />}
+      </>
+    );
+  }
 
   return (
     <>

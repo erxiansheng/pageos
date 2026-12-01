@@ -1,0 +1,667 @@
+<!doctype html>
+<html lang="zh-CN" data-desktop-style="mac">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>PageOS 桌面设计稿</title>
+    <link rel="stylesheet" href="../src/desktop-design.css" />
+    <link rel="stylesheet" href="../src/apps/StickyNotes/sticky-notes.css" />
+    <style>
+      * {
+        box-sizing: border-box;
+        margin: 0;
+      }
+      body {
+        background: #203f52 url(../public/wallpapers/blue-coast.jpg) center/cover no-repeat fixed;
+        font:
+          14px/1.5 system-ui,
+          sans-serif;
+        color: var(--mac-fg);
+      }
+      button,
+      input {
+        font: inherit;
+        color: inherit;
+      }
+      button {
+        border: 0;
+        background: none;
+      }
+      svg,
+      img {
+        display: block;
+      }
+      img {
+        max-width: 100%;
+      }
+      .draft-switch {
+        position: fixed;
+        z-index: 11000;
+        left: 50%;
+        bottom: 100px;
+        transform: translateX(-50%);
+        display: flex;
+        gap: 4px;
+        padding: 4px;
+        background: var(--mac-panel);
+        border-radius: 10px;
+        border: 1px solid var(--mac-stroke);
+        box-shadow: 0 4px 18px #162c4160;
+      }
+      .draft-switch button {
+        padding: 5px 9px;
+        border-radius: 6px;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      .draft-switch button[aria-pressed="true"] {
+        background: var(--mac-wash);
+        font-weight: 650;
+      }
+      .draft-shortcuts {
+        position: absolute;
+        top: 32px;
+        right: 23px;
+        width: 86px;
+        display: grid;
+        grid-auto-rows: 112px;
+      }
+      .draft-shortcuts .desktop-icon {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+      }
+      .draft-shortcuts .desktop-icon-art {
+        display: grid;
+        place-items: center;
+      }
+      .draft-window {
+        position: fixed;
+        width: min(1000px, calc(100vw - 80px));
+        height: min(640px, calc(100dvh - var(--pageos-workspace-top) - var(--pageos-workspace-bottom) - 60px));
+        top: calc(50dvh + (var(--pageos-workspace-top) - var(--pageos-workspace-bottom)) / 2);
+        left: 50%;
+        transform: translate(-50%, -50%);
+        overflow: hidden;
+        box-shadow: 0 9px 42px #14283d66;
+        z-index: 100;
+        background: var(--mac-panel);
+      }
+      .draft-window .notes {
+        height: calc(100% - 42px);
+      }
+      [hidden] {
+        display: none !important;
+      }
+    </style>
+  </head>
+  <body>
+    <header class="mac-menubar">
+      <button class="mac-brand">
+        <span class="mac-brand-mark"
+          ><svg
+            aria-hidden="true"
+            width="18"
+            height="18"
+            viewBox="0 0 20 20"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.6"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path d="M10 2 3 6v8l7 4 7-4V6zm0 8 7-4m-7 4L3 6m7 4v8" /></svg></span
+        >PageOS</button
+      ><span class="mac-menu-rule"></span> <strong class="mac-active-app" id="current">桌面</strong
+      ><button class="mac-menu-label">文件</button><button class="mac-menu-label">显示</button
+      ><button class="mac-menu-label">窗口</button>
+      <div class="mac-menu-status">
+        <button aria-label="搜索应用">
+          <svg
+            aria-hidden="true"
+            width="16"
+            height="16"
+            viewBox="0 0 20 20"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.6"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <circle cx="8" cy="8" r="5" />
+            <path d="m12 12 4 4" />
+          </svg></button
+        ><span aria-label="网络可用"
+          ><svg
+            aria-hidden="true"
+            width="16"
+            height="16"
+            viewBox="0 0 20 20"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.6"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path d="M2 7a12 12 0 0 1 16 0M5 10a8 8 0 0 1 10 0m-7 3a3 3 0 0 1 4 0" />
+            <circle cx="10" cy="16" r=".2" /></svg></span
+        ><button aria-label="控制中心">
+          <svg
+            aria-hidden="true"
+            width="16"
+            height="16"
+            viewBox="0 0 20 20"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.6"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path d="M3 5h14M3 10h14M3 15h14" />
+            <circle fill="var(--mac-menu)" cx="7" cy="5" r="2" />
+            <circle fill="var(--mac-menu)" cx="13" cy="10" r="2" />
+            <circle fill="var(--mac-menu)" cx="7" cy="15" r="2" />
+          </svg></button
+        ><button class="mac-clock">
+          <time><span>12月1日 周二</span><strong>10:55</strong></time>
+        </button>
+      </div>
+    </header>
+    <section class="desktop-calendar" aria-label="日历">
+      <div class="desktop-calendar-head">
+        <button class="calendar-current">2026年12月</button
+        ><button aria-label="上个月">
+          <svg
+            width="14"
+            height="14"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+          >
+            <path d="m15 18-6-6 6-6" />
+          </svg></button
+        ><button aria-label="下个月">
+          <svg
+            width="14"
+            height="14"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+          >
+            <path d="m9 18 6-6-6-6" />
+          </svg>
+        </button>
+      </div>
+      <div class="desktop-calendar-days">
+        <span class="calendar-weekday">一</span><span class="calendar-weekday">二</span
+        ><span class="calendar-weekday">三</span><span class="calendar-weekday">四</span
+        ><span class="calendar-weekday">五</span><span class="calendar-weekday">六</span
+        ><span class="calendar-weekday">日</span><span></span><span aria-current="date">1</span
+        ><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span
+        ><span>9</span><span>10</span><span>11</span><span>12</span><span>13</span><span>14</span
+        ><span>15</span><span>16</span><span>17</span><span>18</span><span>19</span><span>20</span
+        ><span>21</span><span>22</span><span>23</span><span>24</span><span>25</span><span>26</span
+        ><span>27</span><span>28</span><span>29</span><span>30</span><span>31</span>
+      </div>
+    </section>
+    <div class="draft-shortcuts" aria-label="桌面快捷方式">
+      <div class="desktop-icon">
+        <span class="desktop-icon-art"
+          ><img class="pageos-app-logo" src="../public/app-icons/mac/my-computer.svg" alt="" /></span
+        ><span class="desktop-icon-label">本机磁盘</span>
+      </div>
+      <div class="desktop-icon">
+        <span class="desktop-icon-art"
+          ><img class="pageos-app-logo" src="../public/app-icons/mac/code-editor.svg" alt="" /></span
+        ><span class="desktop-icon-label">代码工作台</span>
+      </div>
+      <div class="desktop-icon">
+        <span class="desktop-icon-art"
+          ><img class="pageos-app-logo" src="../public/app-icons/mac/folder.svg" alt="" /></span
+        ><span class="desktop-icon-label">文档</span>
+      </div>
+    </div>
+    <nav class="mac-dock" aria-label="Dock">
+      <div class="mac-dock-slot">
+        <button class="mac-dock-button mac-dock-launcher" aria-label="应用库">
+          <svg
+            aria-hidden="true"
+            width="24"
+            height="24"
+            viewBox="0 0 20 20"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.6"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <rect x="3" y="3" width="6" height="6" rx="1.5" />
+            <rect x="11" y="3" width="6" height="6" rx="1.5" />
+            <rect x="3" y="11" width="6" height="6" rx="1.5" />
+            <rect x="11" y="11" width="6" height="6" rx="1.5" />
+          </svg>
+        </button>
+      </div>
+      <div class="mac-dock-slot">
+        <button class="mac-dock-button" aria-label="文件管理器">
+          <img class="pageos-app-logo" src="../public/app-icons/mac/file-explorer.svg" alt="" />
+        </button>
+      </div>
+      <div class="mac-dock-slot">
+        <button class="mac-dock-button" aria-label="浏览器">
+          <img class="pageos-app-logo" src="../public/app-icons/mac/browser.svg" alt="" />
+        </button>
+      </div>
+      <div class="mac-dock-slot">
+        <button class="mac-dock-button" aria-label="便笺">
+          <img class="pageos-app-logo" src="../public/app-icons/mac/sticky-notes.svg" alt="" />
+        </button>
+      </div>
+      <div class="mac-dock-slot">
+        <button class="mac-dock-button" aria-label="图片查看器">
+          <img class="pageos-app-logo" src="../public/app-icons/mac/image-viewer.svg" alt="" />
+        </button>
+      </div>
+      <div class="mac-dock-slot">
+        <button class="mac-dock-button" aria-label="终端">
+          <img class="pageos-app-logo" src="../public/app-icons/mac/terminal.svg" alt="" />
+        </button>
+      </div>
+      <div class="mac-dock-slot">
+        <button class="mac-dock-button" aria-label="代码工作台">
+          <img class="pageos-app-logo" src="../public/app-icons/mac/code-editor.svg" alt="" />
+        </button>
+      </div>
+      <div class="mac-dock-slot">
+        <button class="mac-dock-button" aria-label="Office 文字">
+          <img class="pageos-app-logo" src="../public/app-icons/wps-word.svg" alt="" />
+        </button>
+      </div>
+      <div class="mac-dock-slot">
+        <button class="mac-dock-button" aria-label="Office 表格">
+          <img class="pageos-app-logo" src="../public/app-icons/wps-excel.svg" alt="" />
+        </button>
+      </div>
+      <div class="mac-dock-slot">
+        <button class="mac-dock-button" aria-label="设置">
+          <img class="pageos-app-logo" src="../public/app-icons/mac/settings.svg" alt="" />
+        </button>
+      </div>
+      <i class="mac-dock-divider"></i>
+      <div class="mac-dock-slot">
+        <button class="mac-dock-button" aria-label="废纸篓">
+          <img class="pageos-app-logo" src="../public/app-icons/mac/recycle-bin.svg" alt="" />
+        </button>
+      </div>
+    </nav>
+    <section id="launcher" class="mac-launcher" hidden>
+      <div class="mac-launcher-top">
+        <strong>应用库</strong
+        ><label class="mac-launcher-search"
+          ><svg
+            aria-hidden="true"
+            width="16"
+            height="16"
+            viewBox="0 0 20 20"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.6"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <circle cx="8" cy="8" r="5" />
+            <path d="m12 12 4 4" /></svg
+          ><input placeholder="搜索应用…" /></label
+        ><button class="mac-launcher-close">×</button>
+      </div>
+      <nav class="mac-launcher-nav">
+        <button aria-pressed="true">
+          <svg
+            aria-hidden="true"
+            width="16"
+            height="16"
+            viewBox="0 0 20 20"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.6"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <rect x="3" y="3" width="6" height="6" rx="1.5" />
+            <rect x="11" y="3" width="6" height="6" rx="1.5" />
+            <rect x="3" y="11" width="6" height="6" rx="1.5" />
+            <rect x="11" y="11" width="6" height="6" rx="1.5" /></svg
+          >全部应用</button
+        ><button>
+          <svg
+            aria-hidden="true"
+            width="16"
+            height="16"
+            viewBox="0 0 20 20"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.6"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path d="M10 2 3 6v8l7 4 7-4V6zm0 8 7-4m-7 4L3 6m7 4v8" /></svg
+          >系统应用</button
+        ><button>
+          <svg
+            aria-hidden="true"
+            width="16"
+            height="16"
+            viewBox="0 0 20 20"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.6"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path d="M10 2 3 6v8l7 4 7-4V6zm0 8 7-4m-7 4L3 6m7 4v8" /></svg
+          >图像</button
+        ><button>
+          <svg
+            aria-hidden="true"
+            width="16"
+            height="16"
+            viewBox="0 0 20 20"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.6"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path d="M10 2 3 6v8l7 4 7-4V6zm0 8 7-4m-7 4L3 6m7 4v8" /></svg
+          >文档</button
+        ><button>
+          <svg
+            aria-hidden="true"
+            width="16"
+            height="16"
+            viewBox="0 0 20 20"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.6"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path d="M10 2 3 6v8l7 4 7-4V6zm0 8 7-4m-7 4L3 6m7 4v8" /></svg
+          >音频</button
+        ><button>
+          <svg
+            aria-hidden="true"
+            width="16"
+            height="16"
+            viewBox="0 0 20 20"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.6"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path d="M10 2 3 6v8l7 4 7-4V6zm0 8 7-4m-7 4L3 6m7 4v8" /></svg
+          >视频</button
+        ><button>
+          <svg
+            aria-hidden="true"
+            width="16"
+            height="16"
+            viewBox="0 0 20 20"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.6"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path d="M10 2 3 6v8l7 4 7-4V6zm0 8 7-4m-7 4L3 6m7 4v8" /></svg
+          >开发</button
+        ><button>
+          <svg
+            aria-hidden="true"
+            width="16"
+            height="16"
+            viewBox="0 0 20 20"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.6"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path d="M10 2 3 6v8l7 4 7-4V6zm0 8 7-4m-7 4L3 6m7 4v8" /></svg
+          >实用工具
+        </button>
+      </nav>
+      <div class="mac-launcher-content">
+        <section>
+          <h2>系统应用</h2>
+          <div class="mac-launcher-grid">
+            <button title="文件管理器">
+              <img class="pageos-app-logo" src="../public/app-icons/mac/file-explorer.svg" alt="" /><span
+                >文件管理器</span
+              ></button
+            ><button title="记事本">
+              <img class="pageos-app-logo" src="../public/app-icons/mac/notepad.svg" alt="" /><span
+                >记事本</span
+              ></button
+            ><button title="图片查看器">
+              <img class="pageos-app-logo" src="../public/app-icons/mac/image-viewer.svg" alt="" /><span
+                >图片查看器</span
+              ></button
+            ><button title="计算器">
+              <img class="pageos-app-logo" src="../public/app-icons/mac/calculator.svg" alt="" /><span
+                >计算器</span
+              ></button
+            ><button title="设置">
+              <img class="pageos-app-logo" src="../public/app-icons/mac/settings.svg" alt="" /><span
+                >设置</span
+              ></button
+            ><button title="浏览器">
+              <img class="pageos-app-logo" src="../public/app-icons/mac/browser.svg" alt="" /><span
+                >浏览器</span
+              ></button
+            ><button title="AI 助手">
+              <img class="pageos-app-logo" src="../public/app-icons/mac/ai-chat.svg" alt="" /><span
+                >AI 助手</span
+              ></button
+            ><button title="终端">
+              <img class="pageos-app-logo" src="../public/app-icons/mac/terminal.svg" alt="" /><span
+                >终端</span
+              ></button
+            ><button title="影音播放器">
+              <img class="pageos-app-logo" src="../public/app-icons/mac/media-player.svg" alt="" /><span
+                >影音播放器</span
+              ></button
+            ><button title="代码工作台">
+              <img class="pageos-app-logo" src="../public/app-icons/mac/code-editor.svg" alt="" /><span
+                >代码工作台</span
+              ></button
+            ><button title="便笺">
+              <img class="pageos-app-logo" src="../public/app-icons/mac/sticky-notes.svg" alt="" /><span
+                >便笺</span
+              >
+            </button>
+          </div>
+        </section>
+        <section>
+          <h2>图像</h2>
+          <div class="mac-launcher-grid">
+            <button title="思维导图">
+              <img class="pageos-app-logo" src="../public/app-icons/mindmap.svg" alt="" /><span
+                >思维导图</span
+              ></button
+            ><button title="图像编辑">
+              <img class="pageos-app-logo" src="../public/app-icons/image.svg" alt="" /><span
+                >图像编辑</span
+              ></button
+            ><button title="手绘白板">
+              <img class="pageos-app-logo" src="../public/app-icons/excalidraw.svg" alt="" /><span
+                >手绘白板</span
+              ></button
+            ><button title="SVG 矢量编辑">
+              <img class="pageos-app-logo" src="../public/app-icons/svg.svg" alt="" /><span
+                >SVG 矢量编辑</span
+              ></button
+            ><button title="图片压缩与转换">
+              <img class="pageos-app-logo" src="../public/app-icons/squoosh.svg" alt="" /><span
+                >图片压缩与转换</span
+              >
+            </button>
+          </div>
+        </section>
+        <section>
+          <h2>文档</h2>
+          <div class="mac-launcher-grid">
+            <button title="Office 文字">
+              <img class="pageos-app-logo" src="../public/app-icons/wps-word.svg" alt="" /><span
+                >Office 文字</span
+              ></button
+            ><button title="Office 表格">
+              <img class="pageos-app-logo" src="../public/app-icons/wps-excel.svg" alt="" /><span
+                >Office 表格</span
+              ></button
+            ><button title="Markdown 写作">
+              <img class="pageos-app-logo" src="../public/app-icons/markdown.svg" alt="" /><span
+                >Markdown 写作</span
+              ></button
+            ><button title="PDF 工作台">
+              <img class="pageos-app-logo" src="../public/app-icons/pdf.svg" alt="" /><span
+                >PDF 工作台</span
+              ></button
+            ><button title="个人知识库">
+              <img class="pageos-app-logo" src="../public/app-icons/wiki.svg" alt="" /><span
+                >个人知识库</span
+              ></button
+            ><button title="文字识别与校对">
+              <img class="pageos-app-logo" src="../public/app-icons/ocr.svg" alt="" /><span
+                >文字识别与校对</span
+              >
+            </button>
+          </div>
+        </section>
+      </div>
+      <footer class="mac-launcher-foot"><span>User · 本机模式</span><button>登录云端同步</button></footer>
+    </section>
+    <div id="window" class="draft-window mac-window-frame" hidden>
+      <div class="mac-titlebar">
+        <div class="mac-window-controls">
+          <button class="mac-window-control close"></button
+          ><button class="mac-window-control minimize"></button
+          ><button class="mac-window-control zoom"></button>
+        </div>
+        <div class="mac-titlebar-app">
+          <img class="pageos-app-logo" src="../public/app-icons/mac/sticky-notes.svg" alt="" /><span
+            >便笺</span
+          >
+        </div>
+      </div>
+      <div class="notes">
+        <div class="notes-layout" data-has-note="true">
+          <nav class="notes-nav">
+            <button class="notes-cat" aria-pressed="true">全部笔记</button
+            ><button class="notes-cat">星标</button><button class="notes-cat">回收站</button>
+            <div class="notes-nav-heading">笔记本</div>
+            <button class="notes-cat">默认笔记本</button><button class="notes-cat">工作</button
+            ><button class="notes-cat">学习</button><button class="notes-cat">生活</button>
+          </nav>
+          <section class="notes-index">
+            <div class="notes-searchbar">
+              <label class="notes-search"><input placeholder="搜索笔记" /></label
+              ><button class="notes-new">＋</button>
+            </div>
+            <div class="notes-index-meta">共 1 条<span>按修改时间</span></div>
+            <div class="notes-list">
+              <button class="notes-card" aria-pressed="true">
+                <strong>项目安排</strong><span class="notes-card-preview">本周待完成的设计和开发工作</span
+                ><span class="notes-card-date">2026-12-01 10:55 · 工作</span>
+              </button>
+            </div>
+          </section>
+          <section class="notes-editor">
+            <header class="notes-editor-head">
+              <div class="notes-title">项目安排</div>
+              <div class="notes-meta"><button>工作</button><button>☆</button><button>添加标签</button></div>
+            </header>
+            <div class="notes-format">
+              <button>H1</button><button>H2</button><button>H3</button><button><b>B</b></button
+              ><button><i>I</i></button><button><u>U</u></button>
+            </div>
+            <div class="notes-content">
+              本周待完成的设计和开发工作
+              <ul>
+                <li>确认桌面布局</li>
+                <li>检查常用应用的打开和切换</li>
+              </ul>
+            </div>
+            <footer class="notes-footer"><span>已保存到本机</span></footer>
+          </section>
+        </div>
+      </div>
+    </div>
+    <section id="controls" class="mac-control" hidden>
+      <div class="mac-control-row"><span>网络</span><small>已连接</small></div>
+      <button id="appearance" class="mac-control-row"><span>外观</span><small>浅色</small></button>
+      <label class="mac-control-row"
+        ><input type="range" min="0" max="100" value="80" aria-label="音量" /><small>80%</small></label
+      >
+      <button class="mac-control-row">系统设置</button>
+    </section>
+    <div class="draft-switch" aria-label="设计稿画面">
+      <button data-mode="desktop" aria-pressed="true">桌面</button
+      ><button data-mode="launcher" aria-pressed="false">应用库</button
+      ><button data-mode="window" aria-pressed="false">应用窗口</button
+      ><button id="theme" aria-pressed="false">深色</button>
+    </div>
+    <script>
+      const modes = document.querySelectorAll("[data-mode]");
+      const control = document.querySelector("#controls");
+      const controlButton = document.querySelector('[aria-label="控制中心"]');
+      controlButton.onclick = () => {
+        const showControl = control.hidden;
+        show("desktop");
+        control.hidden = !showControl;
+        controlButton.setAttribute("aria-expanded", String(showControl));
+      };
+      function show(mode) {
+        control.hidden = true;
+        controlButton.setAttribute("aria-expanded", "false");
+        modes.forEach((btn) => btn.setAttribute("aria-pressed", String(btn.dataset.mode === mode)));
+        document.querySelector("#launcher").hidden = mode !== "launcher";
+        document.querySelector("#window").hidden = mode !== "window";
+        document.querySelector("#current").textContent = mode === "window" ? "便笺" : "桌面";
+      }
+      modes.forEach((btn) => (btn.onclick = () => show(btn.dataset.mode)));
+      document.querySelector(".mac-dock-launcher").onclick = () => show("launcher");
+      document.querySelector(".mac-launcher-close").onclick = () => show("desktop");
+      document.querySelector(".mac-window-control.close").onclick = () => show("desktop");
+      document.querySelector('.mac-dock [aria-label="便笺"]').onclick = () => show("window");
+      function updateTheme() {
+        const dark = document.documentElement.classList.toggle("dark-theme");
+        document.querySelector("#theme").setAttribute("aria-pressed", String(dark));
+        document.querySelector("#appearance small").textContent = dark ? "深色" : "浅色";
+      }
+      document.querySelector("#theme").onclick = updateTheme;
+      document.querySelector("#appearance").onclick = updateTheme;
+      document.querySelector(".mac-dock").addEventListener("pointermove", (e) => {
+        const slots = [...e.currentTarget.querySelectorAll(".mac-dock-slot")];
+        slots.forEach((slot) => {
+          const r = slot.getBoundingClientRect();
+          const delta = (r.left + r.width / 2 - e.clientX) / 56;
+          const scale = Math.max(0, 1 - Math.abs(delta) / 2.7) ** 1.65;
+          slot.style.setProperty("--dock-magnify", 1 + scale * 0.5);
+          slot.style.setProperty("--dock-lift", -scale * 7 + "px");
+          slot.style.setProperty("--dock-shift", Math.sign(delta) * scale * 10 + "px");
+        });
+      });
+      document
+        .querySelector(".mac-dock")
+        .addEventListener("pointerleave", (e) =>
+          e.currentTarget
+            .querySelectorAll(".mac-dock-slot")
+            .forEach((slot) => slot.removeAttribute("style")),
+        );
+    </script>
+  </body>
+</html>

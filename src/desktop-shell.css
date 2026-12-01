@@ -2,118 +2,24 @@
   --pageos-workspace-top: 0px;
   --pageos-workspace-bottom: 48px;
 }
-:root[data-desktop-style="mac"] {
-  --pageos-workspace-top: 38px;
-  --pageos-workspace-bottom: 78px;
-  --mac-glass: rgb(13 29 45 / 69%);
-  --mac-stroke: rgb(232 249 255 / 25%);
-  --mac-fg: #f4f9fd;
-  --mac-muted: #b2c8d7;
-  --win-accent: #126b81;
-  --win-accent-light: #1b819a;
-  --win-accent-dark: #0d5265;
-}
-:root.dark-theme[data-desktop-style="mac"] {
-  --mac-glass: rgb(12 24 39 / 84%);
-  --win-accent: #459cb2;
-  --win-accent-light: #5aaac1;
-  --win-accent-dark: #318197;
-}
-
 .pageos-desktop { position: fixed; inset: 0 0 var(--pageos-workspace-bottom); overflow: hidden; }
 [data-desktop-style="mac"] .pageos-desktop { bottom: 0; }
 .pageos-window-area {
   position: fixed; inset: var(--pageos-workspace-top) 0 var(--pageos-workspace-bottom);
   pointer-events: none; z-index: 100;
 }
-[data-desktop-style="mac"] .desktop-icon { width: 86px; gap: 6px; }
-[data-desktop-style="mac"] .desktop-icon .pageos-app-logo { width: 42px; height: 42px; filter: drop-shadow(0 4px 7px rgb(0 14 30 / .35)); }
+.desktop-icon-art { width: 36px; height: 36px; display: flex; align-items: center; justify-content: center; pointer-events: none; }
+.desktop-icon-label { font-size: 11px; line-height: 14px; word-break: break-all; text-align: center; pointer-events: none; }
 
-.mac-menubar {
-  position: fixed; inset: 0 0 auto; height: var(--pageos-workspace-top); z-index: 9100;
-  display: flex; align-items: center; gap: 5px; padding: 0 16px; color: var(--mac-fg);
-  background: var(--mac-glass); border-bottom: 1px solid var(--mac-stroke);
-  backdrop-filter: blur(24px) saturate(140%);
-  font-size: 13px;
+[data-desktop-style="mac"] .context-menu {
+  background: var(--mac-panel); border-color: var(--mac-stroke); border-radius: 10px;
+  max-height: calc(100dvh - 120px); overflow-y: auto;
 }
-.mac-menubar button { cursor: pointer; padding: 5px 9px; border-radius: 7px; }
-.mac-menubar button:hover, .mac-menubar button:focus-visible { background: rgb(243 251 255 / 16%); }
-.mac-brand { display: flex; align-items: center; gap: 7px; font-weight: 700; }
-.mac-brand-mark {
-  display: grid; place-items: center; width: 23px; height: 23px; border-radius: 7px;
-  color: #c8f6ff; background: rgb(148 224 244 / 22%); border: 1px solid rgb(175 235 247 / 25%);
-}
-.mac-active-app { min-width: 0; margin: 0 8px 0 3px; text-overflow: ellipsis; white-space: nowrap; overflow: hidden; }
-.mac-menu-label { white-space: nowrap; }
-.mac-menu-status { margin-left: auto; display: flex; align-items: center; gap: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.mac-menu-status > span { display: flex; align-items: center; }
-
-.mac-dock {
-  position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%); z-index: 9000;
-  display: flex; align-items: flex-end; gap: 5px;
-  max-width: calc(100vw - 28px); padding: 7px 9px 10px; border-radius: 19px;
-  border: 1px solid var(--mac-stroke); background: var(--mac-glass);
-  box-shadow: 0 12px 30px rgb(7 23 44 / .27), inset 0 1px 0 rgb(180 226 241 / .12);
-  backdrop-filter: blur(28px) saturate(145%); color: var(--mac-fg);
-}
-.mac-dock-slot { position: relative; flex: 0 0 46px; display: grid; place-items: center; width: 46px; height: 46px; }
-.mac-dock-slot:hover, .mac-dock-slot:focus-within { z-index: 2; }
-.mac-dock-button {
-  width: 44px; height: 44px; display: grid; place-items: center; border-radius: 12px;
-  position: relative; cursor: pointer; transform-origin: center bottom;
-  transform: translate(var(--dock-shift), var(--dock-lift)) scale(var(--dock-magnify));
-  transition: transform .16s cubic-bezier(.2,.76,.24,1), filter .18s ease;
-}
-.mac-dock-button:active { filter: brightness(.78); }
-.mac-dock-button:focus-visible { outline: 2px solid #d5f4ff; outline-offset: 2px; }
-.mac-dock-button .pageos-app-logo { width: 44px; height: 44px; filter: drop-shadow(0 4px 4px rgb(0 15 34 / .28)); }
-.mac-dock-launcher { background: linear-gradient(150deg,#b6ebef,#2d6889 90%); border: 1px solid rgb(255 255 255 / .38); color: #f9fcff; }
-.mac-dock-minimized { width: 39px; height: 30px; align-self: end; margin-bottom: 5px; border-radius: 7px; background: rgb(180 220 241 / .26); border: 1px solid var(--mac-stroke); }
-.mac-dock-minimized .pageos-app-logo { width: 24px; height: 24px; }
-.mac-dock-divider { flex: 0 0 1px; height: 34px; margin: 0 3px 6px; background: var(--mac-stroke); }
-.mac-dock-open { position: absolute; bottom: -6px; width: 4px; height: 4px; border-radius: 50%; background: #d0effb; box-shadow: 0 0 5px #9be8f7; }
-.mac-dock-tooltip {
-  position: absolute; display: none; pointer-events: none; white-space: nowrap; top: -48px; left: 50%;
-  transform: translateX(-50%); color: var(--mac-fg); background: #193746; padding: 5px 9px; border-radius: 7px;
-  border: 1px solid var(--mac-stroke); font-size: 12px; box-shadow: 0 4px 12px rgb(0 20 35 / .22);
-}
-.mac-dock-slot:is(:hover,:focus-within) .mac-dock-tooltip { display: block; }
-
-.desktop-calendar {
-  position: absolute; top: 58px; left: 20px; width: 216px; padding: 12px 13px 13px;
-  color: var(--mac-fg); background: var(--mac-glass); backdrop-filter: blur(18px);
-  border: 1px solid var(--mac-stroke); border-radius: 17px; box-shadow: 0 8px 26px rgb(9 29 47 / .2);
-}
-.desktop-calendar-head { display: flex; align-items: center; gap: 2px; margin-bottom: 9px; }
-.desktop-calendar-head button { display: grid; place-items: center; cursor: pointer; border-radius: 5px; padding: 2px 5px; }
-.desktop-calendar-head button:hover { background: rgb(255 255 255 / .17); }
-.desktop-calendar-head .calendar-current { font-size: 13px; font-weight: 650; margin-right: auto; padding-left: 2px; }
-.desktop-calendar-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; align-items: center; text-align: center; }
-.desktop-calendar-days span { font-size: 12px; line-height: 22px; font-variant-numeric: tabular-nums; }
-.desktop-calendar-days .calendar-weekday { color: var(--mac-muted); }
-.desktop-calendar-days [aria-current="date"] { border-radius: 6px; font-weight: 700; background: #b8eff2; color: #142b45; }
-
-.mac-titlebar {
-  height: 39px; min-height: 39px; display: flex; align-items: center; padding: 0 13px;
-  position: relative; user-select: none; gap: 10px; cursor: move;
-  background: var(--win-surface); border-bottom: 1px solid var(--win-surface-stroke);
-}
-.mac-titlebar-app { margin: 0 auto; display: flex; align-items: center; gap: 7px; color: var(--win-text); width: max-content; min-width: 0; padding-right: 63px; font-weight: 650; font-size: 13px; }
-.mac-titlebar-app > span:last-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.mac-window-controls { display: flex; align-items: center; gap: 6px; flex: none; }
-.mac-window-control { width: 14px; height: 14px; display: grid; place-items: center; border-radius: 50%; border: 1px solid rgb(15 32 44 / 20%); cursor: pointer; color: #172631; }
-.mac-window-control svg { opacity: 0; }
-.mac-window-controls:hover svg, .mac-window-control:focus-visible svg { opacity: 1; }
-.mac-window-control.close { background: #fa7b79; }
-.mac-window-control.minimize { background: #f4c967; }
-.mac-window-control.zoom { background: #69cfa0; }
-.mac-window-frame { border-radius: 14px; }
-.mac-window-frame.maximized { border-radius: 0; }
-
-[data-desktop-style="mac"] .start-menu { bottom: 82px !important; border-radius: 18px !important; width: min(660px, calc(100vw - 20px)) !important; max-height: calc(100dvh - 130px) !important; }
-[data-desktop-style="mac"] .start-app-tile { border-radius: 12px; }
-[data-desktop-style="mac"] .context-menu { border-radius: 12px; }
-[data-desktop-style="mac"] .pageos-notification-center { bottom: 80px !important; }
+[data-desktop-style="mac"] .context-menu-item { color: var(--mac-fg); border-radius: 6px; }
+[data-desktop-style="mac"] .context-menu-item.danger { color: #bc353c; }
+.dark-theme[data-desktop-style="mac"] .context-menu-item.danger { color: #ff9eac; }
+[data-desktop-style="mac"] .context-menu-item:hover { background: var(--mac-wash); }
+[data-desktop-style="mac"] .pageos-notification-center { bottom: var(--pageos-workspace-bottom) !important; }
 
 @keyframes mac-window-to-dock {
   from { opacity: 1; transform: translate(0) scale(1); }
@@ -122,19 +28,6 @@
 @keyframes mac-window-from-dock {
   from { opacity: 0; transform: translate(var(--dock-x,0),var(--dock-y,80px)) scale(.12,.045); }
   to { opacity: 1; transform: translate(0) scale(1); }
-}
-
-@media (max-width: 600px) {
-  .mac-menubar { padding: 0 8px; }
-  .mac-menubar .mac-menu-label, .mac-menu-status time span { display: none; }
-  .mac-dock { overflow: auto hidden; align-items: center; scrollbar-width: none; }
-  .mac-dock-button { transform: none; }
-  .mac-dock-tooltip { display: none !important; }
-  .desktop-calendar { left: 12px; width: 172px; padding: 9px; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .mac-dock-button { transition: none; transform: none; }
-  .mac-window-frame { animation-duration: 1ms !important; }
 }
 
 .desktop-style-options { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 24px; }

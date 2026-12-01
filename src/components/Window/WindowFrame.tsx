@@ -42,6 +42,7 @@ function getSnapZone(ex: number, clientY: number, { width: w, height: h, top }: 
 
 export const WindowFrame: React.FC<Props> = ({ window: win, children, bounds }) => {
   const { setWindowRect, focusWindow, snapWindow, maximizeWindow, closeWindow, minimizeWindow } = useWindowStore();
+  const active = useWindowStore(state => state.activeWindowId === win.id);
   const mac = useSystemStore(state => state.settings.desktopStyle !== 'windows');
   const frame = useRef<HTMLDivElement>(null);
   const [snapZone, setSnapZone] = useState<WindowState | null>(null);
@@ -65,11 +66,13 @@ export const WindowFrame: React.FC<Props> = ({ window: win, children, bounds }) 
 
   useLayoutEffect(() => {
     if (!mac || (!win.isMinimizing && !win.isRestoring) || !frame.current) return;
-    const anchors = [...document.querySelectorAll<HTMLElement>('[data-dock-app]')];
-    const target = anchors.find(slot => slot.dataset.dockApp === win.appId)?.getBoundingClientRect();
+    if (win.isRestoring && frame.current.style.getPropertyValue('--dock-x')) return;
+    const slot = document.querySelector<HTMLElement>(`[data-dock-window="${win.id}"]`) ??
+      document.querySelector<HTMLElement>(`[data-dock-app="${win.appId}"]`);
+    const target = slot?.getBoundingClientRect();
     frame.current.style.setProperty('--dock-x', `${(target ? target.left + target.width / 2 : bounds.width / 2) - effectiveRect.x - effectiveRect.width / 2}px`);
     frame.current.style.setProperty('--dock-y', `${(target ? target.top + target.height / 2 : bounds.top + bounds.height + 38) - bounds.top - effectiveRect.y - effectiveRect.height / 2}px`);
-  }, [mac, win.isMinimizing, win.isRestoring, win.appId, bounds, effectiveRect.x, effectiveRect.y, effectiveRect.width, effectiveRect.height]);
+  }, [mac, win.isMinimizing, win.isRestoring, win.appId, win.id, bounds, effectiveRect.x, effectiveRect.y, effectiveRect.width, effectiveRect.height]);
 
   const handleTitlebarMouseDown = useCallback((e: React.MouseEvent) => {
     if (e.button !== 0) return;
@@ -181,6 +184,7 @@ export const WindowFrame: React.FC<Props> = ({ window: win, children, bounds }) 
       <div
         ref={frame}
         className={mac ? `mac-window-frame${isMaximized ? ' maximized' : ''}` : undefined}
+        data-active={mac ? active : undefined}
         style={{
           position: 'absolute',
           left: effectiveRect.x,
@@ -193,8 +197,8 @@ export const WindowFrame: React.FC<Props> = ({ window: win, children, bounds }) 
           flexDirection: 'column',
           borderRadius: mac ? undefined : isMaximized ? 0 : 8,
           overflow: 'hidden',
-          boxShadow: '0 8px 40px rgba(0,0,0,0.25), 0 2px 8px rgba(0,0,0,0.15)',
-          border: isMaximized ? 'none' : '1px solid rgba(255,255,255,0.12)',
+          boxShadow: mac ? undefined : '0 8px 40px rgba(0,0,0,0.25), 0 2px 8px rgba(0,0,0,0.15)',
+          border: mac || isMaximized ? undefined : '1px solid rgba(255,255,255,0.12)',
           animation: win.isClosing ? 'win-close 0.15s ease-in both'
             : win.isMinimizing ? (mac ? 'mac-window-to-dock 0.2s ease-in both' : 'win-minimize 0.2s ease-in both')
             : win.isRestoring && mac ? 'mac-window-from-dock 0.23s ease-out both'

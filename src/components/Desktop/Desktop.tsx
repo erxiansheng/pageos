@@ -97,15 +97,20 @@ export const Desktop: React.FC = () => {
 
   const builtIns: IconDescriptor[] = useMemo(() => [
     { key: 'builtin:my-computer', icon: appIcon('my-computer'), label: mac ? '本机磁盘' : '我的电脑', onOpen: () => openApp('file-explorer', { initialPath: 'pageos://computer' }) },
-    { key: 'builtin:browser', icon: appRegistry.browser.icon, label: '浏览器', onOpen: () => openApp('browser') },
-    { key: 'builtin:ai-chat', icon: appRegistry['ai-chat'].icon, label: 'AI 助手', onOpen: () => openApp('ai-chat') },
-    { key: 'builtin:settings', icon: appRegistry.settings.icon, label: '设置', onOpen: () => openApp('settings') },
-    { key: 'builtin:vscode', icon: appRegistry.vscode.icon, label: appRegistry.vscode.name, onOpen: () => openApp('vscode') },
-    { key: 'builtin:wps-word', icon: appRegistry['wps-word'].icon, label: appRegistry['wps-word'].name, onOpen: () => openApp('wps-word') },
-    { key: 'builtin:wps-excel', icon: appRegistry['wps-excel'].icon, label: appRegistry['wps-excel'].name, onOpen: () => openApp('wps-excel') },
-    { key: 'builtin:media-player', icon: appRegistry['media-player'].icon, label: appRegistry['media-player'].name, onOpen: () => openApp('media-player') },
-    { key: 'builtin:sticky-notes', icon: appRegistry['sticky-notes'].icon, label: appRegistry['sticky-notes'].name, onOpen: () => openApp('sticky-notes') },
-    { key: 'builtin:recycle', icon: appIcon('recycle-bin'), label: '回收站', onOpen: () => openApp('file-explorer', { initialPath: '/Recycle Bin' }) },
+    ...(mac ? [
+      { key: 'builtin:vscode', icon: appRegistry.vscode.icon, label: appRegistry.vscode.name, onOpen: () => openApp('vscode') },
+      { key: 'builtin:documents', icon: appIcon('folder'), label: '文档', onOpen: () => openApp('file-explorer', { initialPath: '/Documents' }) },
+    ] : [
+      { key: 'builtin:browser', icon: appRegistry.browser.icon, label: '浏览器', onOpen: () => openApp('browser') },
+      { key: 'builtin:ai-chat', icon: appRegistry['ai-chat'].icon, label: 'AI 助手', onOpen: () => openApp('ai-chat') },
+      { key: 'builtin:settings', icon: appRegistry.settings.icon, label: '设置', onOpen: () => openApp('settings') },
+      { key: 'builtin:vscode', icon: appRegistry.vscode.icon, label: appRegistry.vscode.name, onOpen: () => openApp('vscode') },
+      { key: 'builtin:wps-word', icon: appRegistry['wps-word'].icon, label: appRegistry['wps-word'].name, onOpen: () => openApp('wps-word') },
+      { key: 'builtin:wps-excel', icon: appRegistry['wps-excel'].icon, label: appRegistry['wps-excel'].name, onOpen: () => openApp('wps-excel') },
+      { key: 'builtin:media-player', icon: appRegistry['media-player'].icon, label: appRegistry['media-player'].name, onOpen: () => openApp('media-player') },
+      { key: 'builtin:sticky-notes', icon: appRegistry['sticky-notes'].icon, label: appRegistry['sticky-notes'].name, onOpen: () => openApp('sticky-notes') },
+      { key: 'builtin:recycle', icon: appIcon('recycle-bin'), label: '回收站', onOpen: () => openApp('file-explorer', { initialPath: '/Recycle Bin' }) },
+    ]),
   ], [mac, openApp]);
 
   const allIcons: IconDescriptor[] = useMemo(() => {
@@ -115,8 +120,8 @@ export const Desktop: React.FC = () => {
       label: item.name,
       item,
     }));
-    return [...(mac ? builtIns.slice(0, 1) : builtIns), ...fileIcons];
-  }, [builtIns, items, mac]);
+    return [...builtIns, ...fileIcons];
+  }, [builtIns, items]);
 
   const layout = useMemo(() => computeLayout(allIcons, positions, desktopSize, mac), [allIcons, positions, desktopSize, mac]);
 
@@ -326,13 +331,14 @@ function getIconFor(item: FSMeta): React.ReactNode {
 interface LaidOutIcon { icon: IconDescriptor; x: number; y: number; }
 
 function computeLayout(icons: IconDescriptor[], positions: PosMap, size: { width: number; height: number }, mac: boolean): LaidOutIcon[] {
-  const left = mac ? Math.max(LEFT_PAD, size.width - ICON_W - 16) : LEFT_PAD;
-  const top = mac ? 54 : TOP_PAD;
+  const left = mac ? Math.max(LEFT_PAD, size.width - ICON_W - 23) : LEFT_PAD;
+  const top = mac ? 32 : TOP_PAD;
+  const rowPitch = mac ? 112 : ICON_H + GRID_GAP;
   const direction = mac ? -1 : 1;
   const result: LaidOutIcon[] = [];
   const occupied = new Set<string>();
   const cellOf = (x: number, y: number) =>
-    `${Math.round((x - left) / (direction * (ICON_W + GRID_GAP)))},${Math.round((y - top) / (ICON_H + GRID_GAP))}`;
+    `${Math.round((x - left) / (direction * (ICON_W + GRID_GAP)))},${Math.round((y - top) / rowPitch)}`;
 
   const free: IconDescriptor[] = [];
   for (const ic of icons) {
@@ -345,7 +351,7 @@ function computeLayout(icons: IconDescriptor[], positions: PosMap, size: { width
     }
   }
 
-  const rowsPerCol = Math.max(1, Math.floor((size.height - top - (mac ? 90 : 8)) / (ICON_H + GRID_GAP)));
+  const rowsPerCol = Math.max(1, Math.floor((size.height - top - (mac ? 96 : 8)) / rowPitch));
   let col = 0, row = 0;
   for (const ic of free) {
     while (occupied.has(`${col},${row}`)) {
@@ -353,7 +359,7 @@ function computeLayout(icons: IconDescriptor[], positions: PosMap, size: { width
       if (row >= rowsPerCol) { row = 0; col++; }
     }
     const x = left + direction * col * (ICON_W + GRID_GAP);
-    const y = top + row * (ICON_H + GRID_GAP);
+    const y = top + row * rowPitch;
     result.push({ icon: ic, x, y });
     occupied.add(`${col},${row}`);
     row++;
@@ -636,7 +642,7 @@ const DesktopDraggableIcon: React.FC<DraggableProps> = ({
           zIndex: dragging ? 10 : selected ? 2 : 1,
         }}
       >
-        <span style={{ width: 36, height: 36, display: 'flex', alignItems: 'center', justifyContent: 'center', pointerEvents: 'none', fontSize: typeof icon.icon === 'string' ? 32 : undefined }}>
+        <span className="desktop-icon-art" style={{ fontSize: typeof icon.icon === 'string' ? 32 : undefined }}>
           {icon.icon}
         </span>
         {renaming ? (
@@ -658,7 +664,7 @@ const DesktopDraggableIcon: React.FC<DraggableProps> = ({
             onMouseDown={(e) => e.stopPropagation()}
           />
         ) : (
-          <span style={{ fontSize: 11, lineHeight: '14px', wordBreak: 'break-all', textAlign: 'center', pointerEvents: 'none' }}>
+          <span className="desktop-icon-label">
             {icon.label.length > 12 ? icon.label.slice(0, 12) + '\u2026' : icon.label}
           </span>
         )}

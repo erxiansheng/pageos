@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "./desktop-shell.css";
+@import "./desktop-design.css";
 
 @layer base {
   :root {
