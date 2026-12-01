@@ -1,9 +1,10 @@
 /* Shared by the desktop design draft and the live macOS-style shell. */
 :root[data-desktop-style="mac"] {
-  --pageos-workspace-top: 32px;
-  --pageos-workspace-bottom: 96px;
+  --pageos-workspace-top: 30px;
+  --pageos-workspace-bottom: 84px;
   --mac-glass: rgb(238 246 246 / 0.78);
-  --mac-menu: rgb(210 233 237 / 0.84);
+  --mac-menu: rgb(44 128 176 / 0.9);
+  --mac-menu-fg: #fff;
   --mac-panel: rgb(247 250 250 / 0.94);
   --mac-stroke: rgb(255 255 255 / 0.54);
   --mac-edge: rgb(27 55 68 / 0.14);
@@ -18,7 +19,7 @@
 }
 :root.dark-theme[data-desktop-style="mac"] {
   --mac-glass: rgb(30 50 59 / 0.83);
-  --mac-menu: rgb(20 37 48 / 0.89);
+  --mac-menu: rgb(14 41 63 / 0.91);
   --mac-panel: rgb(23 34 43 / 0.96);
   --mac-stroke: rgb(217 241 248 / 0.22);
   --mac-edge: rgb(221 245 255 / 0.15);
@@ -66,7 +67,7 @@
   align-items: center;
   gap: 2px;
   padding: 0 14px;
-  color: var(--mac-fg);
+  color: var(--mac-menu-fg);
   background: var(--mac-menu);
   border-bottom: 1px solid var(--mac-stroke);
   box-shadow: 0 1px 8px rgb(13 53 66 / 0.09);
@@ -83,7 +84,7 @@
   white-space: nowrap;
 }
 .mac-menubar button:where(:hover, :focus-visible, [aria-expanded="true"]) {
-  background: var(--mac-wash);
+  background: rgb(255 255 255 / 0.18);
 }
 .mac-menubar .mac-brand {
   display: flex;
@@ -93,7 +94,7 @@
   padding-left: 4px;
 }
 .mac-brand-mark {
-  color: var(--mac-accent);
+  color: inherit;
   display: grid;
   place-items: center;
 }
@@ -109,7 +110,7 @@
   width: 1px;
   height: 14px;
   margin: 0 7px;
-  background: var(--mac-edge);
+  background: rgb(255 255 255 / 0.28);
   flex: none;
 }
 .mac-menu-status {
@@ -139,7 +140,7 @@
 }
 .mac-dock {
   position: fixed;
-  bottom: 14px;
+  bottom: 5px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 9000;
@@ -704,4 +705,181 @@ button.mac-control-row {
   background: transparent;
   box-shadow: none;
   border: 0;
+}
+
+.desktop-widgets {
+  position: absolute;
+  top: calc(var(--pageos-workspace-top) + 14px);
+  left: 18px;
+  display: grid;
+  grid-template-columns: repeat(2, 150px);
+  gap: 14px;
+  font-family: var(--mac-font);
+}
+.desktop-widgets .desktop-calendar.compact,
+.desktop-weather,
+.desktop-photos {
+  border-radius: 21px;
+  border: 1px solid var(--mac-stroke);
+  box-shadow: 0 7px 18px rgb(17 50 82 / 0.15);
+}
+.desktop-widgets .desktop-calendar.compact {
+  width: auto;
+  position: static;
+  height: 150px;
+  padding: 8px;
+  background: var(--mac-panel);
+}
+.desktop-calendar.compact .desktop-calendar-head {
+  margin-bottom: 4px;
+}
+.desktop-calendar.compact .calendar-current {
+  font-size: 13px;
+}
+.desktop-calendar.compact .desktop-calendar-head button {
+  padding: 2px 3px;
+}
+.desktop-calendar.compact .desktop-calendar-head svg {
+  width: 11px;
+  height: 11px;
+}
+.desktop-calendar.compact .desktop-calendar-days {
+  gap: 1px;
+}
+.desktop-calendar.compact .desktop-calendar-days span {
+  line-height: 16px;
+  font-size: 10px;
+}
+.desktop-calendar.compact .desktop-calendar-days [aria-current="date"] {
+  border-radius: 5px;
+}
+
+.desktop-weather {
+  min-width: 0;
+  height: 150px;
+  display: flex;
+  flex-direction: column;
+  padding: 10px 11px;
+  background: linear-gradient(155deg, rgb(15 64 117 / 0.94), rgb(33 108 166 / 0.82));
+  color: #f9fdff;
+}
+.desktop-weather-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: 13px;
+}
+.desktop-weather-head strong {
+  font-weight: 700;
+}
+.desktop-weather-head button {
+  display: grid;
+  place-items: center;
+  width: 23px;
+  height: 22px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.desktop-weather-head button:is(:hover, :focus-visible) {
+  background: rgb(255 255 255 / 0.19);
+}
+.desktop-weather-head button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.desktop-temperature {
+  font-size: 35px;
+  line-height: 1.1;
+  font-weight: 360;
+  margin: 1px 0;
+}
+.desktop-weather-condition {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  min-height: 20px;
+}
+.desktop-weather-condition svg {
+  color: #ffe189;
+}
+.desktop-weather footer {
+  margin-top: auto;
+  display: grid;
+  gap: 1px;
+  font-size: 11px;
+}
+.desktop-weather a {
+  color: #d7eeff;
+  font-size: 9px;
+  width: max-content;
+}
+
+.desktop-photos {
+  grid-column: 1 / -1;
+  height: 144px;
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 5px;
+  color: var(--mac-fg);
+  background: var(--mac-panel);
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 550;
+}
+.desktop-photos:hover {
+  outline: 1px solid var(--mac-accent);
+}
+.desktop-photos .pageos-app-logo {
+  width: 57px;
+  height: 57px;
+}
+.desktop-photo-preview {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.desktop-photo-name {
+  position: absolute;
+  inset: auto 0 0;
+  padding: 8px 12px;
+  background: linear-gradient(transparent, #0c192bba);
+  color: white;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+  text-align: left;
+}
+
+@media (max-width: 600px) {
+  .desktop-widgets {
+    left: 10px;
+    grid-template-columns: repeat(2, 125px);
+    gap: 8px;
+  }
+  .desktop-photos {
+    height: 118px;
+  }
+}
+@media (max-width: 405px) {
+  .desktop-widgets {
+    grid-template-columns: 142px;
+  }
+  .desktop-weather,
+  .desktop-widgets .desktop-calendar.compact {
+    height: 139px;
+  }
+  .desktop-photos {
+    height: 92px;
+  }
+}
+@media (max-height: 440px) {
+  .desktop-photos {
+    display: none;
+  }
 }

@@ -12,7 +12,7 @@
         margin: 0;
       }
       body {
-        background: #203f52 url(../public/wallpapers/blue-coast.jpg) center/cover no-repeat fixed;
+        background: #203f52 url(../public/wallpapers/alpine-lake.jpg) center/cover no-repeat fixed;
         font:
           14px/1.5 system-ui,
           sans-serif;
@@ -78,7 +78,10 @@
       .draft-window {
         position: fixed;
         width: min(1000px, calc(100vw - 80px));
-        height: min(640px, calc(100dvh - var(--pageos-workspace-top) - var(--pageos-workspace-bottom) - 60px));
+        height: min(
+          640px,
+          calc(100dvh - var(--pageos-workspace-top) - var(--pageos-workspace-bottom) - 60px)
+        );
         top: calc(50dvh + (var(--pageos-workspace-top) - var(--pageos-workspace-bottom)) / 2);
         left: 50%;
         transform: translate(-50%, -50%);
@@ -89,6 +92,15 @@
       }
       .draft-window .notes {
         height: calc(100% - 42px);
+      }
+      @media (max-width: 1050px) {
+        .mac-dock {
+          overflow: auto hidden;
+          scrollbar-width: none;
+        }
+        .mac-dock-button {
+          transform: none;
+        }
       }
       [hidden] {
         display: none !important;
@@ -167,45 +179,87 @@
         </button>
       </div>
     </header>
-    <section class="desktop-calendar" aria-label="日历">
-      <div class="desktop-calendar-head">
-        <button class="calendar-current">2026年12月</button
-        ><button aria-label="上个月">
-          <svg
-            width="14"
-            height="14"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-          >
-            <path d="m15 18-6-6 6-6" />
-          </svg></button
-        ><button aria-label="下个月">
-          <svg
-            width="14"
-            height="14"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-          >
-            <path d="m9 18 6-6-6-6" />
-          </svg>
-        </button>
-      </div>
-      <div class="desktop-calendar-days">
-        <span class="calendar-weekday">一</span><span class="calendar-weekday">二</span
-        ><span class="calendar-weekday">三</span><span class="calendar-weekday">四</span
-        ><span class="calendar-weekday">五</span><span class="calendar-weekday">六</span
-        ><span class="calendar-weekday">日</span><span></span><span aria-current="date">1</span
-        ><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span
-        ><span>9</span><span>10</span><span>11</span><span>12</span><span>13</span><span>14</span
-        ><span>15</span><span>16</span><span>17</span><span>18</span><span>19</span><span>20</span
-        ><span>21</span><span>22</span><span>23</span><span>24</span><span>25</span><span>26</span
-        ><span>27</span><span>28</span><span>29</span><span>30</span><span>31</span>
-      </div>
-    </section>
+    <div class="desktop-widgets" aria-label="桌面小组件">
+      <section class="desktop-calendar compact" aria-label="日历">
+        <div class="desktop-calendar-head">
+          <button class="calendar-current">12月</button
+          ><button aria-label="上个月">
+            <svg
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+            >
+              <path d="m15 18-6-6 6-6" />
+            </svg></button
+          ><button aria-label="下个月">
+            <svg
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+            >
+              <path d="m9 18 6-6-6-6" />
+            </svg>
+          </button>
+        </div>
+        <div class="desktop-calendar-days">
+          <span class="calendar-weekday">日</span>
+          <span class="calendar-weekday">一</span>
+          <span class="calendar-weekday">二</span>
+          <span class="calendar-weekday">三</span>
+          <span class="calendar-weekday">四</span>
+          <span class="calendar-weekday">五</span>
+          <span class="calendar-weekday">六</span><span></span><span></span
+          ><span aria-current="date">1</span><span>2</span>
+          <span>3</span>
+          <span>4</span>
+          <span>5</span>
+          <span>6</span>
+          <span>7</span>
+          <span>8</span>
+          <span>9</span>
+          <span>10</span>
+          <span>11</span>
+          <span>12</span>
+          <span>13</span>
+          <span>14</span>
+          <span>15</span>
+          <span>16</span>
+          <span>17</span>
+          <span>18</span>
+          <span>19</span>
+          <span>20</span>
+          <span>21</span>
+          <span>22</span>
+          <span>23</span>
+          <span>24</span>
+          <span>25</span>
+          <span>26</span>
+          <span>27</span>
+          <span>28</span>
+          <span>29</span>
+          <span>30</span>
+          <span>31</span>
+        </div>
+      </section>
+
+      <section class="desktop-weather" aria-label="上海天气">
+        <div class="desktop-weather-head"><strong>上海市</strong><button title="更新天气">↻</button></div>
+        <div class="desktop-temperature" aria-label="设计示例温度">22°</div>
+        <div class="desktop-weather-condition"><span>☀</span><span>晴</span></div>
+        <footer><span>高 23°　低 10°</span><a href="https://open-meteo.com/">Open-Meteo</a></footer>
+      </section>
+      <button class="desktop-photos" aria-label="打开图片文件夹">
+        <img class="pageos-app-logo" src="../public/app-icons/mac/image-viewer.svg" alt="" /><span
+          >打开本机照片</span
+        >
+      </button>
+    </div>
     <div class="draft-shortcuts" aria-label="桌面快捷方式">
       <div class="desktop-icon">
         <span class="desktop-icon-art"
@@ -250,6 +304,11 @@
         </button>
       </div>
       <div class="mac-dock-slot">
+        <button class="mac-dock-button" aria-label="终端">
+          <img class="pageos-app-logo" src="../public/app-icons/mac/terminal.svg" alt="" />
+        </button>
+      </div>
+      <div class="mac-dock-slot">
         <button class="mac-dock-button" aria-label="浏览器">
           <img class="pageos-app-logo" src="../public/app-icons/mac/browser.svg" alt="" />
         </button>
@@ -265,13 +324,23 @@
         </button>
       </div>
       <div class="mac-dock-slot">
-        <button class="mac-dock-button" aria-label="终端">
-          <img class="pageos-app-logo" src="../public/app-icons/mac/terminal.svg" alt="" />
+        <button class="mac-dock-button" aria-label="影音播放器">
+          <img class="pageos-app-logo" src="../public/app-icons/mac/media-player.svg" alt="" />
         </button>
       </div>
       <div class="mac-dock-slot">
-        <button class="mac-dock-button" aria-label="代码工作台">
-          <img class="pageos-app-logo" src="../public/app-icons/mac/code-editor.svg" alt="" />
+        <button class="mac-dock-button" aria-label="计算器">
+          <img class="pageos-app-logo" src="../public/app-icons/mac/calculator.svg" alt="" />
+        </button>
+      </div>
+      <div class="mac-dock-slot">
+        <button class="mac-dock-button" aria-label="设置">
+          <img class="pageos-app-logo" src="../public/app-icons/mac/settings.svg" alt="" />
+        </button>
+      </div>
+      <div class="mac-dock-slot">
+        <button class="mac-dock-button" aria-label="思维导图">
+          <img class="pageos-app-logo" src="../public/app-icons/mindmap.svg" alt="" />
         </button>
       </div>
       <div class="mac-dock-slot">
@@ -285,8 +354,28 @@
         </button>
       </div>
       <div class="mac-dock-slot">
-        <button class="mac-dock-button" aria-label="设置">
-          <img class="pageos-app-logo" src="../public/app-icons/mac/settings.svg" alt="" />
+        <button class="mac-dock-button" aria-label="代码工作台">
+          <img class="pageos-app-logo" src="../public/app-icons/mac/code-editor.svg" alt="" />
+        </button>
+      </div>
+      <div class="mac-dock-slot">
+        <button class="mac-dock-button" aria-label="PDF 工作台">
+          <img class="pageos-app-logo" src="../public/app-icons/pdf.svg" alt="" />
+        </button>
+      </div>
+      <div class="mac-dock-slot">
+        <button class="mac-dock-button" aria-label="接口调试">
+          <img class="pageos-app-logo" src="../public/app-icons/api.svg" alt="" />
+        </button>
+      </div>
+      <div class="mac-dock-slot">
+        <button class="mac-dock-button" aria-label="AI 助手">
+          <img class="pageos-app-logo" src="../public/app-icons/mac/ai-chat.svg" alt="" />
+        </button>
+      </div>
+      <div class="mac-dock-slot">
+        <button class="mac-dock-button" aria-label="二维码设计">
+          <img class="pageos-app-logo" src="../public/app-icons/qrcode.svg" alt="" />
         </button>
       </div>
       <i class="mac-dock-divider"></i>

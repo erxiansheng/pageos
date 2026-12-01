@@ -10,9 +10,10 @@ import { fsBus } from '@/lib/fsBus';
 import { desktopClipboard } from '@/lib/desktopClipboard';
 import { appIcon, appRegistry } from '@/apps/registry';
 import type { FSMeta } from '@/types/fs.types';
-import { DesktopCalendar } from './DesktopCalendar';
+import { DesktopWidgets } from './DesktopWidgets';
 
 const WALLPAPERS: Record<string, string> = {
+  'coast': 'url(/wallpapers/blue-coast.jpg) center / cover no-repeat, linear-gradient(155deg, #93b8c6, #27758c 44%, #102b49)',
   default: 'linear-gradient(135deg, #1a1a2e 0%, #16213e 40%, #0a3d6b 100%)',
   sunset: 'linear-gradient(135deg, #f093fb 0%, #f5576c 50%, #fda085 100%)',
   forest: 'linear-gradient(135deg, #134e5e 0%, #71b280 100%)',
@@ -20,7 +21,7 @@ const WALLPAPERS: Record<string, string> = {
   night: 'linear-gradient(135deg, #000428 0%, #004e92 100%)',
   aurora: 'linear-gradient(135deg, #00c9ff 0%, #92fe9d 100%)',
 };
-const coastWallpaper = 'url(/wallpapers/blue-coast.jpg) center / cover no-repeat, linear-gradient(155deg, #93b8c6, #27758c 44%, #102b49)';
+const lakeWallpaper = 'url(/wallpapers/alpine-lake.jpg) center / cover no-repeat, linear-gradient(#3183be, #6ac3e4 54%, #177b8b)';
 
 const ICON_W = 86;
 const ICON_H = 92;
@@ -78,8 +79,8 @@ export const Desktop: React.FC = () => {
     setLayoutPositions(current => ({ ...current, [style]: change(current[style]) }));
   }, [style]);
   useEffect(() => savePositions(style, positions), [style, positions]);
-  const bg = settings.wallpaper === 'coast' || (mac && settings.wallpaper === 'default')
-    ? coastWallpaper : (WALLPAPERS[settings.wallpaper] ?? WALLPAPERS.default);
+  const bg = settings.wallpaper === 'lake' || (mac && settings.wallpaper === 'default')
+    ? lakeWallpaper : (WALLPAPERS[settings.wallpaper] ?? WALLPAPERS.default);
 
   const loadDesktop = useCallback(() => fsApi.list('/Desktop').then(data => setDir('/Desktop', data)), [setDir]);
 
@@ -273,7 +274,7 @@ export const Desktop: React.FC = () => {
       onDrop={handleDesktopDrop}
       onClick={(e) => { if (e.target === e.currentTarget) { closeMenu(); setSelectedKey(null); setRenamingKey(null); } }}
     >
-      {mac && <DesktopCalendar />}
+      {mac && <DesktopWidgets />}
       {layout.map(({ icon, x, y }) => (
         <DesktopDraggableIcon
           key={icon.key}

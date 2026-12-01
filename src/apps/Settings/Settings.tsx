@@ -64,7 +64,8 @@ export const Settings: React.FC<AppProps> = ({ initialSection }) => {
 /* ── Appearance ── */
 const WALLPAPERS = [
   { id: 'default', label: '桌面默认', style: 'linear-gradient(135deg,#1a1a2e,#16213e,#0a3d6b)' },
-  { id: 'coast', label: '蓝色海岸', style: 'url(/wallpapers/blue-coast.jpg) center / cover #27758c' },
+  { id: 'lake', label: '晴日湖景', style: 'url(/wallpapers/alpine-lake.jpg) center / cover #27758c' },
+  { id: 'coast', label: '海岸暮色', style: 'url(/wallpapers/blue-coast.jpg) center / cover #27758c' },
   { id: 'sunset', label: '夕阳', style: 'linear-gradient(135deg,#f093fb,#f5576c)' },
   { id: 'forest', label: '翠绿森林', style: 'linear-gradient(135deg,#134e5e,#71b280)' },
   { id: 'ocean', label: '深海', style: 'linear-gradient(135deg,#2980b9,#6dd5fa,#ffffff)' },

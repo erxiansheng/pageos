@@ -11,13 +11,18 @@ import { useSystemStore } from '@/store/system.store';
 import { DesktopCalendar } from '@/components/Desktop/DesktopCalendar';
 
 const previousDefaults = ['file-explorer', 'browser', 'sticky-notes', 'terminal', 'vscode', 'settings'];
-const defaultPins = ['file-explorer', 'browser', 'sticky-notes', 'image-viewer', 'terminal', 'vscode', 'wps-word', 'wps-excel', 'settings'];
+const prototypeDefaults = ['file-explorer', 'browser', 'sticky-notes', 'image-viewer', 'terminal', 'vscode', 'wps-word', 'wps-excel', 'settings'];
+const defaultPins = [
+  'file-explorer', 'terminal', 'browser', 'sticky-notes', 'image-viewer', 'media-player', 'calculator', 'settings',
+  'dasb-mindmap', 'wps-word', 'wps-excel', 'vscode', 'dasb-pdf', 'dasb-api', 'ai-chat', 'dasb-qrcode',
+];
 const pinsKey = 'pageos:dock:pins';
 
 function loadPins(): string[] {
   try {
     const stored: unknown = JSON.parse(localStorage.getItem(pinsKey) ?? 'null');
-    if (Array.isArray(stored) && JSON.stringify(stored) !== JSON.stringify(previousDefaults)) {
+    if (Array.isArray(stored) && ![previousDefaults, prototypeDefaults].some(defaults =>
+      defaults.length === stored.length && defaults.every((id, index) => id === stored[index]))) {
       return [...new Set(stored.filter(id => typeof id === 'string' && Object.hasOwn(appRegistry, id)))];
     }
   } catch { /* use the defaults */ }
