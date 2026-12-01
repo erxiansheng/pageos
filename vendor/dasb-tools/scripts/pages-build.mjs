@@ -36,9 +36,13 @@ function execute(command, args, cwd, env) {
   if (result.status !== 0) throw new Error(`${command} exited with code ${result.status}`);
 }
 
-export function copySources(root, destination) {
-  if (!existsSync(join(root, '.git'))) throw new Error('Disk build requires a Git checkout');
-  const listing = spawnSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', '-z'], {
+export function copySources(root, destination, { copyGit = true } = {}) {
+  const checkout = existsSync(join(root, '.git'));
+  if (copyGit && !checkout) throw new Error('Disk build requires a Git checkout');
+  // Some hosts deliver a source archive. Use the scratch checkout as an empty
+  // index and still honor the source tree's ignore rules in that case.
+  const repository = checkout ? [] : [`--git-dir=${join(destination, '.git')}`, `--work-tree=${root}`];
+  const listing = spawnSync('git', [...repository, 'ls-files', '--cached', '--others', '--exclude-standard', '-z'], {
     cwd: root, encoding: 'utf8', maxBuffer: 16 * 1024 ** 2,
   });
   if (listing.status !== 0) throw new Error(`Cannot list source files: ${listing.stderr}`);
@@ -51,7 +55,7 @@ export function copySources(root, destination) {
     cpSync(source, target, { recursive: true, verbatimSymlinks: true });
   }
   // Source distribution and pinned upstream patches use Git metadata.
-  cpSync(join(root, '.git'), join(destination, '.git'), { recursive: true, verbatimSymlinks: true });
+  if (copyGit) cpSync(join(root, '.git'), join(destination, '.git'), { recursive: true, verbatimSymlinks: true });
 }
 
 export function moveDependencies(root, destination) {
@@ -91,7 +95,7 @@ export function nodeArchive(manifest, arch) {
   return { checksum: match[1], filename: match[2] };
 }
 
-function runtime(workspace, env) {
+export function diskBuildRuntime(workspace, env) {
   if (Number(process.versions.node.split('.')[0]) >= 24) return { executable: process.execPath, env };
   const directory = join(workspace, 'output/pages-node24');
   mkdirSync(directory, { recursive: true });
@@ -120,7 +124,7 @@ export function main() {
   console.log(`[pages] Moving heavy build out of ${root} into ${workspace}`);
   copySources(root, workspace);
   moveDependencies(root, workspace);
-  const { executable, env } = runtime(workspace, { ...process.env, CI: 'true', DASB_LOW_DISK_BUILD: '1', npm_config_cache: join(workspace, 'output/npm-cache') });
+  const { executable, env } = diskBuildRuntime(workspace, { ...process.env, CI: 'true', DASB_LOW_DISK_BUILD: '1', npm_config_cache: join(workspace, 'output/npm-cache') });
   execute(executable, ['--version'], workspace, env);
   execute(executable, ['scripts/build-project.mjs'], workspace, env);
   publishDist(root, workspace, { link: true });

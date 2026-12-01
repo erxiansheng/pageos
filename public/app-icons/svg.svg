@@ -1,25 +1,18 @@
-<?xml version="1.0"?>
-<svg width="51.03999999999999" height="50.519999999999996" xmlns="http://www.w3.org/2000/svg" xmlns:svg="http://www.w3.org/2000/svg">
- <g class="layer">
-  <title>Layer 1</title>
-  <circle class="cls-2" cx="16.24" cy="25.3" fill="#f8ba00" id="svg_4" r="2.53"/>
-  <rect class="cls-2" fill="#f8ba00" height="3.49" id="svg_9" transform="rotate(-45.01 -24.58 20.82)" width="13" x="-18.24" y="59.15"/>
-  <rect class="cls-2" fill="#f8ba00" height="22.71" id="svg_11" transform="matrix(1 0 0 1 0 0) matrix(0.70723 -0.706983 0.706983 0.70723 0 0)" width="3.49" x="-16.15" y="26.07"/>
-  <rect class="cls-2" fill="#f8ba00" height="22.68" id="svg_10" transform="matrix(1 0 0 1 0 0)" width="3.49" x="14.5" y="25.3"/>
-  <rect class="cls-2" fill="#f8ba00" height="3.49" id="svg_12" transform="matrix(1 0 0 1 0 0) matrix(0.999998 -0.00209439 0.00209439 0.999998 -0.0000630073 -0.000167486)" width="22.45" x="4.85" y="34.98"/>
-  <rect fill="#f8ba00" height="11.53" id="svg_18" stroke="#ff7f00" transform="matrix(1 0 0 1 0 0) matrix(0.64861 -0.779867 0.808105 0.625945 -0.822136 32.906)" width="28.49" x="20.36" y="10.49"/>
-  <path d="m38.4,1.03l-18.96,22.09l-2.34,12.96l12.01,-4.58l19.23,-22.82" fill="#ffffff" id="svg_14" stroke="#000000" stroke-width="2"/>
-  <circle class="cls-2" cx="4.93" cy="36.72" fill="#f8ba00" id="svg_2" r="2.53"/>
-  <circle class="cls-2" cx="8.24" cy="28.61" fill="#f8ba00" id="svg_3" r="2.53"/>
-  <circle class="cls-2" cx="27.58" cy="36.64" fill="#f8ba00" id="svg_5" r="2.53"/>
-  <circle class="cls-2" cx="24.3" cy="44.67" fill="#f8ba00" id="svg_6" r="2.53"/>
-  <circle class="cls-2" cx="16.24" cy="47.99" fill="#f8ba00" id="svg_7" r="2.53"/>
-  <circle class="cls-2" cx="8.24" cy="44.67" fill="#f8ba00" id="svg_8" r="2.53"/>
-  <path d="m40.72,2.11l-18.54,22.9" fill="#000000" id="svg_13" stroke="#000000"/>
-  <path d="m19.6,22.51a17,16.79 0 0 0 4.26,4.98a20.17,19.93 0 0 0 6.84,3.48" id="svg_16" stroke="#000000"/>
-  <path d="m20.04,23.16a16.7,16.7 0 0 0 4,5.15a19.8,19.8 0 0 0 6.11,3.09" fill="#000000" id="svg_17"/>
-  <path d="m43.25,4.15l-18.54,22.9" fill="#000000" id="svg_1" stroke="#000000"/>
-  <path d="m45.93,6.51l-18.54,22.9" fill="#000000" id="svg_15" stroke="#000000"/>
-  <ellipse cx="27.82" cy="8.33" fill="#ffffff" id="svg_24" rx="5.17" ry="1.1" stroke="#000000" transform="matrix(1.05242 0.725092 -0.607613 1.2559 19.2958 -26.1351)"/>
- </g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" style="--glow:#ea83f0;--shade:#913fb5">
+  <defs>
+    <linearGradient id="face" x1="7" y1="5" x2="40" y2="43" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#ea83f0"/>
+      <stop offset="1" stop-color="var(--shade)"/>
+    </linearGradient>
+    <linearGradient id="rim" x1="8" y1="8" x2="34" y2="42" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#fff" stop-opacity=".48"/>
+      <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <rect x="5" y="5" width="38" height="38" rx="8" fill="url(#face)"/>
+  <path d="M13 6h22a7 7 0 0 1 7 7v5c-10 1-19 6-30 2a22 22 0 0 1-6-3v-4a7 7 0 0 1 7-7z" fill="#fff" fill-opacity=".12"/>
+  <rect x="6" y="6" width="36" height="36" rx="7" fill="none" stroke="url(#rim)"/>
+  <g transform="translate(8.5 8.5) scale(0.64583)" fill="#fff">
+    <path d="M32.2061 6.02522C34.9033 3.32765 39.2767 3.32751 41.9741 6.02492C44.6713 8.7221 44.6715 13.095 41.9744 15.7924L39.7396 18.0275L40.6752 19.0255C42.2441 20.699 42.2019 23.3154 40.5799 24.9375L37.1339 28.3835C36.6457 28.8716 35.8543 28.8716 35.3661 28.3835C34.878 27.8953 34.878 27.1038 35.3661 26.6157L38.8121 23.1697C39.48 22.5018 39.4974 21.4244 38.8514 20.7354L37.971 19.7963L17.8062 39.9635C17.0439 40.726 16.0904 41.2691 15.0458 41.5361L5.55956 43.9607C5.13183 44.07 4.67816 43.9456 4.36603 43.6334C4.05389 43.3212 3.9296 42.8675 4.03904 42.4398L6.46599 32.9547C6.73303 31.9111 7.27584 30.9585 8.03755 30.1967L32.2061 6.02522Z"/>
+  </g>
 </svg>

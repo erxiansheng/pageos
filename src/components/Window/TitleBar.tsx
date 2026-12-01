@@ -52,8 +52,8 @@ export const TitleBar: React.FC<Props> = ({
       onDoubleClick={onMaximize}
     >
       {/* Icon + Title */}
-      <div style={{ flex: 1, display: 'flex', alignItems: 'center', gap: 8, paddingLeft: 12, overflow: 'hidden' }}>
-        <span style={{ fontSize: 14 }}>{win.icon}</span>
+      <div style={{ flex: 1, display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, paddingLeft: 12, overflow: 'hidden' }}>
+        <span className="titlebar-app-icon" aria-hidden="true">{win.icon}</span>
         <span style={{
           fontSize: 12, color: 'var(--win-text)', fontWeight: 400,
           overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',

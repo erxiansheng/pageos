@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" style="--glow:#96dda0;--shade:#3a7f4d">
+  <defs>
+    <linearGradient id="face" x1="7" y1="5" x2="40" y2="43" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#96dda0"/>
+      <stop offset="1" stop-color="var(--shade)"/>
+    </linearGradient>
+    <linearGradient id="rim" x1="8" y1="8" x2="34" y2="42" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#fff" stop-opacity=".48"/>
+      <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <rect x="5" y="5" width="38" height="38" rx="8" fill="url(#face)"/>
+  <path d="M13 6h22a7 7 0 0 1 7 7v5c-10 1-19 6-30 2a22 22 0 0 1-6-3v-4a7 7 0 0 1 7-7z" fill="#fff" fill-opacity=".12"/>
+  <rect x="6" y="6" width="36" height="36" rx="7" fill="none" stroke="url(#rim)"/>
+  <g transform="translate(8.5 8.5) scale(0.96875)" fill="#fff">
+    <path d="M11.9996 5V13.4381C11.9996 14.2517 11.7515 15.046 11.2883 15.715L9.70638 18H22.2927L20.7108 15.715C20.2477 15.046 19.9996 14.2517 19.9996 13.4381V5H21C21.5523 5 22 4.55228 22 4C22 3.44772 21.5523 3 21 3H11C10.4477 3 10 3.44772 10 4C10 4.55228 10.4477 5 11 5H11.9996ZM23.6774 20H8.32176L5.57826 23.9628C4.10435 26.0918 5.62812 29 8.2175 29H23.7816C26.371 29 27.8948 26.0918 26.4209 23.9628L23.6774 20Z"/>
+  </g>
+</svg>

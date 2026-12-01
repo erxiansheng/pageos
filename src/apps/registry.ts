@@ -3,11 +3,8 @@ import type { AppDefinition } from '@/types/app.types';
 import { toolCategories, toolDirectory } from '../../vendor/dasb-tools/src/tool-directory';
 import type { AppProps } from '@/types/app.types';
 
-const png = new Set(['animation', 'archive', 'audiomass', 'code-editor', 'cyberchef', 'encrypt', 'gis', 'image', 'ittools', 'json', 'markdown', 'mindmap', 'qrcode', 'videoeditor', 'wiki']);
-const ico = new Set(['converter', 'wasm']);
-
-const appIcon = (id: string) => React.createElement('img', {
-  src: `/app-icons/${id}.${png.has(id) ? 'png' : ico.has(id) ? 'ico' : 'svg'}`,
+export const appIcon = (id: string) => React.createElement('img', {
+  src: `/app-icons/${id}.svg`,
   width: 28,
   height: 28,
   alt: '',

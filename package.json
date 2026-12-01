@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "npm run build && vite preview --host 127.0.0.1",
     "dev:desktop": "vite",
-    "build": "npm run build:app && npm run build:tools && npm run build:models && node scripts/assemble-pageos.mjs",
+    "build": "node scripts/build-pageos.mjs",
     "lint": "eslint .",
     "preview": "vite preview",
     "build:app": "tsc -b && vite build",

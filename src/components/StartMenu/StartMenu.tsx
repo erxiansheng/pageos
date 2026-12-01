@@ -4,7 +4,7 @@ import { authApi } from '@/api/auth.api';
 import { useAuthStore } from '@/store/auth.store';
 import { useSystemStore } from '@/store/system.store';
 import { fsApi } from '@/api/fs.api';
-import { appCategories, appRegistry } from '@/apps/registry';
+import { appCategories, appIcon, appRegistry } from '@/apps/registry';
 import { modal } from '@/components/Modal/Modal';
 import { fsBus } from '@/lib/fsBus';
 import { Search, LogIn, LogOut } from 'lucide-react';
@@ -128,7 +128,7 @@ export const StartMenu: React.FC<Props> = ({ onClose }) => {
                 推荐
               </div>
               <button className="start-recommend-row" onClick={() => { openApp('file-explorer', { initialPath: '/Recycle Bin' }); onClose(); }}>
-                <span style={{ fontSize: 22 }}>🗑️</span>
+                <span style={{ display: 'block', width: 24, height: 24, flexShrink: 0 }}>{appIcon('recycle-bin')}</span>
                 <div style={{ flex: 1, minWidth: 0, textAlign: 'left' }}>
                   <div style={{ fontSize: 13, color: 'var(--win-text)' }}>回收站</div>
                   <div style={{ fontSize: 11, color: 'var(--win-text-secondary)' }}>查看已删除文件 / 还原</div>

@@ -7,7 +7,7 @@ import { fsApi } from '@/api/fs.api';
 import { useFSStore } from '@/store/fs.store';
 import { fsBus } from '@/lib/fsBus';
 import { desktopClipboard } from '@/lib/desktopClipboard';
-import { appRegistry } from '@/apps/registry';
+import { appIcon, appRegistry } from '@/apps/registry';
 import type { FSMeta } from '@/types/fs.types';
 
 const WALLPAPERS: Record<string, string> = {
@@ -95,7 +95,7 @@ export const Desktop: React.FC = () => {
     { key: 'builtin:wps-excel', icon: appRegistry['wps-excel'].icon, label: appRegistry['wps-excel'].name, onOpen: () => openApp('wps-excel') },
     { key: 'builtin:media-player', icon: appRegistry['media-player'].icon, label: appRegistry['media-player'].name, onOpen: () => openApp('media-player') },
     { key: 'builtin:sticky-notes', icon: appRegistry['sticky-notes'].icon, label: appRegistry['sticky-notes'].name, onOpen: () => openApp('sticky-notes') },
-    { key: 'builtin:recycle', icon: '\u{1F5D1}\uFE0F', label: '回收站', onOpen: () => openApp('file-explorer', { initialPath: '/Recycle Bin' }) },
+    { key: 'builtin:recycle', icon: appIcon('recycle-bin'), label: '回收站', onOpen: () => openApp('file-explorer', { initialPath: '/Recycle Bin' }) },
   ], [openApp]);
 
   const allIcons: IconDescriptor[] = useMemo(() => {
@@ -287,9 +287,24 @@ export const Desktop: React.FC = () => {
   );
 };
 
+function ShortcutIcon({ item }: { item: FSMeta }) {
+  const [appId, setAppId] = useState<string>();
+
+  useEffect(() => {
+    let active = true;
+    void fsApi.read(item.uuid).then(content => {
+      const shortcut = JSON.parse(content ?? '{}') as { appId?: string };
+      if (active) setAppId(shortcut.appId);
+    }).catch(() => { if (active) setAppId(undefined); });
+    return () => { active = false; };
+  }, [item.uuid, item.modifiedAt]);
+
+  return appRegistry[appId ?? '']?.icon ?? appRegistry['file-explorer'].icon;
+}
+
 function getIconFor(item: FSMeta): React.ReactNode {
   if (item.type === 'directory') return '\u{1F4C1}';
-  if (item.mimeType === 'application/x-pageos-shortcut' || item.name.endsWith('.lnk')) return '\u{1F517}';
+  if (item.mimeType === 'application/x-pageos-shortcut' || item.name.endsWith('.lnk')) return <ShortcutIcon item={item} />;
   if (item.mimeType === 'application/x-pageos-word' || /\.(docx?|wpsdoc)$/i.test(item.name)) return '\u{1F4DD}';
   if (item.mimeType === 'application/x-pageos-excel' || /\.(xlsx?|wpsxls)$/i.test(item.name)) return '\u{1F4CA}';
   if (item.mimeType.startsWith('image/')) return '\u{1F5BC}\uFE0F';

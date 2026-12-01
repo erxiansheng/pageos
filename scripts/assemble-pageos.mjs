@@ -1,11 +1,12 @@
 import { gzipSync } from 'node:zlib';
 import { createHash } from 'node:crypto';
-import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, createReadStream, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, relative, resolve } from 'node:path';
 
 const output = resolve('dist');
 const tools = resolve('vendor/dasb-tools/dist');
 const models = resolve('.pageos-cache/models');
+const moveToolAsset = process.argv.includes('--consume-tools') ? renameSync : copyFileSync;
 const partition = 20 * 1024 * 1024;
 const encode = path => '/' + path.split('/').map(encodeURIComponent).join('/');
 const pathFrom = (dir, file) => relative(dir, file).replaceAll('\\', '/');
@@ -29,7 +30,7 @@ for (const source of list(tools)) {
   const dest = resolve(output, path === 'index.html' ? 'dasb-tools.html' : path);
   if (existsSync(dest)) throw new Error(`Conflicting PageOS and DASB asset: ${path}`);
   mkdirSync(dirname(dest), { recursive: true });
-  copyFileSync(source, dest);
+  moveToolAsset(source, dest);
 }
 
 for (const file of list(models)) {
@@ -41,17 +42,19 @@ for (const file of list(models)) {
     copyFileSync(file, dest);
     continue;
   }
-  const bytes = readFileSync(file);
-  const hash = createHash('sha256').update(bytes).digest('hex');
   const parts = [];
-  for (let offset = 0, i = 0; offset < bytes.length; offset += partition, i++) {
-    const chunk = bytes.subarray(offset, offset + partition);
-    const name = `__native-assets/${hash}.${i}.bin`;
-    mkdirSync(resolve(output, '__native-assets'), { recursive: true });
+  const size = statSync(file).size;
+  let bytes = 0;
+  mkdirSync(resolve(output, '__native-assets'), { recursive: true });
+  for await (const chunk of createReadStream(file, { highWaterMark: partition })) {
+    const hash = createHash('sha256').update(chunk).digest('hex');
+    const name = `__native-assets/${hash}.bin`;
     writeFileSync(resolve(output, name), chunk);
     parts.push({ url: '/' + name, size: chunk.length });
+    bytes += chunk.length;
   }
-  native[encode(path)] = { size: bytes.length, type: 'application/octet-stream', parts };
+  if (bytes !== size) throw new Error(`Model resource changed during the build: ${path}`);
+  native[encode(path)] = { size, type: 'application/octet-stream', parts };
 }
 
 // Keep the complete Scribe language selector available in the local application.
