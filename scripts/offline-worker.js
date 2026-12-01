@@ -27,26 +27,34 @@ async function cacheFile(path) {
   return response;
 }
 
+async function* readParts(entry) {
+  for (const part of entry.parts) {
+    const response = await cacheFile(part.url);
+    if (!response.ok || !response.body) throw new Error('Native asset is unavailable');
+    const body = part.encoding === 'gzip' ? response.body.pipeThrough(new DecompressionStream('gzip')) : response.body;
+    const reader = body.getReader();
+    let length = 0;
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        length += value.byteLength;
+        yield value;
+      }
+    } finally { await reader.cancel().catch(() => {}); }
+    if (length !== (part.decodedSize ?? part.size)) throw new Error('Incomplete native asset');
+  }
+}
+
 function streamParts(entry) {
+  const chunks = readParts(entry);
   return new Response(new ReadableStream({
-    async start(controller) {
-      try {
-        for (const part of entry.parts) {
-          const response = await cacheFile(part.url);
-          if (!response.ok || !response.body) throw new Error('Native asset is unavailable');
-          const reader = response.body.getReader();
-          let length = 0;
-          for (;;) {
-            const { done, value } = await reader.read();
-            if (done) break;
-            length += value.byteLength;
-            controller.enqueue(value);
-          }
-          if (length !== part.size) throw new Error('Incomplete native asset');
-        }
-        controller.close();
-      } catch (error) { controller.error(error); }
+    async pull(controller) {
+      const { done, value } = await chunks.next();
+      if (done) controller.close();
+      else controller.enqueue(value);
     },
+    cancel: () => chunks.return(),
   }), { headers: {
     'Content-Type': entry.type,
     'Content-Length': String(entry.size),

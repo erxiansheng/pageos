@@ -17,7 +17,6 @@ export const toolDirectory:ToolListing[] = [
   {id:'office',category:'document',name:'Office 文档与表格',description:'编辑 Word 排版与 Excel 工作簿，保留分页、表格、公式等原生操作。',repo:'ranuts/document',href:'/tools/word/',icon:'files',secondary:{name:'打开 Excel',href:'/tools/sheet/'}},
   {id:'markdown',category:'document',name:'Markdown 写作',description:'源码与实时预览并排，快捷排版、表格、代码高亮和本地文件拖拽。',repo:'Vanessa219/vditor',href:'/tools/markdown/',icon:'file-code'},
   {id:'pdf',category:'document',name:'PDF 工作台',description:'修改原有文字、批注与页面，合并、拆分、转换和导出 PDF。',repo:'alam00000/bentopdf',href:'/tools/pdf/',icon:'file'},
-  {id:'wiki',category:'document',name:'个人知识库',description:'把笔记组织成可链接、可搜索的个人 Wiki，保存为可随身携带的文件。',repo:'Jermolene/TiddlyWiki5',href:local('wiki'),icon:'book-open'},
   {id:'ocr',category:'document',name:'文字识别与校对',description:'识别图片和扫描 PDF，逐字校对 OCR 结果，导出可检索的文档。',repo:'scribeocr/scribeocr',href:local('ocr'),icon:'scan-text'},
   {id:'audiomass',category:'audio',name:'音频剪辑',description:'在波形上剪切、拼接、录音，调整音量并应用淡入淡出与音效。',repo:'pkalogiros/AudioMass',href:local('audiomass'),icon:'audio-lines'},
   {id:'multitrack',category:'audio',name:'多轨混音',description:'把多段声音放上时间轴，调整位置、独奏、静音、声像和混音输出。',repo:'naomiaro/waveform-playlist',href:local('multitrack'),icon:'sliders-horizontal'},

@@ -32,7 +32,6 @@
 | `squoosh.svg` | [Squoosh](https://github.com/GoogleChromeLabs/squoosh/blob/e8d35e0fb66eb16eff6fe8fc773eabcbb7128de3/src/shared/prerendered-app/Intro/imgs/logo.svg) | [Apache-2.0](licenses/squoosh.txt) |
 | `svg.svg` | [SVG-Edit](https://github.com/SVG-Edit/svgedit/blob/c44f061d2f9a626d2771cc931298af5a45522d87/src/editor/images/logo.svg) | [MIT](licenses/svg.txt) |
 | `videoeditor.svg` | [Diffusion Studio](https://github.com/diffusionstudio/core/blob/4e784a7136b3b08e7b9b0c69504085897bf18647/docs/public/icon.png) | [MPL-2.0](licenses/videoeditor.txt) |
-| `wiki.svg` | [TiddlyWiki](https://github.com/Jermolene/TiddlyWiki5/blob/4215a9154d2b56721c8415f2f7f0b0aa6f655cd4/editions/tw5.com/tiddlers/images/favicon.png) | [BSD-3-Clause](licenses/wiki.txt) |
 | `wps-excel.svg` | [ONLYOFFICE 的 XLSX 格式图形](https://github.com/ranuts/document/blob/d1c9b03263aabe14789297f5c717fefff2fe4f0d/public/web-apps/apps/common/main/resources/img/doc-formats/large/xlsx.svg) | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) · [上游署名和声明](licenses/office.txt) |
 | `wps-word.svg` | [ONLYOFFICE 的 DOCX 格式图形](https://github.com/ranuts/document/blob/d1c9b03263aabe14789297f5c717fefff2fe4f0d/public/web-apps/apps/common/main/resources/img/doc-formats/large/docx.svg) | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) · [上游署名和声明](licenses/office.txt) |
 

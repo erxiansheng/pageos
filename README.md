@@ -18,7 +18,7 @@ npm run preview -- --host 127.0.0.1
 
 ## 应用与文件
 
-- 开始菜单按图像、文档、音频、视频、开发、实用工具列出 `dasb-tools` 的全部 30 项工作。Office 在文档组提供文字和表格两个独立入口，使用站内打包的 ONLYOFFICE 编辑器。原有 `.wpsdoc`、`.wpsxls` 和旧版内部序列化文件可继续打开。
+- 开始菜单按图像、文档、音频、视频、开发、实用工具列出 `dasb-tools` 的 29 项工具。Office 在文档组提供文字和表格两个独立入口，使用站内打包的 ONLYOFFICE 编辑器。原有 `.wpsdoc`、`.wpsxls` 和旧版内部序列化文件可继续打开。
 - 桌面默认采用 macOS 风格。通过「设置 → 外观 → 桌面风格」可切换到 Windows。两种桌面都可选择深色或浅色主题。macOS 风格的天气卡片仅在手动更新时联网，随后可离线查看本机缓存。照片卡片使用 PageOS 图片文件夹。
 - 代码工作台使用 VS Code 同源的 Monaco 编辑核心，支持本机文件夹、多标签、补全和语法高亮。JavaScript、TypeScript、HTML、CSS 和 JSON 的语言服务随站点部署，JavaScript 和 Python 文件可在浏览器内直接运行。Python 使用站内打包的 Pyodide，可离线使用随附标准库以及 NumPy、pandas、SQLite 和 LZMA。
 - 在 Office 中点击「保存到 PageOS 文档」可把当前文件放入 PageOS 的「文档」目录。其它工具可以使用各自的项目保存和导出功能，导出的文件可从文件管理器导入 PageOS。

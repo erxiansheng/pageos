@@ -48,10 +48,15 @@ for (const file of list(models)) {
   let bytes = 0;
   mkdirSync(resolve(output, '__native-assets'), { recursive: true });
   for await (const chunk of createReadStream(file, { highWaterMark: partition })) {
-    const hash = createHash('sha256').update(chunk).digest('hex');
+    const compressed = gzipSync(chunk, { level: 3 });
+    const useCompression = compressed.length < chunk.length;
+    const payload = useCompression ? compressed : chunk;
+    const hash = createHash('sha256').update(payload).digest('hex');
     const name = `__native-assets/${hash}.bin`;
-    writeFileSync(resolve(output, name), chunk);
-    parts.push({ url: '/' + name, size: chunk.length });
+    writeFileSync(resolve(output, name), payload);
+    parts.push({ url: '/' + name, size: payload.length,
+      ...(useCompression ? { encoding: 'gzip', decodedSize: chunk.length } : {}),
+    });
     bytes += chunk.length;
   }
   if (bytes !== size) throw new Error(`Model resource changed during the build: ${path}`);

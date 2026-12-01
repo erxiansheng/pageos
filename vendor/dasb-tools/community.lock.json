@@ -14,11 +14,6 @@
     "commit": "e8d35e0fb66eb16eff6fe8fc773eabcbb7128de3",
     "license": "Apache-2.0"
   },
-  "wiki": {
-    "repository": "https://github.com/Jermolene/TiddlyWiki5.git",
-    "commit": "4215a9154d2b56721c8415f2f7f0b0aa6f655cd4",
-    "license": "BSD-3-Clause"
-  },
   "ocr": {
     "repository": "https://github.com/scribeocr/scribeocr.git",
     "commit": "80ef03b13e7e9b204dd930a8b7593630b3a6ca3d",

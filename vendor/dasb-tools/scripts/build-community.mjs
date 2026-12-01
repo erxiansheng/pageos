@@ -1,5 +1,5 @@
 import {spawn} from 'node:child_process';
-import {readFileSync,writeFileSync,existsSync,mkdirSync,cpSync,readdirSync,createWriteStream,realpathSync} from 'node:fs';
+import {readFileSync,writeFileSync,existsSync,mkdirSync,cpSync,readdirSync,createWriteStream,realpathSync,rmSync} from 'node:fs';
 import {resolve,dirname,basename,relative,delimiter} from 'node:path';
 import {createHash} from 'node:crypto';
 import {unzipSync} from 'fflate';
@@ -13,6 +13,8 @@ const pnpm=resolve('node_modules/pnpm/bin/pnpm.cjs');
 const only=process.argv.find(arg=>arg.startsWith('--only='))?.slice(7).split(',');
 const env={...process.env,CI:'true',npm_config_confirm_modules_purge:'false',NODE_OPTIONS:'--max-old-space-size=4096',GOMAXPROCS:'2'};
 mkdirSync('output/community-source',{recursive:true});mkdirSync('output/community-state',{recursive:true});mkdirSync('public/community',{recursive:true});
+// Clear the generated assets from earlier builds of the retired wiki.
+rmSync(resolve('public/community/wiki'), {recursive:true,force:true});
 const source=slug=>resolve('output/community-source',slug);
 const dest=slug=>resolve('public/community',slug);
 async function run(command,args,cwd,log){
@@ -31,14 +33,8 @@ async function ensureSource(slug,log){
   if(!existsSync(cwd+'/.git')){
     await run('git',['init'],cwd,log);await run('git',['remote','add','origin',entry.repository],cwd,log);
     await run('git',['-c','core.longpaths=true','fetch','--depth=1','origin',entry.commit],cwd,log);
-    if(slug==='wiki'){
-      await run('git',['sparse-checkout','init','--cone'],cwd,log);
-      await run('git',['sparse-checkout','set','boot','core','core-server','plugins','themes','languages','licenses'],cwd,log);
-    }
     await run('git',['-c','core.longpaths=true','checkout','--detach','FETCH_HEAD'],cwd,log);
   }
-  if(slug==='wiki' && existsSync(cwd+'/.git/info/sparse-checkout'))
-    await run('git',['sparse-checkout','set','boot','core','core-server','plugins','themes','languages','licenses'],cwd,log);
   // Build patches live in ignored checkouts; never alter a user's application files.
   if(slug==='ocr')await run('git',['-c','core.longpaths=true','submodule','update','--init','--recursive','--depth=1'],cwd,log);
 }
@@ -49,13 +45,6 @@ async function prepareNative(slug,log){
   const cwd=source(slug),out=dest(slug);mkdirSync(out,{recursive:true});
   if(slug==='audiomass'){copy(cwd+'/src',out);const welcome=out+'/welcome.js';writeFileSync(welcome,readFileSync(welcome,'utf8').replace('setTimeout(function () {','setTimeout(function () {\n PKAE = w.editor || PKAE;\n if (!PKAE.ui) return;'));return;}
   if(slug==='regex'){copy(cwd+'/docs',out);return;}
-  if(slug==='wiki'){
-    writeFileSync(cwd+'/core/modules/savers/put.js',(await original(slug,'core/modules/savers/put.js'))+'\nexports.canSave=function(){return false;};\n');
-    const edition=resolve('output/wiki-edition');mkdirSync(edition+'/tiddlers',{recursive:true});
-    writeFileSync(edition+'/tiddlywiki.info',JSON.stringify({plugins:['tiddlywiki/browser-storage'],themes:['tiddlywiki/vanilla','tiddlywiki/snowwhite'],languages:['zh-Hans'],build:{index:['--render','$:/core/save/all','index.html','text/plain']}}));
-    writeFileSync(edition+'/tiddlers/storage.tid','title: $:/config/BrowserStorage/SaveFilter\n\n[all[tiddlers]!is[system]] [prefix[$:/config/]] [is[draft]] -[is[volatile]]\n');
-    await node([cwd+'/tiddlywiki.js',edition,'--output',out,'--build','index'],cwd,log);return;
-  }
   if(slug==='ocr'){
     for(const entry of readdirSync(cwd,{withFileTypes:true})){
       if(entry.name.startsWith('.')||['tests','docs','node_modules'].includes(entry.name))continue;
@@ -166,7 +155,7 @@ function finishNative(slug){
   if(slug==='squoosh'){mkdirSync(out+'/editor',{recursive:true});writeFileSync(out+'/editor/index.html',html);}
   const license=readdirSync(source(slug)).find(name=>/^licen[sc]e(?:[.\-_]|$)/i.test(name));if(license)cpSync(source(slug)+'/'+license,out+'/LICENSE.upstream');
 }
-const native=['audiomass','regex','wiki','ocr','cyberchef','svg','squoosh','animation','archive','gis','ittools','encrypt','midi'];
+const native=['audiomass','regex','ocr','cyberchef','svg','squoosh','animation','archive','gis','ittools','encrypt','midi'];
 const selected=native.filter(slug=>!only||only.includes(slug));
 const fingerprint=createHash('sha256').update(readFileSync(new URL(import.meta.url))).update(readFileSync('locales/midi.zh-CN.json')).digest('hex');
 let failed=0,index=0;
