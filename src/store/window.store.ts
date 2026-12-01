@@ -3,6 +3,12 @@ import { create } from 'zustand';
 import type { WindowInstance, WindowRect, WindowState } from '@/types/window.types';
 
 let zCounter = 100;
+const minimizeTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+function stopMinimizing(id: string) {
+  clearTimeout(minimizeTimers.get(id));
+  minimizeTimers.delete(id);
+}
 
 interface WindowStore {
   windows: WindowInstance[];
@@ -68,6 +74,7 @@ export const useWindowStore = create<WindowStore>((set, get) => ({
   },
 
   removeWindow: (id) => {
+    stopMinimizing(id);
     set((s) => {
       const remaining = s.windows.filter((w) => w.id !== id);
       const topmost = remaining
@@ -78,12 +85,16 @@ export const useWindowStore = create<WindowStore>((set, get) => ({
   },
 
   minimizeWindow: (id) => {
+    const target = get().windows.find(win => win.id === id);
+    if (!target || target.state === 'minimized' || target.isClosing || target.isMinimizing) return;
+    const stateBeforeMinimize = target.state;
     set((s) => ({
       windows: s.windows.map((w) =>
-        w.id === id ? { ...w, isMinimizing: true } : w
+        w.id === id ? { ...w, isMinimizing: true, isRestoring: false, stateBeforeMinimize } : w
       ),
     }));
-    setTimeout(() => {
+    minimizeTimers.set(id, setTimeout(() => {
+      minimizeTimers.delete(id);
       set((s) => {
         const remaining = s.windows.map((w) =>
           w.id === id ? { ...w, state: 'minimized' as WindowState, isMinimizing: false } : w
@@ -93,14 +104,15 @@ export const useWindowStore = create<WindowStore>((set, get) => ({
           .sort((a, b) => b.zIndex - a.zIndex)[0];
         return { windows: remaining, activeWindowId: topmost?.id ?? null };
       });
-    }, 200);
+    }, 200));
   },
 
   restoreWindow: (id) => {
+    stopMinimizing(id);
     const z = ++zCounter;
     set((s) => ({
       windows: s.windows.map((w) =>
-        w.id === id ? { ...w, state: 'normal', zIndex: z, isMinimizing: false } : w
+        w.id === id ? { ...w, state: w.stateBeforeMinimize ?? 'normal', zIndex: z, isMinimizing: false, isRestoring: true } : w
       ),
       activeWindowId: id,
     }));
@@ -115,6 +127,7 @@ export const useWindowStore = create<WindowStore>((set, get) => ({
               ...w,
               state: w.state === 'maximized' ? 'normal' : 'maximized',
               prevRect: w.state !== 'maximized' ? w.rect : w.prevRect,
+              isRestoring: false,
               zIndex: z,
             }
           : w
@@ -128,7 +141,7 @@ export const useWindowStore = create<WindowStore>((set, get) => ({
     set((s) => ({
       windows: s.windows.map((w) =>
         w.id === id
-          ? { ...w, state: snap, prevRect: w.rect, zIndex: z }
+          ? { ...w, state: snap, prevRect: w.rect, zIndex: z, isRestoring: false }
           : w
       ),
       activeWindowId: id,

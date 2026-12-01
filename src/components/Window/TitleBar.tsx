@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import type { WindowInstance } from '@/types/window.types';
 import { Minus, Square, X, Maximize2, Maximize } from 'lucide-react';
+import { useSystemStore } from '@/store/system.store';
 
 interface Props {
   window: WindowInstance;
@@ -15,6 +16,7 @@ export const TitleBar: React.FC<Props> = ({
   window: win, onMouseDown, onClose, onMinimize, onMaximize, isMaximized
 }) => {
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const mac = useSystemStore(state => state.settings.desktopStyle !== 'windows');
 
   useEffect(() => {
     const handler = () => setIsFullscreen(!!document.fullscreenElement);
@@ -33,6 +35,22 @@ export const TitleBar: React.FC<Props> = ({
       console.warn('Fullscreen toggle failed:', err);
     }
   };
+
+  if (mac) return (
+    <div className="mac-titlebar" onMouseDown={onMouseDown} onDoubleClick={onMaximize}>
+      <div className="mac-window-controls" onMouseDown={event => event.stopPropagation()}
+        onClick={event => event.stopPropagation()} onDoubleClick={event => event.stopPropagation()}>
+        <button className="mac-window-control close" title="关闭" aria-label="关闭" onClick={onClose}><X size={10} /></button>
+        <button className="mac-window-control minimize" title="最小化" aria-label="最小化" onClick={onMinimize}><Minus size={10} /></button>
+        <button className="mac-window-control zoom" title={isMaximized ? '还原' : '缩放'} aria-label={isMaximized ? '还原' : '缩放'} onClick={onMaximize}>
+          {isMaximized ? <Square size={9} /> : <Maximize2 size={9} />}
+        </button>
+      </div>
+      <div className="mac-titlebar-app">
+        <span className="titlebar-app-icon" aria-hidden="true">{win.icon}</span><span>{win.title}</span>
+      </div>
+    </div>
+  );
 
   return (
     <div

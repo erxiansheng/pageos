@@ -20,5 +20,7 @@ export interface WindowInstance {
   zIndex: number;
   isClosing: boolean;
   isMinimizing: boolean;
+  stateBeforeMinimize?: Exclude<WindowState, 'minimized'>;
+  isRestoring?: boolean;
   props?: Record<string, unknown>; // app-specific initial props
 }

@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./desktop-shell.css";
 
 @layer base {
   :root {
@@ -68,8 +69,8 @@
   to   { opacity: 0; transform: scale(0.82) translateY(60px); }
 }
 @keyframes startmenu-in {
-  from { opacity: 0; transform: translateY(12px) scale(0.96); }
-  to   { opacity: 1; transform: translateY(0) scale(1); }
+  from { opacity: 0; transform: translate(-50%,12px) scale(0.96); }
+  to   { opacity: 1; transform: translate(-50%,0) scale(1); }
 }
 @keyframes boot-spin {
   to { transform: rotate(360deg); }
@@ -441,19 +442,6 @@ textarea:focus {
 .dasb-tool iframe { flex: 1; min-height: 0; width: 100%; border: 0; background: white; }
 .dasb-tool-bar { display: flex; align-items: center; gap: 10px; padding: 6px 10px; font-size: 13px; }
 
-.code-editor { height: 100%; display: flex; flex-direction: column; min-height: 0; color: var(--win-text); }
-.code-editor-toolbar { display: flex; align-items: center; gap: 8px; padding: 8px; border-bottom: 1px solid var(--win-surface-stroke); }
-.code-editor-toolbar span { font-size: 12px; }
-.code-editor-layout { display: grid; grid-template-columns: minmax(105px, 23%) minmax(0, 1fr); min-height: 0; flex: 1; }
-.code-editor-layout aside { overflow: auto; border-right: 1px solid var(--win-surface-stroke); padding: 6px; }
-.code-editor-layout aside :is(strong, button) { display: block; width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; padding: 5px; font-size: 13px; }
-.code-editor-layout aside button:hover, .code-editor-tabs .active { background: rgb(128 128 128 / 12%); }
-.code-editor-workspace { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
-.code-editor-tabs { display: flex; flex-shrink: 0; overflow: auto; }
-.code-editor-tabs div { display: flex; flex-shrink: 0; border-bottom: 1px solid var(--win-surface-stroke); }
-.code-editor-tabs button { cursor: pointer; padding: 6px 8px; font-size: 13px; }
-.code-editor-empty { display: grid; place-items: center; flex: 1; font-size: 14px; }
-.code-editor-surface { flex: 1; min-height: 0; }
 
 .pageos-app-logo { display: block; width: 100%; height: 100%; max-width: 40px; max-height: 40px; object-fit: contain; }
 .taskbar-icon .pageos-app-logo { width: 22px; height: 22px; }

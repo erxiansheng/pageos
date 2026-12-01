@@ -3,14 +3,24 @@ import type { AppDefinition } from '@/types/app.types';
 import { toolCategories, toolDirectory } from '../../vendor/dasb-tools/src/tool-directory';
 import type { AppProps } from '@/types/app.types';
 
-export const appIcon = (id: string) => React.createElement('img', {
-  src: `/app-icons/${id}.svg`,
+import { useSystemStore } from '@/store/system.store';
+
+const themedIcons = new Set(['file-explorer', 'notepad', 'image-viewer', 'calculator', 'settings', 'browser', 'ai-chat',
+  'terminal', 'media-player', 'code-editor', 'sticky-notes', 'my-computer', 'recycle-bin', 'folder']);
+
+function AppIcon({ id }: { id: string }) {
+  const mac = useSystemStore(state => state.settings.desktopStyle !== 'windows');
+  return React.createElement('img', {
+  src: `/app-icons/${mac && themedIcons.has(id) ? 'mac/' : ''}${id}.svg`,
   width: 28,
   height: 28,
   alt: '',
   className: 'pageos-app-logo',
   draggable: false,
-});
+  });
+}
+
+export const appIcon = (id: string) => React.createElement(AppIcon, { id });
 
 // Lazy imports for code-splitting
 const FileExplorer = React.lazy(() =>
@@ -186,10 +196,10 @@ export const appRegistry: Record<string, AppDefinition> = {
   },
   'vscode': {
     id: 'vscode',
-    name: 'Ace 代码编辑器',
+    name: '代码工作台',
     icon: appIcon('code-editor'),
     component: CodeEditor,
-    searchTerms: 'code ace vscode',
+    searchTerms: 'code vscode monaco javascript typescript python',
     defaultWidth: 1100,
     defaultHeight: 720,
   },

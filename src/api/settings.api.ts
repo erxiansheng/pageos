@@ -1,6 +1,6 @@
 import { useSystemStore, type SystemSettings } from '@/store/system.store';
 
-const cloudKeys = ['theme', 'wallpaper', 'accentColor', 'username', 'volume', 'syncIntervalSec'] as const;
+const cloudKeys = ['theme', 'desktopStyle', 'wallpaper', 'accentColor', 'username', 'volume', 'syncIntervalSec'] as const;
 
 function cloudSettings(settings: Partial<SystemSettings>) {
   return Object.fromEntries(cloudKeys.filter(key => settings[key] !== undefined).map(key => [key, settings[key]])) as Partial<SystemSettings>;

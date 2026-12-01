@@ -12,6 +12,7 @@ const headers = {
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   resolve: { alias: { '@': path.resolve(__dirname, './src') } },
+  optimizeDeps: { entries: ['index.html'] },
   server: { headers },
   preview: { headers },
 });

@@ -1,7 +1,8 @@
-import { useEffect } from 'react';
+import { useEffect, useLayoutEffect } from 'react';
 import { LoginScreen } from '@/components/Login/LoginScreen';
 import { Desktop } from '@/components/Desktop/Desktop';
 import { Taskbar } from '@/components/Taskbar/Taskbar';
+import { MacDesktopControls } from '@/components/Taskbar/MacDesktopControls';
 import { WindowManager } from '@/components/Window/WindowManager';
 import { NotificationCenter } from '@/components/Notification/NotificationCenter';
 import { ModalProvider } from '@/components/Modal/Modal';
@@ -12,11 +13,13 @@ import { startSyncManager } from '@/lib/syncManager';
 
 export default function App() {
   const theme = useSystemStore(state => state.settings.theme);
+  const mac = useSystemStore(state => state.settings.desktopStyle !== 'windows');
   const { isAuthenticated, loginOpen } = useAuthStore();
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     document.documentElement.classList.toggle('dark-theme', theme === 'dark');
-  }, [theme]);
+    document.documentElement.dataset.desktopStyle = mac ? 'mac' : 'windows';
+  }, [theme, mac]);
 
   useEffect(() => {
     if (!hasSyncConsent()) return;
@@ -36,7 +39,7 @@ export default function App() {
       <div style={{ width: '100vw', height: '100vh', overflow: 'hidden', position: 'relative' }}>
         <Desktop />
         <WindowManager />
-        <Taskbar />
+        {mac ? <MacDesktopControls /> : <Taskbar />}
         <NotificationCenter />
       </div>
       {loginOpen && <LoginScreen />}

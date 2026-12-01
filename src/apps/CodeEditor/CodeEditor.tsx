@@ -1,22 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
-import * as ace from 'ace-builds';
-import 'ace-builds/src-noconflict/ext-searchbox';
-import 'ace-builds/src-noconflict/theme-github';
-import 'ace-builds/src-noconflict/theme-monokai';
-import 'ace-builds/src-noconflict/mode-javascript';
-import 'ace-builds/src-noconflict/mode-typescript';
-import 'ace-builds/src-noconflict/mode-json';
-import 'ace-builds/src-noconflict/mode-html';
-import 'ace-builds/src-noconflict/mode-css';
-import 'ace-builds/src-noconflict/mode-markdown';
-import 'ace-builds/src-noconflict/mode-python';
-import 'ace-builds/src-noconflict/mode-golang';
-import 'ace-builds/src-noconflict/mode-rust';
-import 'ace-builds/src-noconflict/mode-sh';
-import 'ace-builds/src-noconflict/mode-yaml';
-import 'ace-builds/src-noconflict/mode-xml';
-import 'ace-builds/src-noconflict/mode-sql';
-import 'ace-builds/src-noconflict/mode-toml';
+import { useEffect, useId, useRef, useState } from 'react';
+import * as monaco from 'monaco-editor';
+import { Code2, FilePlus2, Folder, Download, Play, Square, Terminal, X } from 'lucide-react';
+import './monaco';
+import './code-editor.css';
+import { codeLanguage } from '@/lib/codeFiles';
 import { fsApi } from '@/api/fs.api';
 import { fsBus } from '@/lib/fsBus';
 import { modal } from '@/components/Modal/Modal';
@@ -26,22 +13,19 @@ import type { AppProps } from '@/types/app.types';
 import type { FSMeta } from '@/types/fs.types';
 
 type OpenFile = { uuid: string; name: string; content: string };
-const modes: Record<string, string> = {
-  js: 'javascript', jsx: 'javascript', mjs: 'javascript', ts: 'typescript', tsx: 'typescript', json: 'json',
-  htm: 'html', html: 'html', css: 'css', md: 'markdown', markdown: 'markdown', py: 'python', go: 'golang',
-  rs: 'rust', sh: 'sh', zsh: 'sh', yaml: 'yaml', yml: 'yaml', xml: 'xml', sql: 'sql', toml: 'toml',
-};
-const modeFor = (name: string) => 'ace/mode/' + (modes[name.split('.').at(-1)?.toLowerCase() ?? ''] ?? 'text');
 const isText = (file: FSMeta) => file.mimeType.startsWith('text/') ||
   ['application/json', 'application/javascript', 'application/xml'].includes(file.mimeType) ||
-  modeFor(file.name) !== 'ace/mode/text' || /\.(txt|log|ini|conf)$/i.test(file.name);
-
-ace.config.set('loadWorkerFromBlob', false);
+  codeLanguage(file.name) !== 'plaintext' || /\.(txt|log|ini|conf)$/i.test(file.name);
 
 export function CodeEditor({ initialFile }: AppProps) {
   const host = useRef<HTMLDivElement>(null);
-  const editor = useRef<ace.Ace.Editor | null>(null);
-  const sessions = useRef(new Map<string, ace.Ace.EditSession>());
+  const editor = useRef<monaco.editor.IStandaloneCodeEditor>(null);
+  const models = useRef(new Map<string, monaco.editor.ITextModel>());
+  const instanceId = useId();
+  const worker = useRef<Worker | null>(null);
+  const deadline = useRef<number>(undefined);
+  const [output, setOutput] = useState<string>();
+  const [running, setRunning] = useState(false);
   const [tabs, setTabs] = useState<OpenFile[]>([]);
   const [activeId, setActiveId] = useState<string>();
   const [folder, setFolder] = useState('/Documents');
@@ -49,6 +33,8 @@ export function CodeEditor({ initialFile }: AppProps) {
   const [status, setStatus] = useState('');
   const theme = useSystemStore(state => state.settings.theme);
   const active = tabs.find(file => file.uuid === activeId);
+  const language = active ? codeLanguage(active.name) : 'plaintext';
+  const canRun = language === 'javascript' || language === 'python';
 
   useEffect(() => {
     let active = true;
@@ -61,23 +47,25 @@ export function CodeEditor({ initialFile }: AppProps) {
 
   useEffect(() => {
     if (!host.current) return;
-    const instance = ace.edit(host.current, { fontSize: 14, tabSize: 2, useSoftTabs: true });
-    instance.setReadOnly(true);
+    const instance = monaco.editor.create(host.current, {
+      model: null, automaticLayout: true, fontSize: 14, lineHeight: 22, glyphMargin: false,
+      minimap: { enabled: false }, padding: { top: 10 }, renderWhitespace: 'selection',
+      scrollBeyondLastLine: false, bracketPairColorization: { enabled: true },
+    });
     editor.current = instance;
-    const resize = new ResizeObserver(() => instance.resize());
-    resize.observe(host.current);
-    const storedSessions = sessions.current;
+    const storedModels = models.current;
     return () => {
-      resize.disconnect();
-      instance.destroy();
-      storedSessions.forEach(session => session.destroy());
-      storedSessions.clear();
+      instance.dispose();
+      storedModels.forEach(model => model.dispose());
+      storedModels.clear();
       editor.current = null;
+      worker.current?.terminate();
+      window.clearTimeout(deadline.current);
     };
   }, []);
 
   useEffect(() => {
-    editor.current?.setTheme(theme === 'dark' ? 'ace/theme/monokai' : 'ace/theme/github');
+    monaco.editor.setTheme(theme === 'dark' ? 'vs-dark' : 'vs');
   }, [theme]);
 
   useEffect(() => {
@@ -96,27 +84,26 @@ export function CodeEditor({ initialFile }: AppProps) {
     const instance = editor.current;
     if (!instance) return;
     if (!active) {
-      instance.setReadOnly(true);
+      instance.setModel(null);
       return;
     }
-    let session = sessions.current.get(active.uuid);
-    if (!session) {
+    let model = models.current.get(active.uuid);
+    if (!model) {
       const uuid = active.uuid;
-      const fileSession = ace.createEditSession(active.content);
-      fileSession.setUseWorker(false);
-      fileSession.setMode(modeFor(active.name));
-      fileSession.on('change', () => {
-        const content = fileSession.getValue();
-        void fsApi.write(uuid, content).then(ok => setStatus(ok ? '已保存到本机' : '文件已移动或删除'))
+      const uri = monaco.Uri.from({ scheme: 'pageos', path: `/${instanceId}/${uuid}/${active.name}` });
+      model = monaco.editor.createModel(active.content, codeLanguage(active.name), uri);
+      model.updateOptions({ tabSize: codeLanguage(active.name) === 'python' ? 4 : 2, insertSpaces: true });
+      const fileModel = model;
+      model.onDidChangeContent(() => {
+        void fsApi.write(uuid, fileModel.getValue()).then(ok => setStatus(ok ? '已保存到本机' : '文件已移动或删除'))
           .catch(() => setStatus('保存失败，请检查浏览器存储空间'));
       });
-      sessions.current.set(uuid, fileSession);
-      session = fileSession;
+      models.current.set(uuid, model);
     }
-    instance.setSession(session);
-    instance.setReadOnly(false);
+    instance.setModel(model);
+    instance.layout();
     instance.focus();
-  }, [active]);
+  }, [active, instanceId]);
 
   async function openFile(item: FSMeta) {
     if (!tabs.some(file => file.uuid === item.uuid)) {
@@ -139,27 +126,70 @@ export function CodeEditor({ initialFile }: AppProps) {
   function closeTab(uuid: string) {
     const updated = tabs.filter(file => file.uuid !== uuid);
     if (activeId === uuid) setActiveId(updated.at(-1)?.uuid);
+    const model = models.current.get(uuid);
+    if (model === editor.current?.getModel()) editor.current?.setModel(null);
+    model?.dispose();
+    models.current.delete(uuid);
     setTabs(updated);
+  }
+
+  function stopRun(message: string) {
+    worker.current?.terminate();
+    worker.current = null;
+    window.clearTimeout(deadline.current);
+    setRunning(false);
+    setOutput(text => (text ?? '') + message);
+  }
+
+  function runFile() {
+    const code = editor.current?.getModel()?.getValue();
+    if (code === undefined || (language !== 'python' && language !== 'javascript') || running) return;
+
+    const runtime = worker.current ?? new Worker(new URL('./runtime.worker.ts', import.meta.url), { type: 'module' });
+    worker.current = runtime;
+    setRunning(true);
+    setOutput('');
+    function onMessage({ data }: MessageEvent) {
+      if (data.type === 'output' || data.type === 'error') {
+        setOutput(text => (text ?? '').length > 65_536 ? text : (text ?? '') + String(data.text).slice(0, 65_536) + '\n');
+      }
+      if (data.type !== 'output') {
+        runtime.removeEventListener('message', onMessage);
+        runtime.removeEventListener('error', onError);
+        window.clearTimeout(deadline.current);
+        setRunning(false);
+        if (data.type === 'error') {
+          runtime.terminate();
+          worker.current = null;
+        }
+      }
+    }
+    function onError() { stopRun('运行时加载失败，请检查本机离线资源。'); }
+    runtime.addEventListener('message', onMessage);
+    runtime.addEventListener('error', onError, { once: true });
+    deadline.current = window.setTimeout(() => stopRun('运行超时，已停止。'), 45_000);
+    runtime.postMessage({ language, code });
   }
 
   return (
     <div className="code-editor">
       <div className="code-editor-toolbar">
-        <button className="app-toolbar-btn primary" onClick={() => void create().catch(() => setStatus('无法创建本机文件'))}>新建文件</button>
-        <button className="app-toolbar-btn" type="button" disabled={!active} onClick={() => {
+        <button className="code-main-action" type="button" onClick={() => void create().catch(() => setStatus('无法创建本机文件'))}><FilePlus2 size={15} />新建文件</button>
+        <button type="button" disabled={!active} onClick={() => {
           if (active) downloadBlob(new Blob([editor.current?.getValue() ?? active.content], { type: 'text/plain' }), active.name);
-        }}>下载</button>
-        <span role="status">{status}</span>
+        }}><Download size={15} />下载</button>
+        {running ? <button type="button" onClick={() => stopRun('已停止运行。')}><Square size={14} />停止运行</button>
+          : <button className="code-run-action" type="button" disabled={!canRun} title={canRun ? '在本机运行此文件' : '可运行 JavaScript 和 Python 文件'} onClick={runFile}><Play size={15} />运行</button>}
       </div>
       <div className="code-editor-layout">
-        <aside>
-          <strong title={folder}>{folder}</strong>
+        <aside aria-label="本机文件">
+          <strong className="code-folder" title={folder}><Folder size={15} /><span>{folder}</span></strong>
           {folder !== '/' && <button type="button" onClick={() => setFolder(folder.slice(0, folder.lastIndexOf('/')) || '/')}>上一级</button>}
           {items.filter(item => item.type === 'directory' || isText(item)).map(item => (
             <button key={item.uuid} type="button" title={item.name} onClick={() => item.type === 'directory'
               ? setFolder(`${folder === '/' ? '' : folder}/${item.name}`)
               : void openFile(item).catch(() => setStatus('无法打开本机文件'))}>
-              {item.type === 'directory' ? '📁 ' : ''}{item.name}
+              {item.type === 'directory' ? <Folder size={14} /> : <Code2 size={14} />}<span>{item.name}</span>
             </button>
           ))}
         </aside>
@@ -167,13 +197,18 @@ export function CodeEditor({ initialFile }: AppProps) {
           <div className="code-editor-tabs">
             {tabs.map(file => <div key={file.uuid} className={activeId === file.uuid ? 'active' : ''}>
               <button type="button" onClick={() => setActiveId(file.uuid)}>{file.name}</button>
-              <button type="button" onClick={() => closeTab(file.uuid)} aria-label={`关闭 ${file.name}`}>×</button>
+              <button type="button" onClick={() => closeTab(file.uuid)} aria-label={`关闭 ${file.name}`}><X size={13} /></button>
             </div>)}
           </div>
-          {!active && <div className="code-editor-empty">打开文件，或新建一个代码文件</div>}
+          {!active && <div className="code-editor-empty"><Code2 size={36} strokeWidth={1.4} />打开文件，或新建一个代码文件</div>}
           <div ref={host} className="code-editor-surface" hidden={!active} />
+          {output !== undefined && <section className="code-output" aria-label="运行输出">
+            <div><Terminal size={14} /><strong>输出</strong><button type="button" disabled={running} aria-label="关闭输出" onClick={() => setOutput(undefined)}><X size={14} /></button></div>
+            <pre aria-live="polite">{output || (running ? '正在运行…' : '运行完成，暂无输出。')}</pre>
+          </section>}
         </div>
       </div>
+      <footer className="code-editor-status"><span role="status">{status}</span>{active && <span>{language === 'plaintext' ? '纯文本' : language}</span>}</footer>
     </div>
   );
 }

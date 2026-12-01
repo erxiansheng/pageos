@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="plate" x1="13" y1="5" x2="48" y2="59" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#b2d6f2"/><stop offset="1" stop-color="#446493"/>
+    </linearGradient>
+    <linearGradient id="shine" x1="0" y1="0" x2="0" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#fff" stop-opacity=".66"/><stop offset="1" stop-color="#fff" stop-opacity=".04"/>
+    </linearGradient>
+  </defs>
+  <path d="M32 4C54 4 60 11 60 32S54 60 32 60 4 53 4 32 10 4 32 4Z" fill="#192b55" opacity=".14" transform="translate(0 1.7)"/>
+  <path d="M32 4C54 4 60 11 60 32S54 60 32 60 4 53 4 32 10 4 32 4Z" fill="url(#plate)" stroke="url(#shine)" stroke-width="1.15"/>
+  <path d="M10 20c2-8 7-12 19-13" fill="none" stroke="#fff" stroke-opacity=".24" stroke-width="1.1" stroke-linecap="round"/>
+  <rect x="17" y="10" width="32" height="45" rx="7" fill="#243f65" opacity=".55"/>
+  <rect x="15" y="8" width="32" height="45" rx="7" fill="#d6e9ff"/>
+  <rect x="19" y="13" width="24" height="10" rx="3" fill="#344f6d"/>
+  <path d="M29 19h9" stroke="#fed08b" stroke-width="2.6" stroke-linecap="round"/>
+  <path d="M20 29h3m7 0h3m7 0h3M20 37h3m7 0h3m7 0h3m-23 8h13" fill="none" stroke="#627eb5" stroke-width="4" stroke-linecap="round"/>
+  <path d="M40 45h3" stroke="#d97656" stroke-width="4" stroke-linecap="round"/>
+</svg>

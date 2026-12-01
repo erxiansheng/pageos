@@ -3,6 +3,7 @@ import { persist } from 'zustand/middleware';
 
 export interface SystemSettings {
   theme: 'light' | 'dark';
+  desktopStyle: 'mac' | 'windows';
   wallpaper: string;
   accentColor: string;
   username: string;
@@ -18,6 +19,7 @@ export interface SystemSettings {
 
 const defaultSettings: SystemSettings = {
   theme: 'light',
+  desktopStyle: 'mac',
   wallpaper: 'default',
   accentColor: '#0078d4',
   username: 'User',

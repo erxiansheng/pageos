@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="plate" x1="13" y1="5" x2="48" y2="59" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#ead6ff"/><stop offset="1" stop-color="#654990"/>
+    </linearGradient>
+    <linearGradient id="shine" x1="0" y1="0" x2="0" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#fff" stop-opacity=".66"/><stop offset="1" stop-color="#fff" stop-opacity=".04"/>
+    </linearGradient>
+  </defs>
+  <path d="M32 4C54 4 60 11 60 32S54 60 32 60 4 53 4 32 10 4 32 4Z" fill="#192b55" opacity=".14" transform="translate(0 1.7)"/>
+  <path d="M32 4C54 4 60 11 60 32S54 60 32 60 4 53 4 32 10 4 32 4Z" fill="url(#plate)" stroke="url(#shine)" stroke-width="1.15"/>
+  <path d="M10 20c2-8 7-12 19-13" fill="none" stroke="#fff" stroke-opacity=".24" stroke-width="1.1" stroke-linecap="round"/>
+  <rect x="13" y="15" width="38" height="32" rx="5" fill="#593582" transform="rotate(10 32 31)"/>
+  <rect x="10" y="17" width="39" height="31" rx="5" fill="#fbdeed" transform="rotate(-8 29.5 32.5)"/>
+  <clipPath id="photo"><rect x="15" y="19" width="36" height="28" rx="5"/></clipPath>
+  <g clip-path="url(#photo)">
+    <path d="M15 19h36v28H15z" fill="#e4aef2"/>
+    <circle cx="40" cy="26" r="4" fill="#ffde9c"/>
+    <path d="m14 41 11-12 10 10 9-8 8 9v8H14z" fill="#8b60c6"/>
+    <path d="m18 48 11-8 7 3 6-4 10 8v2H18z" fill="#4a4f98"/>
+  </g>
+</svg>

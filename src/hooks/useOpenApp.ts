@@ -8,11 +8,12 @@ export function useOpenApp() {
   return function openApp(appId: string, props?: Record<string, unknown>) {
     const def: AppDefinition | undefined = appRegistry[appId];
     if (!def) return;
-    const w = window.innerWidth;
-    const h = window.innerHeight - 48; // subtract taskbar
+    const workspace = document.querySelector('.pageos-window-area');
+    const w = workspace?.clientWidth ?? window.innerWidth;
+    const h = workspace?.clientHeight ?? window.innerHeight - 48;
 
-    const width = Math.min(def.defaultWidth, w - 80);
-    const height = Math.min(def.defaultHeight, h - 60);
+    const width = Math.min(def.defaultWidth, Math.max(w - 80, Math.min(280, w)));
+    const height = Math.min(def.defaultHeight, Math.max(h - 60, Math.min(200, h)));
     const x = Math.floor((w - width) / 2);
     const y = Math.floor((h - height) / 2);
 

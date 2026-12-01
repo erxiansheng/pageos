@@ -1,18 +1,18 @@
-import React, { useRef, useState, useCallback } from 'react';
+import React, { useRef, useState, useCallback, useLayoutEffect } from 'react';
 import { useWindowStore } from '@/store/window.store';
+import { useSystemStore } from '@/store/system.store';
 import type { WindowInstance, WindowState } from '@/types/window.types';
 import { TitleBar } from './TitleBar';
 
 interface Props {
   window: WindowInstance;
   children: React.ReactNode;
+  bounds: { width: number; height: number; top: number };
 }
 
 const SNAP_THRESHOLD = 8;
 
-function getSnapRect(snap: WindowState) {
-  const w = window.innerWidth;
-  const h = window.innerHeight - 48;
+function getSnapRect(snap: WindowState, { width: w, height: h }: Props['bounds']) {
   switch (snap) {
     case 'snap-left':       return { x: 0, y: 0, width: w / 2, height: h };
     case 'snap-right':      return { x: w / 2, y: 0, width: w / 2, height: h };
@@ -24,9 +24,8 @@ function getSnapRect(snap: WindowState) {
   }
 }
 
-function getSnapZone(ex: number, ey: number): WindowState | null {
-  const w = window.innerWidth;
-  const h = window.innerHeight - 48;
+function getSnapZone(ex: number, clientY: number, { width: w, height: h, top }: Props['bounds']): WindowState | null {
+  const ey = clientY - top;
   if (ex <= SNAP_THRESHOLD) {
     if (ey <= SNAP_THRESHOLD) return 'snap-topleft';
     if (ey >= h - SNAP_THRESHOLD) return 'snap-bottomleft';
@@ -41,8 +40,10 @@ function getSnapZone(ex: number, ey: number): WindowState | null {
   return null;
 }
 
-export const WindowFrame: React.FC<Props> = ({ window: win, children }) => {
+export const WindowFrame: React.FC<Props> = ({ window: win, children, bounds }) => {
   const { setWindowRect, focusWindow, snapWindow, maximizeWindow, closeWindow, minimizeWindow } = useWindowStore();
+  const mac = useSystemStore(state => state.settings.desktopStyle !== 'windows');
+  const frame = useRef<HTMLDivElement>(null);
   const [snapZone, setSnapZone] = useState<WindowState | null>(null);
   const isDragging = useRef(false);
   const dragStart = useRef({ mx: 0, my: 0, wx: 0, wy: 0 });
@@ -52,10 +53,23 @@ export const WindowFrame: React.FC<Props> = ({ window: win, children }) => {
   const isMaximized = win.state === 'maximized';
   const isSnapped = win.state.startsWith('snap-');
   const effectiveRect = (() => {
-    if (isMaximized) return { x: 0, y: 0, width: window.innerWidth, height: window.innerHeight - 48 };
-    const r = getSnapRect(win.state as WindowState);
-    return r ?? win.rect;
+    if (isMaximized) return { x: 0, y: 0, width: bounds.width, height: bounds.height };
+    const r = getSnapRect(win.state, bounds);
+    return r ?? {
+      x: Math.max(0, Math.min(win.rect.x, bounds.width - Math.min(win.rect.width, 180))),
+      y: Math.max(0, Math.min(win.rect.y, bounds.height - 45)),
+      width: Math.min(win.rect.width, bounds.width),
+      height: Math.min(win.rect.height, bounds.height),
+    };
   })();
+
+  useLayoutEffect(() => {
+    if (!mac || (!win.isMinimizing && !win.isRestoring) || !frame.current) return;
+    const anchors = [...document.querySelectorAll<HTMLElement>('[data-dock-app]')];
+    const target = anchors.find(slot => slot.dataset.dockApp === win.appId)?.getBoundingClientRect();
+    frame.current.style.setProperty('--dock-x', `${(target ? target.left + target.width / 2 : bounds.width / 2) - effectiveRect.x - effectiveRect.width / 2}px`);
+    frame.current.style.setProperty('--dock-y', `${(target ? target.top + target.height / 2 : bounds.top + bounds.height + 38) - bounds.top - effectiveRect.y - effectiveRect.height / 2}px`);
+  }, [mac, win.isMinimizing, win.isRestoring, win.appId, bounds, effectiveRect.x, effectiveRect.y, effectiveRect.width, effectiveRect.height]);
 
   const handleTitlebarMouseDown = useCallback((e: React.MouseEvent) => {
     if (e.button !== 0) return;
@@ -65,15 +79,13 @@ export const WindowFrame: React.FC<Props> = ({ window: win, children }) => {
       const ratio = e.clientX / window.innerWidth;
       const newX = Math.max(0, e.clientX - prevRect.width * ratio);
       setWindowRect(win.id, { x: newX, y: 0, width: prevRect.width, height: prevRect.height });
-      useWindowStore.getState().windows
-        .find(w => w.id === win.id);
       // set state to normal first
       useWindowStore.setState(s => ({
         windows: s.windows.map(w => w.id === win.id ? { ...w, state: 'normal', rect: { x: newX, y: 0, width: prevRect.width, height: prevRect.height } } : w)
       }));
       dragStart.current = { mx: e.clientX, my: e.clientY, wx: newX, wy: 0 };
     } else {
-      dragStart.current = { mx: e.clientX, my: e.clientY, wx: win.rect.x, wy: win.rect.y };
+      dragStart.current = { mx: e.clientX, my: e.clientY, wx: effectiveRect.x, wy: effectiveRect.y };
     }
 
     focusWindow(win.id);
@@ -84,11 +96,11 @@ export const WindowFrame: React.FC<Props> = ({ window: win, children }) => {
       if (!isDragging.current) return;
       const dx = ev.clientX - dragStart.current.mx;
       const dy = ev.clientY - dragStart.current.my;
-      const newX = dragStart.current.wx + dx;
-      const newY = Math.max(0, dragStart.current.wy + dy);
+      const newX = Math.max(0, Math.min(bounds.width - Math.min(180, effectiveRect.width), dragStart.current.wx + dx));
+      const newY = Math.max(0, Math.min(bounds.height - 45, dragStart.current.wy + dy));
       setWindowRect(win.id, { x: newX, y: newY });
 
-      const zone = getSnapZone(ev.clientX, ev.clientY);
+      const zone = getSnapZone(ev.clientX, ev.clientY, bounds);
       setSnapZone(zone);
     };
 
@@ -98,7 +110,7 @@ export const WindowFrame: React.FC<Props> = ({ window: win, children }) => {
       window.removeEventListener('mousemove', onMove);
       window.removeEventListener('mouseup', onUp);
 
-      const zone = getSnapZone(ev.clientX, ev.clientY);
+      const zone = getSnapZone(ev.clientX, ev.clientY, bounds);
       if (zone === 'maximized') {
         maximizeWindow(win.id);
       } else if (zone) {
@@ -108,7 +120,7 @@ export const WindowFrame: React.FC<Props> = ({ window: win, children }) => {
 
     window.addEventListener('mousemove', onMove);
     window.addEventListener('mouseup', onUp);
-  }, [win, focusWindow, setWindowRect, maximizeWindow, snapWindow, isMaximized, isSnapped]);
+  }, [win, focusWindow, setWindowRect, maximizeWindow, snapWindow, isMaximized, isSnapped, bounds, effectiveRect.x, effectiveRect.y, effectiveRect.width]);
 
   const handleResizeMouseDown = useCallback((e: React.MouseEvent, direction: string) => {
     if (isMaximized || isSnapped) return;
@@ -148,7 +160,8 @@ export const WindowFrame: React.FC<Props> = ({ window: win, children }) => {
     window.addEventListener('mouseup', onUp);
   }, [win, focusWindow, setWindowRect, isMaximized, isSnapped]);
 
-  const snapOverlayRect = snapZone ? getSnapRect(snapZone) : null;
+  const snapOverlayRect = snapZone === 'maximized' ? { x: 0, y: 0, width: bounds.width, height: bounds.height }
+    : snapZone ? getSnapRect(snapZone, bounds) : null;
 
   return (
     <>
@@ -166,6 +179,8 @@ export const WindowFrame: React.FC<Props> = ({ window: win, children }) => {
       )}
 
       <div
+        ref={frame}
+        className={mac ? `mac-window-frame${isMaximized ? ' maximized' : ''}` : undefined}
         style={{
           position: 'absolute',
           left: effectiveRect.x,
@@ -176,12 +191,13 @@ export const WindowFrame: React.FC<Props> = ({ window: win, children }) => {
           pointerEvents: win.isClosing || win.isMinimizing ? 'none' : 'auto',
           display: win.state === 'minimized' && !win.isMinimizing ? 'none' : 'flex',
           flexDirection: 'column',
-          borderRadius: isMaximized ? 0 : 8,
+          borderRadius: mac ? undefined : isMaximized ? 0 : 8,
           overflow: 'hidden',
           boxShadow: '0 8px 40px rgba(0,0,0,0.25), 0 2px 8px rgba(0,0,0,0.15)',
           border: isMaximized ? 'none' : '1px solid rgba(255,255,255,0.12)',
           animation: win.isClosing ? 'win-close 0.15s ease-in both'
-            : win.isMinimizing ? 'win-minimize 0.2s ease-in both'
+            : win.isMinimizing ? (mac ? 'mac-window-to-dock 0.2s ease-in both' : 'win-minimize 0.2s ease-in both')
+            : win.isRestoring && mac ? 'mac-window-from-dock 0.23s ease-out both'
             : 'win-open 0.2s cubic-bezier(0.25,0.8,0.25,1) both',
         }}
         onClick={() => focusWindow(win.id)}

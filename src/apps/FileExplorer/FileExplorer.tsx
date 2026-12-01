@@ -1,3 +1,4 @@
+import { isCodeFile } from '@/lib/codeFiles';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import type { AppProps } from '@/types/app.types';
 import type { FSMeta } from '@/types/fs.types';
@@ -246,6 +247,7 @@ export const FileExplorer: React.FC<AppProps> = ({ initialPath }) => {
     else if (m === 'application/x-pageos-excel' || /\.(xlsx?|xls|wpsxls|csv)$/i.test(item.name)) openApp('wps-excel', fileProps);
     else if (m.startsWith('image/')) openApp('image-viewer', fileProps);
     else if (m.startsWith('audio/') || m.startsWith('video/')) openApp('media-player', fileProps);
+    else if (isCodeFile(item.name)) openApp('vscode', fileProps);
     else openApp('notepad', fileProps);
   };
 

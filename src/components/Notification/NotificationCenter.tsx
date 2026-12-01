@@ -6,7 +6,7 @@ export const NotificationCenter: React.FC = () => {
   const { notifications, removeNotification } = useSystemStore();
 
   return (
-    <div style={{
+    <div className="pageos-notification-center" style={{
       position: 'fixed', bottom: 56, right: 12,
       display: 'flex', flexDirection: 'column', gap: 8,
       zIndex: 9900, pointerEvents: 'none',

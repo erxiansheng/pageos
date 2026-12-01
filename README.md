@@ -1,6 +1,6 @@
 # PageOS
 
-PageOS 是一个在浏览器中运行的本地桌面。打开即可使用文件管理、Office、代码编辑器和办公工具。文件保存在当前站点的 IndexedDB 中，系统偏好保存在浏览器中。在开始菜单或设置中登录后，可选择跨设备同步 PageOS 文件与系统偏好。
+PageOS 是一个在浏览器中运行的本地桌面。打开即可使用文件管理、Office、代码编辑器和办公工具。文件保存在当前站点的 IndexedDB 中，系统偏好保存在浏览器中。在应用库或设置中登录后，可选择跨设备同步 PageOS 文件与系统偏好。
 
 ## 在本机运行
 
@@ -17,7 +17,8 @@ npm run preview -- --host 127.0.0.1
 ## 应用与文件
 
 - 开始菜单按图像、文档、音频、视频、开发、实用工具列出 `dasb-tools` 的全部 30 项工作。Office 在文档组提供文字和表格两个独立入口，使用站内打包的 ONLYOFFICE 编辑器。原有 `.wpsdoc`、`.wpsxls` 和旧版内部序列化文件可继续打开。
-- Ace 代码编辑器支持 PageOS 的文件夹与多标签编辑，输入自动写入本机文件。代码编辑器和语法模式随应用打包。
+- 桌面默认采用 macOS 风格。通过「设置 → 外观 → 桌面风格」可切换到 Windows。两种桌面都可选择深色或浅色主题。
+- 代码工作台使用 VS Code 同源的 Monaco 编辑核心，支持本机文件夹、多标签、补全和语法高亮。JavaScript、TypeScript、HTML、CSS 和 JSON 的语言服务随站点部署，JavaScript 和 Python 文件可在浏览器内直接运行。Python 使用站内打包的 Pyodide，可离线使用随附标准库以及 NumPy、pandas、SQLite 和 LZMA。
 - 在 Office 中点击「保存到 PageOS 文档」可把当前文件放入 PageOS 的「文档」目录。其它工具可以使用各自的项目保存和导出功能，导出的文件可从文件管理器导入 PageOS。
 - 应用图标与原始来源见 [应用图标及许可](public/app-icons/README.md)。Office、PDF 和其余第三方组件的许可及对应源码入口随构建发布在 `/source.html`。
 - 原桌面的在线游戏入口保存在浏览器收藏夹。浏览器、接口调试、远程终端和在线 AI 根据用户操作主动联网。

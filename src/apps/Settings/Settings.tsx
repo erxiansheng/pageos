@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import type { AppProps } from '@/types/app.types';
-import { useSystemStore } from '@/store/system.store';
+import { useSystemStore, type SystemSettings } from '@/store/system.store';
 import { useAuthStore } from '@/store/auth.store';
 import { authApi } from '@/api/auth.api';
 import { syncNow } from '@/lib/syncManager';
@@ -10,8 +10,8 @@ import {
 
 type Section = 'appearance' | 'ai' | 'network' | 'security' | 'about';
 
-export const Settings: React.FC<AppProps> = (_props) => {
-  const [section, setSection] = useState<Section>('appearance');
+export const Settings: React.FC<AppProps> = ({ initialSection }) => {
+  const [section, setSection] = useState<Section>(initialSection === 'network' ? 'network' : 'appearance');
   const { settings, setSettings, addNotification } = useSystemStore();
 
   const nav: { key: Section; label: string; icon: React.ReactNode }[] = [
@@ -63,7 +63,8 @@ export const Settings: React.FC<AppProps> = (_props) => {
 
 /* ── Appearance ── */
 const WALLPAPERS = [
-  { id: 'default', label: '深空蓝', style: 'linear-gradient(135deg,#1a2a6c,#b21f1f,#fdbb2d)' },
+  { id: 'default', label: '桌面默认', style: 'linear-gradient(135deg,#1a1a2e,#16213e,#0a3d6b)' },
+  { id: 'coast', label: '蓝色海岸', style: 'url(/wallpapers/blue-coast.jpg) center / cover #27758c' },
   { id: 'sunset', label: '夕阳', style: 'linear-gradient(135deg,#f093fb,#f5576c)' },
   { id: 'forest', label: '翠绿森林', style: 'linear-gradient(135deg,#134e5e,#71b280)' },
   { id: 'ocean', label: '深海', style: 'linear-gradient(135deg,#2980b9,#6dd5fa,#ffffff)' },
@@ -71,7 +72,7 @@ const WALLPAPERS = [
   { id: 'aurora', label: '极光', style: 'linear-gradient(135deg,#a8edea,#fed6e3)' },
 ];
 
-const AppearanceSection: React.FC<{ settings: any; onSave: (s: any) => void }> = ({ settings, onSave }) => {
+const AppearanceSection: React.FC<{ settings: SystemSettings; onSave: (s: SystemSettings) => void }> = ({ settings, onSave }) => {
   const [isFullscreen, setIsFullscreen] = useState<boolean>(!!document.fullscreenElement);
   React.useEffect(() => {
     const onChange = () => setIsFullscreen(!!document.fullscreenElement);
@@ -91,10 +92,21 @@ const AppearanceSection: React.FC<{ settings: any; onSave: (s: any) => void }> =
     <div>
       <h2 style={{ marginBottom: 20, fontSize: 18, fontWeight: 600 }}>外观</h2>
 
+      <div id="desktop-style-heading" style={{ fontWeight: 600, marginBottom: 10 }}>桌面风格</div>
+      <div className="desktop-style-options" role="group" aria-labelledby="desktop-style-heading">
+        {(['mac', 'windows'] as const).map(style => (
+          <button type="button" key={style} aria-pressed={(settings.desktopStyle === 'windows' ? 'windows' : 'mac') === style}
+            onClick={() => onSave({ ...settings, desktopStyle: style })}>
+            <span className={`desktop-style-preview ${style}`} aria-hidden="true"><i /><i /></span>
+            {style === 'mac' ? 'macOS 风格' : 'Windows 风格'}
+          </button>
+        ))}
+      </div>
+
       <label style={{ fontWeight: 600, display: 'block', marginBottom: 10, fontSize: 14 }}>主题</label>
       <div style={{ display: 'flex', gap: 10, marginBottom: 24 }}>
         {(['light', 'dark'] as const).map(t => (
-          <button key={t} onClick={() => onSave({ ...settings, theme: t })}
+          <button key={t} aria-pressed={settings.theme === t} onClick={() => onSave({ ...settings, theme: t })}
             style={{
               padding: '8px 20px', borderRadius: 8, cursor: 'pointer',
               border: settings.theme === t ? '2px solid var(--win-accent)' : '1px solid var(--win-surface-stroke)',
@@ -145,16 +157,16 @@ const AppearanceSection: React.FC<{ settings: any; onSave: (s: any) => void }> =
 };
 
 /* ── AI Section ── */
-const AISection: React.FC<{ settings: any; onSave: (s: any) => void }> = ({ settings, onSave }) => {
+const AISection: React.FC<{ settings: SystemSettings; onSave: (s: SystemSettings) => void }> = ({ settings, onSave }) => {
   const [form, setForm] = useState({ ...settings });
-  const update = (k: string, v: string) => setForm((f: any) => ({ ...f, [k]: v }));
+  const update = <K extends keyof SystemSettings>(k: K, v: SystemSettings[K]) => setForm(f => ({ ...f, [k]: v }));
 
   return (
     <div>
       <h2 style={{ marginBottom: 20, fontSize: 18, fontWeight: 600 }}>AI 设置</h2>
 
       <label style={{ display: 'block', marginBottom: 4, fontSize: 13, fontWeight: 500 }}>AI 提供商</label>
-      <select value={form.aiProvider} onChange={e => update('aiProvider', e.target.value)}
+      <select value={form.aiProvider} onChange={e => update('aiProvider', e.target.value as SystemSettings['aiProvider'])}
         style={{ display: 'block', width: '100%', marginBottom: 14, padding: '6px 10px', borderRadius: 4, border: '1px solid var(--win-surface-stroke)', background: 'var(--win-surface-2)', color: 'var(--win-text)', fontSize: 14 }}>
         <option value="openai">OpenAI</option>
         <option value="cloudflare">Cloudflare AI</option>
@@ -192,7 +204,7 @@ const AISection: React.FC<{ settings: any; onSave: (s: any) => void }> = ({ sett
 };
 
 /* ── Network & Sync Section ── */
-const NetworkSection: React.FC<{ settings: any; onSave: (s: any) => void }> = ({ settings, onSave }) => {
+const NetworkSection: React.FC<{ settings: SystemSettings; onSave: (s: SystemSettings) => void }> = ({ settings, onSave }) => {
   const [interval, setIntervalSec] = useState<number>(settings.syncIntervalSec ?? 30);
   const lastSyncAt = useSystemStore((s) => s.lastSyncAt);
   const { isAuthenticated, openLogin } = useAuthStore();

@@ -27,3 +27,4 @@ dist-ssr
 
 .edgeone
 .pageos-assets-*/
+public/code-runtime/

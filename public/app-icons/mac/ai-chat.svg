@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="plate" x1="13" y1="5" x2="48" y2="59" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#9debd9"/><stop offset="1" stop-color="#2e7e91"/>
+    </linearGradient>
+    <linearGradient id="shine" x1="0" y1="0" x2="0" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#fff" stop-opacity=".66"/><stop offset="1" stop-color="#fff" stop-opacity=".04"/>
+    </linearGradient>
+  </defs>
+  <path d="M32 4C54 4 60 11 60 32S54 60 32 60 4 53 4 32 10 4 32 4Z" fill="#192b55" opacity=".14" transform="translate(0 1.7)"/>
+  <path d="M32 4C54 4 60 11 60 32S54 60 32 60 4 53 4 32 10 4 32 4Z" fill="url(#plate)" stroke="url(#shine)" stroke-width="1.15"/>
+  <path d="M10 20c2-8 7-12 19-13" fill="none" stroke="#fff" stroke-opacity=".24" stroke-width="1.1" stroke-linecap="round"/>
+  <path d="M32 31h16a7 7 0 0 1 7 7v2a7 7 0 0 1-7 7h-3l-5 4v-4h-8a7 7 0 0 1-7-7v-2a7 7 0 0 1 7-7z" fill="#356b88" opacity=".7"/>
+  <path d="M19 17h19a8 8 0 0 1 8 8v4a8 8 0 0 1-8 8H27l-8 6v-6a8 8 0 0 1-8-8v-4a8 8 0 0 1 8-8z" fill="#dbffef"/>
+  <path d="M20 27h16" stroke="#3f8e95" stroke-width="3" stroke-linecap="round" stroke-dasharray=".1 7.9"/>
+  <path d="m49 12 1.7 5.2L56 19l-5.3 1.7L49 26l-1.7-5.3L42 19l5.3-1.8z" fill="#ffe9ac"/>
+</svg>

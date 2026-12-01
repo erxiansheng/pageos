@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, statfsSync } from 'node:fs';
+import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, statfsSync, unlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -39,7 +39,7 @@ export function stageBuild(workspace, destination, forEdgeOne) {
     // Earlier builds used aliases to the scratch disk. EdgeOne packages the
     // real .edgeone tree, so remove links left by those builds before staging.
     for (const path of [stagingRoot, dist]) {
-      if (lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink()) rmSync(path);
+      if (lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink()) unlinkSync(path);
     }
     mkdirSync(stagingRoot, { recursive: true });
   }
@@ -72,9 +72,8 @@ export function stageBuild(workspace, destination, forEdgeOne) {
 function main() {
   const onMemory = process.platform === 'linux' && isMemoryFilesystem(statfsSync(root).type);
   if (!onMemory && !scratch) {
-    if (existsSync(join(root, 'dist')) && lstatSync(join(root, 'dist')).isSymbolicLink()) {
-      rmSync(join(root, 'dist'));
-    }
+    const dist = join(root, 'dist');
+    if (lstatSync(dist, { throwIfNoEntry: false })?.isSymbolicLink()) unlinkSync(dist);
     build(root, process.execPath, process.env);
     return;
   }

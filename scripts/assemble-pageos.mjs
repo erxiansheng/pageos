@@ -22,7 +22,8 @@ function list(directory) {
 
 const desktop = list(output).map(file => pathFrom(output, file))
   .filter(file => file === 'index.html' || file === 'win-logo.svg' ||
-    file.startsWith('assets/') || /^app-icons\/[^/]+\.(svg|png|ico)$/.test(file));
+    file.startsWith('assets/') || file.startsWith('wallpapers/') || file.startsWith('code-runtime/') ||
+    /^app-icons\/(?:mac\/)?[^/]+\.(svg|png|ico)$/.test(file));
 
 for (const source of list(tools)) {
   const path = pathFrom(tools, source);

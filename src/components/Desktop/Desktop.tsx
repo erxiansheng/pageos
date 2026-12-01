@@ -1,3 +1,4 @@
+import { isCodeFile } from '@/lib/codeFiles';
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { useSystemStore } from '@/store/system.store';
 import { useContextMenu } from '@/hooks/useContextMenu';
@@ -9,6 +10,7 @@ import { fsBus } from '@/lib/fsBus';
 import { desktopClipboard } from '@/lib/desktopClipboard';
 import { appIcon, appRegistry } from '@/apps/registry';
 import type { FSMeta } from '@/types/fs.types';
+import { DesktopCalendar } from './DesktopCalendar';
 
 const WALLPAPERS: Record<string, string> = {
   default: 'linear-gradient(135deg, #1a1a2e 0%, #16213e 40%, #0a3d6b 100%)',
@@ -18,6 +20,7 @@ const WALLPAPERS: Record<string, string> = {
   night: 'linear-gradient(135deg, #000428 0%, #004e92 100%)',
   aurora: 'linear-gradient(135deg, #00c9ff 0%, #92fe9d 100%)',
 };
+const coastWallpaper = 'url(/wallpapers/blue-coast.jpg) center / cover no-repeat, linear-gradient(155deg, #93b8c6, #27758c 44%, #102b49)';
 
 const ICON_W = 86;
 const ICON_H = 92;
@@ -25,17 +28,20 @@ const GRID_GAP = 4;
 const TOP_PAD = 16;
 const LEFT_PAD = 16;
 const STORAGE_KEY = 'pageos:desktop:positions';
+const EMPTY_ITEMS: FSMeta[] = [];
 
 type Pos = { x: number; y: number };
 type PosMap = Record<string, Pos>;
+type DesktopStyle = 'mac' | 'windows';
+const positionKey = (style: DesktopStyle) => style === 'mac' ? `${STORAGE_KEY}:mac` : STORAGE_KEY;
 
-function loadPositions(): PosMap {
-  try { return JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}') as PosMap; }
+function loadPositions(style: DesktopStyle): PosMap {
+  try { return JSON.parse(localStorage.getItem(positionKey(style)) ?? '{}') as PosMap; }
   catch { return {}; }
 }
 
-function savePositions(map: PosMap): void {
-  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(map)); } catch { /* ignore quota */ }
+function savePositions(style: DesktopStyle, map: PosMap): void {
+  try { localStorage.setItem(positionKey(style), JSON.stringify(map)); } catch { /* ignore quota */ }
 }
 
 interface IconDescriptor {
@@ -55,38 +61,42 @@ export const Desktop: React.FC = () => {
   const { settings } = useSystemStore();
   const { menu, open: openMenu, close: closeMenu } = useContextMenu();
   const openApp = useOpenApp();
-  const { cache, setDir, invalidate } = useFSStore();
-  const [items, setItems] = useState<FSMeta[]>([]);
-  const [positions, setPositions] = useState<PosMap>(() => loadPositions());
+  const { setDir, invalidate } = useFSStore();
+  const items = useFSStore(state => state.cache['/Desktop'] ?? EMPTY_ITEMS);
+  const [layoutPositions, setLayoutPositions] = useState(() => ({ mac: loadPositions('mac'), windows: loadPositions('windows') }));
   const [dragOverFolderUuid, setDragOverFolderUuid] = useState<string | null>(null);
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [renamingKey, setRenamingKey] = useState<string | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
-  const [containerH, setContainerH] = useState<number>(800);
+  const [desktopSize, setDesktopSize] = useState({ width: window.innerWidth, height: window.innerHeight });
   const [clipboardEntry, setClipboardEntry] = useState(desktopClipboard.get());
 
-  const bg = WALLPAPERS[settings.wallpaper] ?? WALLPAPERS.default;
+  const mac = settings.desktopStyle !== 'windows';
+  const style = mac ? 'mac' : 'windows';
+  const positions = layoutPositions[style];
+  const setPositions = useCallback((change: (current: PosMap) => PosMap) => {
+    setLayoutPositions(current => ({ ...current, [style]: change(current[style]) }));
+  }, [style]);
+  useEffect(() => savePositions(style, positions), [style, positions]);
+  const bg = settings.wallpaper === 'coast' || (mac && settings.wallpaper === 'default')
+    ? coastWallpaper : (WALLPAPERS[settings.wallpaper] ?? WALLPAPERS.default);
 
-  const loadDesktop = useCallback(async () => {
-    const data = await fsApi.list('/Desktop');
-    setDir('/Desktop', data);
-    setItems(data);
-  }, [setDir]);
+  const loadDesktop = useCallback(() => fsApi.list('/Desktop').then(data => setDir('/Desktop', data)), [setDir]);
 
   useEffect(() => { loadDesktop(); }, [loadDesktop]);
-  useEffect(() => { if (cache['/Desktop']) setItems(cache['/Desktop']); }, [cache]);
   useEffect(() => fsBus.on((path) => { if (path === '/Desktop' || path === '*') loadDesktop(); }), [loadDesktop]);
   useEffect(() => desktopClipboard.subscribe(setClipboardEntry), []);
 
   useEffect(() => {
-    const update = () => { if (containerRef.current) setContainerH(containerRef.current.clientHeight); };
-    update();
-    window.addEventListener('resize', update);
-    return () => window.removeEventListener('resize', update);
+    const element = containerRef.current;
+    if (!element) return;
+    const observer = new ResizeObserver(() => setDesktopSize({ width: element.clientWidth, height: element.clientHeight }));
+    observer.observe(element);
+    return () => observer.disconnect();
   }, []);
 
   const builtIns: IconDescriptor[] = useMemo(() => [
-    { key: 'builtin:my-computer', icon: appRegistry['file-explorer'].icon, label: '我的电脑', onOpen: () => openApp('file-explorer', { initialPath: 'pageos://computer' }) },
+    { key: 'builtin:my-computer', icon: appIcon('my-computer'), label: mac ? '本机磁盘' : '我的电脑', onOpen: () => openApp('file-explorer', { initialPath: 'pageos://computer' }) },
     { key: 'builtin:browser', icon: appRegistry.browser.icon, label: '浏览器', onOpen: () => openApp('browser') },
     { key: 'builtin:ai-chat', icon: appRegistry['ai-chat'].icon, label: 'AI 助手', onOpen: () => openApp('ai-chat') },
     { key: 'builtin:settings', icon: appRegistry.settings.icon, label: '设置', onOpen: () => openApp('settings') },
@@ -96,7 +106,7 @@ export const Desktop: React.FC = () => {
     { key: 'builtin:media-player', icon: appRegistry['media-player'].icon, label: appRegistry['media-player'].name, onOpen: () => openApp('media-player') },
     { key: 'builtin:sticky-notes', icon: appRegistry['sticky-notes'].icon, label: appRegistry['sticky-notes'].name, onOpen: () => openApp('sticky-notes') },
     { key: 'builtin:recycle', icon: appIcon('recycle-bin'), label: '回收站', onOpen: () => openApp('file-explorer', { initialPath: '/Recycle Bin' }) },
-  ], [openApp]);
+  ], [mac, openApp]);
 
   const allIcons: IconDescriptor[] = useMemo(() => {
     const fileIcons: IconDescriptor[] = items.map((item) => ({
@@ -105,10 +115,10 @@ export const Desktop: React.FC = () => {
       label: item.name,
       item,
     }));
-    return [...builtIns, ...fileIcons];
-  }, [builtIns, items]);
+    return [...(mac ? builtIns.slice(0, 1) : builtIns), ...fileIcons];
+  }, [builtIns, items, mac]);
 
-  const layout = useMemo(() => computeLayout(allIcons, positions, containerH), [allIcons, positions, containerH]);
+  const layout = useMemo(() => computeLayout(allIcons, positions, desktopSize, mac), [allIcons, positions, desktopSize, mac]);
 
   const pasteHere = useCallback(async () => {
     const entry = desktopClipboard.get();
@@ -145,7 +155,7 @@ export const Desktop: React.FC = () => {
         onClick: pasteHere,
       },
       { divider: true },
-      { label: '整理图标 (自动排列)', icon: '\u{1F9F2}', onClick: () => { setPositions({}); savePositions({}); } },
+      { label: '整理图标 (自动排列)', icon: '\u{1F9F2}', onClick: () => setPositions(() => ({})) },
       { label: '刷新', icon: '\u{1F504}', onClick: () => { invalidate('/Desktop'); loadDesktop(); } },
       { divider: true },
       { label: '显示设置', icon: '\u2699\uFE0F', onClick: () => openApp('settings') },
@@ -153,12 +163,8 @@ export const Desktop: React.FC = () => {
   };
 
   const movePosition = useCallback((key: string, p: Pos) => {
-    setPositions((prev) => {
-      const next = { ...prev, [key]: p };
-      savePositions(next);
-      return next;
-    });
-  }, []);
+    setPositions(prev => ({ ...prev, [key]: p }));
+  }, [setPositions]);
 
   const moveIntoFolder = useCallback(async (uuid: string, folder: FSMeta, sourceParent?: string) => {
     const target = folder.parent === '/' ? `/${folder.name}` : `${folder.parent}/${folder.name}`;
@@ -172,9 +178,9 @@ export const Desktop: React.FC = () => {
     invalidate(target);
     if (sourceParent && sourceParent !== '/Desktop') fsBus.emit(sourceParent);
     fsBus.emit(target);
-    setPositions((prev) => { const next = { ...prev }; delete next[`file:${uuid}`]; savePositions(next); return next; });
+    setPositions((prev) => { const next = { ...prev }; delete next[`file:${uuid}`]; return next; });
     loadDesktop();
-  }, [invalidate, loadDesktop]);
+  }, [invalidate, loadDesktop, setPositions]);
 
   const pointerPointForEvent = useCallback((e: React.DragEvent): Pos => {
     const rect = containerRef.current?.getBoundingClientRect();
@@ -254,13 +260,15 @@ export const Desktop: React.FC = () => {
   return (
     <div
       ref={containerRef}
-      style={{ position: 'fixed', inset: 0, bottom: 48, background: bg, overflow: 'hidden' }}
+      className="pageos-desktop"
+      style={{ background: bg }}
       onContextMenu={handleDesktopRightClick}
       onDragOver={handleDesktopDragOver}
       onDragLeave={(e) => { if (e.target === e.currentTarget) setDragOverFolderUuid(null); }}
       onDrop={handleDesktopDrop}
       onClick={(e) => { if (e.target === e.currentTarget) { closeMenu(); setSelectedKey(null); setRenamingKey(null); } }}
     >
+      {mac && <DesktopCalendar />}
       {layout.map(({ icon, x, y }) => (
         <DesktopDraggableIcon
           key={icon.key}
@@ -303,24 +311,28 @@ function ShortcutIcon({ item }: { item: FSMeta }) {
 }
 
 function getIconFor(item: FSMeta): React.ReactNode {
-  if (item.type === 'directory') return '\u{1F4C1}';
+  if (item.type === 'directory') return appIcon('folder');
   if (item.mimeType === 'application/x-pageos-shortcut' || item.name.endsWith('.lnk')) return <ShortcutIcon item={item} />;
   if (item.mimeType === 'application/x-pageos-word' || /\.(docx?|wpsdoc)$/i.test(item.name)) return '\u{1F4DD}';
   if (item.mimeType === 'application/x-pageos-excel' || /\.(xlsx?|wpsxls)$/i.test(item.name)) return '\u{1F4CA}';
   if (item.mimeType.startsWith('image/')) return '\u{1F5BC}\uFE0F';
   if (item.mimeType.startsWith('video/')) return '\u{1F3AC}';
   if (item.mimeType.startsWith('audio/')) return '\u{1F3B5}';
+  if (isCodeFile(item.name)) return appRegistry.vscode.icon;
   if (item.mimeType === 'text/plain') return '\u{1F4C4}';
   return '\u{1F4CE}';
 }
 
 interface LaidOutIcon { icon: IconDescriptor; x: number; y: number; }
 
-function computeLayout(icons: IconDescriptor[], positions: PosMap, containerHeight: number): LaidOutIcon[] {
+function computeLayout(icons: IconDescriptor[], positions: PosMap, size: { width: number; height: number }, mac: boolean): LaidOutIcon[] {
+  const left = mac ? Math.max(LEFT_PAD, size.width - ICON_W - 16) : LEFT_PAD;
+  const top = mac ? 54 : TOP_PAD;
+  const direction = mac ? -1 : 1;
   const result: LaidOutIcon[] = [];
   const occupied = new Set<string>();
   const cellOf = (x: number, y: number) =>
-    `${Math.round((x - LEFT_PAD) / (ICON_W + GRID_GAP))},${Math.round((y - TOP_PAD) / (ICON_H + GRID_GAP))}`;
+    `${Math.round((x - left) / (direction * (ICON_W + GRID_GAP)))},${Math.round((y - top) / (ICON_H + GRID_GAP))}`;
 
   const free: IconDescriptor[] = [];
   for (const ic of icons) {
@@ -333,15 +345,15 @@ function computeLayout(icons: IconDescriptor[], positions: PosMap, containerHeig
     }
   }
 
-  const rowsPerCol = Math.max(1, Math.floor((containerHeight - TOP_PAD - 8) / (ICON_H + GRID_GAP)));
+  const rowsPerCol = Math.max(1, Math.floor((size.height - top - (mac ? 90 : 8)) / (ICON_H + GRID_GAP)));
   let col = 0, row = 0;
   for (const ic of free) {
     while (occupied.has(`${col},${row}`)) {
       row++;
       if (row >= rowsPerCol) { row = 0; col++; }
     }
-    const x = LEFT_PAD + col * (ICON_W + GRID_GAP);
-    const y = TOP_PAD + row * (ICON_H + GRID_GAP);
+    const x = left + direction * col * (ICON_W + GRID_GAP);
+    const y = top + row * (ICON_H + GRID_GAP);
     result.push({ icon: ic, x, y });
     occupied.add(`${col},${row}`);
     row++;
@@ -376,15 +388,16 @@ const DesktopDraggableIcon: React.FC<DraggableProps> = ({
   const { menu, open: openMenu, close: closeMenu } = useContextMenu();
   const { invalidate } = useFSStore();
   const addNotification = useSystemStore((s) => s.addNotification);
-  const [newName, setNewName] = useState(icon.label);
-  useEffect(() => { setNewName(icon.label); }, [icon.label]);
+  const [draftName, setNewName] = useState<string>();
+  const newName = draftName ?? icon.label;
+  const startRename = () => { setNewName(undefined); onStartRename(); };
   const dragOriginRef = useRef<{ dx: number; dy: number } | null>(null);
   const lastDragPosRef = useRef<Pos | null>(null);
-  const [pos, setPos] = useState<Pos>({ x, y });
+  const [dragPosition, setDragPosition] = useState<Pos | null>(null);
+  const pos = dragPosition ?? { x, y };
   const [dragging, setDragging] = useState(false);
   const renameTimerRef = useRef<number | null>(null);
   const lastClickAtRef = useRef<number>(0);
-  useEffect(() => { setPos({ x, y }); }, [x, y]);
   useEffect(() => () => { if (renameTimerRef.current) window.clearTimeout(renameTimerRef.current); }, []);
 
   const handleOpen = async () => {
@@ -422,7 +435,7 @@ const DesktopDraggableIcon: React.FC<DraggableProps> = ({
       openApp('media-player', { initialFile: { uuid: item.uuid, name: item.name, content, mimeType } });
     } else {
       const content = await fsApi.read(item.uuid);
-      openApp('notepad', { initialFile: { uuid: item.uuid, name: item.name, content: content ?? '', mimeType } });
+      openApp(isCodeFile(item.name) ? 'vscode' : 'notepad', { initialFile: { uuid: item.uuid, name: item.name, content: content ?? '', mimeType } });
     }
   };
 
@@ -436,7 +449,7 @@ const DesktopDraggableIcon: React.FC<DraggableProps> = ({
     // click it again ≥ 500ms later, schedule rename mode after a 250ms delay.
     // A double-click cancels this timer (handleDoubleClick clears renameTimerRef).
     if (wasSelected && icon.item && now - lastClickAtRef.current > 500) {
-      renameTimerRef.current = window.setTimeout(() => { onStartRename(); }, 250);
+      renameTimerRef.current = window.setTimeout(startRename, 250);
     }
     lastClickAtRef.current = now;
   };
@@ -491,7 +504,7 @@ const DesktopDraggableIcon: React.FC<DraggableProps> = ({
           },
         }] : []),
         { divider: true },
-        { label: '重命名', icon: '\u270F\uFE0F', onClick: () => onStartRename() },
+        { label: '重命名', icon: '\u270F\uFE0F', onClick: startRename },
         {
           label: '删除（移到回收站）', icon: '\u{1F5D1}\uFE0F', danger: true,
           onClick: async () => {
@@ -555,7 +568,7 @@ const DesktopDraggableIcon: React.FC<DraggableProps> = ({
     const y = Math.max(0, Math.min(rect.height - ICON_H, e.clientY - rect.top - dragOriginRef.current.dy));
     const next = { x, y };
     lastDragPosRef.current = next;
-    setPos(next);
+    setDragPosition(next);
   };
 
   const onDragEnd = () => {
@@ -563,11 +576,9 @@ const DesktopDraggableIcon: React.FC<DraggableProps> = ({
     // (otherwise the icon visually overlaps the destination — bug #1).
     if (dragOriginRef.current && !dragConsumed.value) {
       const finalPos = lastDragPosRef.current ?? pos;
-      setPos(finalPos);
       onMoveTo(finalPos);
-    } else if (dragConsumed.value) {
-      setPos({ x, y });
     }
+    setDragPosition(null);
     dragOriginRef.current = null;
     lastDragPosRef.current = null;
     dragConsumed.value = false;
