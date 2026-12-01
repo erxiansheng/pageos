@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import type { AppProps } from '@/types/app.types';
-import { useSystemStore, type SystemSettings } from '@/store/system.store';
+import { MAX_WINDOW_TRANSPARENCY, useSystemStore, windowTransparency, type SystemSettings } from '@/store/system.store';
 import { useAuthStore } from '@/store/auth.store';
 import { authApi } from '@/api/auth.api';
 import { syncNow } from '@/lib/syncManager';
@@ -79,6 +79,8 @@ const WALLPAPERS = [
 
 const AppearanceSection: React.FC<{ settings: SystemSettings; onSave: (s: SystemSettings) => void }> = ({ settings, onSave }) => {
   const [isFullscreen, setIsFullscreen] = useState<boolean>(!!document.fullscreenElement);
+  const transparency = windowTransparency(settings.windowTransparency);
+  const setSettings = useSystemStore(state => state.setSettings);
   React.useEffect(() => {
     const onChange = () => setIsFullscreen(!!document.fullscreenElement);
     document.addEventListener('fullscreenchange', onChange);
@@ -122,6 +124,16 @@ const AppearanceSection: React.FC<{ settings: SystemSettings; onSave: (s: System
             {t === 'light' ? '浅色' : '深色'}
           </button>
         ))}
+      </div>
+
+      <div style={{ marginBottom: 24 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+          <label htmlFor="window-transparency" style={{ fontWeight: 600 }}>窗口背景透明度</label>
+          <output htmlFor="window-transparency" style={{ color: 'var(--win-text-secondary)' }}>{transparency}%</output>
+        </div>
+        <input id="window-transparency" type="range" min={0} max={MAX_WINDOW_TRANSPARENCY}
+          style={{ width: '100%', accentColor: 'var(--win-accent)' }} value={transparency}
+          onChange={event => setSettings({ windowTransparency: event.currentTarget.valueAsNumber })} />
       </div>
 
       <label style={{ fontWeight: 600, display: 'block', marginBottom: 10, fontSize: 14 }}>显示模式</label>

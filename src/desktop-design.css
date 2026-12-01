@@ -947,18 +947,22 @@ button.mac-control-row {
 }
 
 :root[data-desktop-style="mac"] {
-  --win-surface: rgb(240 248 252 / .88);
+  --win-surface-rgb: 240 248 252;
+  --win-surface: rgb(var(--win-surface-rgb) / .88);
   --win-surface-2: rgb(247 252 255 / .82);
   --win-surface-stroke: var(--mac-edge);
   --win-blur: blur(24px) saturate(150%);
 }
 :root.dark-theme[data-desktop-style="mac"] {
-  --win-surface: rgb(24 39 52 / .9);
+  --win-surface-rgb: 24 39 52;
+  --win-surface: rgb(var(--win-surface-rgb) / .9);
   --win-surface-2: rgb(36 55 69 / .87);
 }
 .mac-window-frame .pageos-window-content { backdrop-filter: none !important; }
-.mac-window-frame[data-dragging] { will-change: translate; }
-.mac-titlebar { background: var(--win-surface); }
+.pageos-window-frame { --window-background: rgb(var(--win-surface-rgb) / var(--window-opacity)); }
+.pageos-window-frame[data-window-gesture="move"] { will-change: translate; }
+.pageos-window-area:has([data-window-gesture]) iframe { pointer-events: none; }
+.mac-titlebar { background: var(--window-background); touch-action: none; }
 .mac-control, .mac-launcher { background: var(--win-surface); }
 .desktop-icon:focus-visible, .context-menu-item:focus-visible { outline: 2px solid var(--win-accent); outline-offset: -2px; }
 .context-menu-item { width: 100%; text-align: left; }

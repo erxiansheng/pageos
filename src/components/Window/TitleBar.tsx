@@ -5,7 +5,7 @@ import { useSystemStore } from '@/store/system.store';
 
 interface Props {
   window: WindowInstance;
-  onMouseDown: (e: React.MouseEvent) => void;
+  onPointerDown: (e: React.PointerEvent<HTMLDivElement>) => void;
   onClose: () => void;
   onMinimize: () => void;
   onMaximize: () => void;
@@ -13,7 +13,7 @@ interface Props {
 }
 
 export const TitleBar: React.FC<Props> = ({
-  window: win, onMouseDown, onClose, onMinimize, onMaximize, isMaximized
+  window: win, onPointerDown, onClose, onMinimize, onMaximize, isMaximized
 }) => {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const mac = useSystemStore(state => state.settings.desktopStyle !== 'windows');
@@ -37,8 +37,8 @@ export const TitleBar: React.FC<Props> = ({
   };
 
   if (mac) return (
-    <div className="mac-titlebar" onMouseDown={onMouseDown} onDoubleClick={onMaximize}>
-      <div className="mac-window-controls" onMouseDown={event => event.stopPropagation()}
+    <div className="mac-titlebar" onPointerDown={onPointerDown} onDoubleClick={onMaximize}>
+      <div className="mac-window-controls" onPointerDown={event => event.stopPropagation()}
         onClick={event => event.stopPropagation()} onDoubleClick={event => event.stopPropagation()}>
         <button className="mac-window-control close" title="关闭" aria-label="关闭" onClick={onClose}><X size={10} /></button>
         <button className="mac-window-control minimize" title="最小化" aria-label="最小化" onClick={onMinimize}><Minus size={10} /></button>
@@ -58,15 +58,16 @@ export const TitleBar: React.FC<Props> = ({
         height: 32,
         display: 'flex',
         alignItems: 'center',
-        background: 'var(--win-surface)',
+        background: 'var(--window-background)',
         backdropFilter: 'var(--win-blur)',
         WebkitBackdropFilter: 'var(--win-blur)',
         borderBottom: '1px solid var(--win-surface-stroke)',
         cursor: 'move',
         flexShrink: 0,
         userSelect: 'none',
+        touchAction: 'none',
       }}
-      onMouseDown={onMouseDown}
+      onPointerDown={onPointerDown}
       onDoubleClick={onMaximize}
     >
       {/* Icon + Title */}
@@ -81,7 +82,7 @@ export const TitleBar: React.FC<Props> = ({
       </div>
 
       {/* Window controls */}
-      <div style={{ display: 'flex', alignItems: 'center' }} onMouseDown={(e) => e.stopPropagation()}>
+      <div style={{ display: 'flex', alignItems: 'center' }} onPointerDown={(e) => e.stopPropagation()}>
         <button className="titlebar-btn" onClick={toggleFullscreen} title={isFullscreen ? '退出全屏 (F11)' : '全屏 (F11)'}>
           <Maximize size={11} />
         </button>

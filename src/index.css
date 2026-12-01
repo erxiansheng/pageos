@@ -7,7 +7,8 @@
     --win-accent: #0078d4;
     --win-accent-light: #429ce3;
     --win-accent-dark: #005a9e;
-    --win-surface: rgba(243, 243, 243, 0.85);
+    --win-surface-rgb: 243 243 243;
+    --win-surface: rgb(var(--win-surface-rgb) / .85);
     --win-surface-2: rgba(255, 255, 255, 0.7);
     --win-surface-stroke: rgba(0, 0, 0, 0.08);
     --win-text: #1a1a1a;
@@ -20,7 +21,8 @@
   }
 
   .dark-theme {
-    --win-surface: rgba(32, 32, 32, 0.85);
+    --win-surface-rgb: 32 32 32;
+    --win-surface: rgb(var(--win-surface-rgb) / .85);
     --win-surface-2: rgba(48, 48, 48, 0.7);
     --win-surface-stroke: rgba(255, 255, 255, 0.08);
     --win-text: #f3f3f3;

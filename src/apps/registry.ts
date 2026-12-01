@@ -1,4 +1,5 @@
 import React from 'react';
+import { Crosshair, Gamepad2, Rocket } from 'lucide-react';
 import type { AppDefinition } from '@/types/app.types';
 import { toolCategories, toolDirectory } from '../../vendor/dasb-tools/src/tool-directory';
 import type { AppProps } from '@/types/app.types';
@@ -40,6 +41,15 @@ const Settings = React.lazy(() =>
 );
 const Browser = React.lazy(() =>
   import('./Browser/Browser').then(m => ({ default: m.Browser }))
+);
+const ArcadeHall = React.lazy(() =>
+  import('./WebPortal/WebPortal').then(m => ({ default: m.ArcadeHall }))
+);
+const CS16 = React.lazy(() =>
+  import('./WebPortal/WebPortal').then(m => ({ default: m.CS16 }))
+);
+const StarHunter = React.lazy(() =>
+  import('./WebPortal/WebPortal').then(m => ({ default: m.StarHunter }))
 );
 const AIChat = React.lazy(() =>
   import('./AIChat/AIChat').then(m => ({ default: m.AIChat }))
@@ -88,7 +98,7 @@ const toolApps = Object.fromEntries(toolDirectory.filter(tool => tool.id !== 'of
   return [id, def];
 }));
 
-export const appCategories = [{ id: 'system', name: '系统应用' }, ...toolCategories.map(category => ({
+export const appCategories = [{ id: 'system', name: '系统应用' }, { id: 'games', name: '游戏' }, ...toolCategories.map(category => ({
   id: category.id,
   name: { image: '图像', document: '文档', audio: '音频', video: '视频', development: '开发', other: '实用工具' }[category.id] ?? category.name,
 }))];
@@ -168,6 +178,21 @@ export const appRegistry: Record<string, AppDefinition> = {
     component: Browser,
     defaultWidth: 1000,
     defaultHeight: 680,
+  },
+  'arcade-hall': {
+    id: 'arcade-hall', name: '街机游戏厅', category: 'games',
+    icon: React.createElement(Gamepad2, { size: 28, color: '#d28018' }),
+    component: ArcadeHall, defaultWidth: 1120, defaultHeight: 720,
+  },
+  cs16: {
+    id: 'cs16', name: 'CS1.6', category: 'games', searchTerms: 'CS 1.6 Counter-Strike',
+    icon: React.createElement(Crosshair, { size: 28, color: '#31955e' }),
+    component: CS16, defaultWidth: 1120, defaultHeight: 720,
+  },
+  'star-hunter': {
+    id: 'star-hunter', name: '星际猎手', category: 'games',
+    icon: React.createElement(Rocket, { size: 28, color: '#228bca' }),
+    component: StarHunter, defaultWidth: 1120, defaultHeight: 720,
   },
   'ai-chat': {
     id: 'ai-chat',

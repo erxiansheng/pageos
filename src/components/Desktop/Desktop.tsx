@@ -112,6 +112,9 @@ export const Desktop: React.FC = () => {
       { key: 'builtin:sticky-notes', icon: appRegistry['sticky-notes'].icon, label: appRegistry['sticky-notes'].name, onOpen: () => openApp('sticky-notes') },
       { key: 'builtin:recycle', icon: appIcon('recycle-bin'), label: '回收站', onOpen: () => openApp('file-explorer', { initialPath: '/Recycle Bin' }) },
     ]),
+    ...['arcade-hall', 'cs16', 'star-hunter'].map(id => ({
+      key: `builtin:${id}`, icon: appRegistry[id].icon, label: appRegistry[id].name, onOpen: () => openApp(id),
+    })),
   ], [mac, openApp]);
 
   const allIcons: IconDescriptor[] = useMemo(() => {

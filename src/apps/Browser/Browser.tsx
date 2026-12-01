@@ -1,5 +1,6 @@
 import React, { useCallback, useState, useRef, useEffect } from 'react';
 import type { AppProps } from '@/types/app.types';
+import { WebsiteFrame } from './WebsiteFrame';
 import { Globe, RefreshCw, ArrowLeft, ArrowRight, Home, AlertTriangle, Star, StarOff, X, ExternalLink, ShieldCheck } from 'lucide-react';
 
 interface Bookmark {
@@ -16,13 +17,14 @@ const DEFAULT_BOOKMARKS: Bookmark[] = [
   { id: 'default:xj', title: '星际猎手', url: 'https://xj.dasb.cn/' },
   { id: 'default:jj', title: '街机游戏厅', url: 'https://jj.dasb.cn/' },
   { id: 'default:baidu', title: '百度', url: 'https://www.baidu.com' },
+  { id: 'default:bilibili', title: '哔哩哔哩', url: 'https://www.bilibili.com/' },
   { id: 'default:github', title: 'GitHub', url: 'https://github.com' },
   { id: 'default:bing', title: 'Bing', url: 'https://www.bing.com' },
 ];
 
 function mergeDefaultBookmarks(saved: Bookmark[]): Bookmark[] {
-  const existing = new Set(saved.map((item) => item.url));
-  return [...saved, ...DEFAULT_BOOKMARKS.filter((item) => !existing.has(item.url))];
+  const existing = new Set(saved.map((item) => item.id));
+  return [...saved, ...DEFAULT_BOOKMARKS.filter((item) => !existing.has(item.id) && !saved.some(bookmark => bookmark.url === item.url))];
 }
 
 function escapeAttr(value: string): string {
@@ -38,11 +40,13 @@ document.addEventListener('click',function(event){
   event.preventDefault(); parent.postMessage({__pageosBrowserNavigate:link.href},'*');
 },true);
 document.addEventListener('submit',function(event){
-  var form=event.target; if(!form||!form.action)return;
-  event.preventDefault(); parent.postMessage({__pageosBrowserNavigate:form.action},'*');
+  var form=event.target; if(!form||!form.action||form.method!=='get')return;
+  var destination=new URL(form.action);
+  destination.search=new URLSearchParams(new FormData(form,event.submitter)).toString();
+  event.preventDefault(); parent.postMessage({__pageosBrowserNavigate:destination.href},'*');
 },true);
 })();</script>`;
-  if (/<head[^>]*>/i.test(html)) return html.replace(/<head([^>]*)>/i, `<head$1>${base}${bridge}`);
+  if (/<head[^>]*>/i.test(html)) return html.replace(/<head([^>]*)>/i, (_, attributes) => `<head${attributes}>${base}${bridge}`);
   return `<!doctype html><html><head>${base}${bridge}</head><body>${html}</body></html>`;
 }
 
@@ -58,8 +62,10 @@ function saveBookmarks(bm: Bookmark[]) {
   try { localStorage.setItem(BOOKMARKS_KEY, JSON.stringify(bm)); } catch { /* ignore */ }
 }
 
-export const Browser: React.FC<AppProps> = (_props) => {
-  const [url, setUrl] = useState(HOME_URL);
+export const Browser: React.FC<AppProps> = () => {
+  const [history, setHistory] = useState({ urls: [HOME_URL], index: 0 });
+  const url = history.urls[history.index];
+  const [frameKey, setFrameKey] = useState(0);
   const [inputUrl, setInputUrl] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(false);
@@ -68,60 +74,90 @@ export const Browser: React.FC<AppProps> = (_props) => {
   const [compatMode, setCompatMode] = useState(false);
   const [proxyHtml, setProxyHtml] = useState('');
   const iframeRef = useRef<HTMLIFrameElement>(null);
+  const proxyRequest = useRef<AbortController | null>(null);
 
   useEffect(() => { saveBookmarks(bookmarks); }, [bookmarks]);
 
   const loadProxy = useCallback(async (target: string) => {
-    setLoading(true);
-    setError(false);
+    const controller = new AbortController();
+    proxyRequest.current = controller;
     try {
-      const res = await fetch(`/api/browser/proxy?url=${encodeURIComponent(target)}`, { credentials: 'include' });
+      const res = await fetch(`/api/browser/proxy?url=${encodeURIComponent(target)}`, { credentials: 'include', signal: controller.signal });
       if (!res.ok) throw new Error('proxy failed');
       const data = await res.json();
-      if (!data.ok) throw new Error(data.error ?? 'proxy failed');
+      if (!data.ok || data.status >= 400) throw new Error(data.error ?? 'proxy failed');
+      if (controller.signal.aborted) return;
       const finalUrl = data.url || target;
       setProxyHtml(makeProxyDoc(String(data.html ?? ''), finalUrl));
-      setUrl(finalUrl);
-      setInputUrl(finalUrl);
     } catch {
-      setProxyHtml('');
-      setError(true);
+      if (!controller.signal.aborted) setError(true);
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) setLoading(false);
     }
   }, []);
 
+  useEffect(() => () => proxyRequest.current?.abort(), []);
+
+  const load = useCallback((target: string, compatible: boolean) => {
+    proxyRequest.current?.abort();
+    setProxyHtml('');
+    setError(false);
+    setFrameKey(current => current + 1);
+    setLoading(target !== HOME_URL);
+    if (compatible && target !== HOME_URL) void loadProxy(target);
+  }, [loadProxy]);
+
+  const visit = useCallback((target: string) => {
+    setHistory(current => current.urls[current.index] === target ? current : {
+      urls: [...current.urls.slice(0, current.index + 1), target],
+      index: current.index + 1,
+    });
+    setInputUrl(target === HOME_URL ? '' : target);
+    load(target, compatMode);
+  }, [compatMode, load]);
+
+  const navigate = useCallback((target: string) => {
+    const text = target.trim();
+    if (!text) return;
+    const candidate = /^https?:\/\//i.test(text) ? text
+      : /^[\w.-]+\.[a-z]{2,}(?=[/:?#]|$)/i.test(text) && !/\s/.test(text) ? `https://${text}`
+      : `https://www.baidu.com/s?wd=${encodeURIComponent(text)}`;
+    try {
+      visit(new URL(candidate).href);
+    } catch {
+      setLoading(false);
+      setError(true);
+    }
+  }, [visit]);
+
   useEffect(() => {
     const handler = (event: MessageEvent) => {
-      if (event.source === iframeRef.current?.contentWindow && event.data?.__pageosBrowserNavigate) navigate(String(event.data.__pageosBrowserNavigate));
+      const target = event.data?.__pageosBrowserNavigate;
+      if (compatMode && event.source === iframeRef.current?.contentWindow &&
+        typeof target === 'string' && /^https?:\/\//i.test(target)) navigate(target);
     };
     window.addEventListener('message', handler);
     return () => window.removeEventListener('message', handler);
-  });
+  }, [compatMode, navigate]);
 
-  const navigate = (target: string) => {
-    let u = target.trim();
-    if (!u) return;
-    if (!u.startsWith('http://') && !u.startsWith('https://')) {
-      if (/^[\w.-]+\.[a-z]{2,}/i.test(u)) {
-        u = 'https://' + u;
-      } else {
-        u = `https://www.baidu.com/s?wd=${encodeURIComponent(u)}`;
-      }
-    }
-    setUrl(u);
-    setInputUrl(u);
-    setLoading(true);
-    setError(false);
-    if (compatMode) loadProxy(u);
-    else setProxyHtml('');
+  const moveHistory = (step: number) => {
+    const index = history.index + step;
+    const target = history.urls[index];
+    if (!target) return;
+    setHistory({ ...history, index });
+    setInputUrl(target === HOME_URL ? '' : target);
+    load(target, compatMode);
   };
 
-  const isBookmarked = bookmarks.some(b => b.url === url);
+  const isBookmarked = (bookmark: Bookmark) => {
+    try { return new URL(bookmark.url).href === url; }
+    catch { return false; }
+  };
+  const bookmarked = bookmarks.some(isBookmarked);
 
   const toggleBookmark = () => {
-    if (isBookmarked) {
-      setBookmarks(prev => prev.filter(b => b.url !== url));
+    if (bookmarked) {
+      setBookmarks(prev => prev.filter(b => !isBookmarked(b)));
     } else {
       const title = (() => {
         try { return new URL(url).hostname.replace(/^www\./, ''); }
@@ -143,27 +179,27 @@ export const Browser: React.FC<AppProps> = (_props) => {
         borderBottom: '1px solid var(--win-surface-stroke)',
         background: 'rgba(0,0,0,0.02)', flexShrink: 0,
       }}>
-        <button onClick={() => { try { iframeRef.current?.contentWindow?.history.back(); } catch { /* ignore cross-origin history */ } }}
+        <button onClick={() => moveHistory(-1)} disabled={history.index === 0}
           title="后退"
           style={{ padding: 4, background: 'transparent', border: 'none', cursor: 'pointer', color: 'var(--win-text)' }}>
           <ArrowLeft size={16} />
         </button>
-        <button onClick={() => { try { iframeRef.current?.contentWindow?.history.forward(); } catch { /* ignore cross-origin history */ } }}
+        <button onClick={() => moveHistory(1)} disabled={history.index >= history.urls.length - 1}
           title="前进"
           style={{ padding: 4, background: 'transparent', border: 'none', cursor: 'pointer', color: 'var(--win-text)' }}>
           <ArrowRight size={16} />
         </button>
-        <button onClick={() => { setLoading(true); setError(false); if (compatMode) loadProxy(url); else iframeRef.current?.contentWindow?.location.reload(); }}
+        <button onClick={() => load(url, compatMode)} disabled={url === HOME_URL}
           title="刷新"
           style={{ padding: 4, background: 'transparent', border: 'none', cursor: 'pointer', color: 'var(--win-text)' }}>
           <RefreshCw size={14} />
         </button>
-        <button onClick={() => { setUrl(HOME_URL); setInputUrl(''); setProxyHtml(''); setError(false); }}
+        <button onClick={() => visit(HOME_URL)}
           title="主页"
           style={{ padding: 4, background: 'transparent', border: 'none', cursor: 'pointer', color: 'var(--win-text)' }}>
           <Home size={16} />
         </button>
-        <button onClick={() => { const next = !compatMode; setCompatMode(next); setError(false); if (!next) { setProxyHtml(''); setLoading(true); } else if (url !== HOME_URL) loadProxy(url); }}
+        <button onClick={() => { setCompatMode(!compatMode); load(url, !compatMode); }}
           title={compatMode ? '当前为兼容模式：通过 PageOS 代理渲染页面' : '当前为直连模式：使用 iframe 直接访问'}
           style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '4px 8px', background: compatMode ? 'rgba(22,163,74,0.14)' : 'transparent', border: '1px solid var(--win-surface-stroke)', cursor: 'pointer', color: 'var(--win-text)', borderRadius: 5, fontSize: 12 }}>
           <ShieldCheck size={13} />{compatMode ? '兼容' : '直连'}
@@ -186,9 +222,9 @@ export const Browser: React.FC<AppProps> = (_props) => {
           />
         </form>
         <button onClick={toggleBookmark} disabled={url === HOME_URL}
-          title={isBookmarked ? '取消收藏' : '添加收藏'}
-          style={{ padding: 4, background: 'transparent', border: 'none', cursor: 'pointer', color: isBookmarked ? '#f7a800' : 'var(--win-text)' }}>
-          {isBookmarked ? <Star size={14} fill="#f7a800" /> : <StarOff size={14} />}
+          title={bookmarked ? '取消收藏' : '添加收藏'}
+          style={{ padding: 4, background: 'transparent', border: 'none', cursor: 'pointer', color: bookmarked ? '#f7a800' : 'var(--win-text)' }}>
+          {bookmarked ? <Star size={14} fill="#f7a800" /> : <StarOff size={14} />}
         </button>
         <button onClick={() => setShowBmPanel(v => !v)}
           title="收藏夹"
@@ -259,7 +295,7 @@ export const Browser: React.FC<AppProps> = (_props) => {
         fontSize: 11, color: '#b37a00', flexShrink: 0,
       }}>
         <AlertTriangle size={12} />
-        {compatMode ? '兼容模式会通过 PageOS 代理渲染页面，能访问更多禁止 iframe 嵌入的网站。' : '直连模式下部分网站可能因 X-Frame-Options/CSP 限制无法嵌入显示。'}
+        {compatMode ? '兼容模式需要登录 PageOS。' : '如果网站限制嵌入，请用右上角的按钮在新标签页打开。'}
       </div>
 
       {/* Loading indicator */}
@@ -281,27 +317,23 @@ export const Browser: React.FC<AppProps> = (_props) => {
             在新标签页中打开
           </button>
         </div>
-      ) : compatMode ? (
+      ) : compatMode ? (proxyHtml && (
         <iframe
+          key={frameKey}
           ref={iframeRef}
-          srcDoc={proxyHtml || '<!doctype html><html><body></body></html>'}
+          srcDoc={proxyHtml}
           style={{ flex: 1, border: 'none', width: '100%', background: 'white' }}
-          onLoad={() => setLoading(false)}
           sandbox="allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox"
           title="兼容浏览器"
         />
-      ) : (
-        <iframe
-          ref={iframeRef}
+      )) : (
+        <WebsiteFrame
+          key={frameKey}
           src={url}
           style={{ flex: 1, border: 'none', width: '100%' }}
           tabIndex={0}
           onLoad={() => setLoading(false)}
-          onMouseDown={() => iframeRef.current?.focus()}
           onError={() => { setError(true); setLoading(false); }}
-          sandbox="allow-scripts allow-forms allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-pointer-lock allow-fullscreen"
-          allow="fullscreen; gamepad; autoplay; pointer-lock"
-          allowFullScreen
           title="内嵌浏览器"
         />
       )}

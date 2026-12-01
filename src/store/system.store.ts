@@ -5,6 +5,7 @@ export interface SystemSettings {
   theme: 'light' | 'dark';
   desktopStyle: 'mac' | 'windows';
   wallpaper: string;
+  windowTransparency: number;
   accentColor: string;
   username: string;
   aiProvider: 'openai' | 'cloudflare' | 'gemini' | 'custom';
@@ -17,10 +18,17 @@ export interface SystemSettings {
   syncIntervalSec: number;
 }
 
+export const MAX_WINDOW_TRANSPARENCY = 55;
+
+export function windowTransparency(value: number): number {
+  return Number.isFinite(value) ? Math.max(0, Math.min(MAX_WINDOW_TRANSPARENCY, value)) : defaultSettings.windowTransparency;
+}
+
 const defaultSettings: SystemSettings = {
   theme: 'light',
   desktopStyle: 'mac',
   wallpaper: 'default',
+  windowTransparency: 12,
   accentColor: '#0078d4',
   username: 'User',
   aiProvider: 'openai',
