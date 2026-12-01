@@ -1,7 +1,7 @@
-import React, { useRef, useState, useCallback, useLayoutEffect } from 'react';
+import React, { useRef, useState, useCallback, useLayoutEffect, useEffect } from 'react';
 import { useWindowStore } from '@/store/window.store';
 import { useSystemStore } from '@/store/system.store';
-import type { WindowInstance, WindowState } from '@/types/window.types';
+import type { WindowInstance, WindowRect, WindowState } from '@/types/window.types';
 import { TitleBar } from './TitleBar';
 
 interface Props {
@@ -41,12 +41,13 @@ function getSnapZone(ex: number, clientY: number, { width: w, height: h, top }: 
 }
 
 export const WindowFrame: React.FC<Props> = ({ window: win, children, bounds }) => {
-  const { setWindowRect, focusWindow, snapWindow, maximizeWindow, closeWindow, minimizeWindow } = useWindowStore();
+  const { setWindowRect, focusWindow, snapWindow, maximizeWindow, closeWindow, minimizeWindow } = useWindowStore.getInitialState();
   const active = useWindowStore(state => state.activeWindowId === win.id);
   const mac = useSystemStore(state => state.settings.desktopStyle !== 'windows');
   const frame = useRef<HTMLDivElement>(null);
   const [snapZone, setSnapZone] = useState<WindowState | null>(null);
-  const isDragging = useRef(false);
+  const gestureCleanup = useRef<() => void>(undefined);
+  useEffect(() => () => gestureCleanup.current?.(), []);
   const dragStart = useRef({ mx: 0, my: 0, wx: 0, wy: 0 });
   const isResizing = useRef<string | null>(null);
   const resizeStart = useRef({ mx: 0, my: 0, x: 0, y: 0, w: 0, h: 0 });
@@ -76,51 +77,65 @@ export const WindowFrame: React.FC<Props> = ({ window: win, children, bounds }) 
 
   const handleTitlebarMouseDown = useCallback((e: React.MouseEvent) => {
     if (e.button !== 0) return;
+    let unsnap: WindowRect | undefined;
     if (isMaximized || isSnapped) {
       // unsnap: restore and reposition under cursor
       const prevRect = win.prevRect;
       const ratio = e.clientX / window.innerWidth;
       const newX = Math.max(0, e.clientX - prevRect.width * ratio);
-      setWindowRect(win.id, { x: newX, y: 0, width: prevRect.width, height: prevRect.height });
-      // set state to normal first
-      useWindowStore.setState(s => ({
-        windows: s.windows.map(w => w.id === win.id ? { ...w, state: 'normal', rect: { x: newX, y: 0, width: prevRect.width, height: prevRect.height } } : w)
-      }));
+      unsnap = { x: newX, y: 0, width: prevRect.width, height: prevRect.height };
       dragStart.current = { mx: e.clientX, my: e.clientY, wx: newX, wy: 0 };
     } else {
       dragStart.current = { mx: e.clientX, my: e.clientY, wx: effectiveRect.x, wy: effectiveRect.y };
     }
 
     focusWindow(win.id);
-    isDragging.current = true;
     e.preventDefault();
-
-    const onMove = (ev: MouseEvent) => {
-      if (!isDragging.current) return;
-      const dx = ev.clientX - dragStart.current.mx;
-      const dy = ev.clientY - dragStart.current.my;
-      const newX = Math.max(0, Math.min(bounds.width - Math.min(180, effectiveRect.width), dragStart.current.wx + dx));
-      const newY = Math.max(0, Math.min(bounds.height - 45, dragStart.current.wy + dy));
-      setWindowRect(win.id, { x: newX, y: newY });
-
-      const zone = getSnapZone(ev.clientX, ev.clientY, bounds);
-      setSnapZone(zone);
+    gestureCleanup.current?.();
+    const element = frame.current;
+    if (!element) return;
+    element.dataset.dragging = 'true';
+    let pending = 0;
+    let moved = false;
+    const targetWidth = isMaximized || isSnapped ? win.prevRect.width : effectiveRect.width;
+    const position = (event: MouseEvent) => ({
+      x: Math.max(0, Math.min(bounds.width - Math.min(180, targetWidth), dragStart.current.wx + event.clientX - dragStart.current.mx)),
+      y: Math.max(0, Math.min(bounds.height - 45, dragStart.current.wy + event.clientY - dragStart.current.my)),
+    });
+    const onMove = (event: MouseEvent) => {
+      if (unsnap) {
+        const rect = unsnap;
+        useWindowStore.setState(state => ({
+          windows: state.windows.map(window => window.id === win.id ? { ...window, state: 'normal', rect, isRestoring: false } : window),
+        }));
+        unsnap = undefined;
+      }
+      moved = true;
+      cancelAnimationFrame(pending);
+      pending = requestAnimationFrame(() => {
+        const { x, y } = position(event);
+        element.style.translate = `${x - dragStart.current.wx}px ${y - dragStart.current.wy}px`;
+        setSnapZone(getSnapZone(event.clientX, event.clientY, bounds));
+      });
     };
-
-    const onUp = (ev: MouseEvent) => {
-      isDragging.current = false;
-      setSnapZone(null);
+    const cleanup = () => {
+      cancelAnimationFrame(pending);
+      delete element.dataset.dragging;
+      element.style.translate = '';
       window.removeEventListener('mousemove', onMove);
       window.removeEventListener('mouseup', onUp);
-
-      const zone = getSnapZone(ev.clientX, ev.clientY, bounds);
-      if (zone === 'maximized') {
-        maximizeWindow(win.id);
-      } else if (zone) {
-        snapWindow(win.id, zone);
-      }
+      gestureCleanup.current = undefined;
     };
-
+    const onUp = (event: MouseEvent) => {
+      cleanup();
+      setSnapZone(null);
+      if (!moved) return;
+      setWindowRect(win.id, position(event));
+      const zone = getSnapZone(event.clientX, event.clientY, bounds);
+      if (zone === 'maximized') maximizeWindow(win.id);
+      else if (zone) snapWindow(win.id, zone);
+    };
+    gestureCleanup.current = cleanup;
     window.addEventListener('mousemove', onMove);
     window.addEventListener('mouseup', onUp);
   }, [win, focusWindow, setWindowRect, maximizeWindow, snapWindow, isMaximized, isSnapped, bounds, effectiveRect.x, effectiveRect.y, effectiveRect.width]);
@@ -130,6 +145,7 @@ export const WindowFrame: React.FC<Props> = ({ window: win, children, bounds }) 
     e.preventDefault();
     e.stopPropagation();
     focusWindow(win.id);
+    gestureCleanup.current?.();
     isResizing.current = direction;
     resizeStart.current = {
       mx: e.clientX, my: e.clientY,
@@ -138,7 +154,9 @@ export const WindowFrame: React.FC<Props> = ({ window: win, children, bounds }) 
     };
 
     const minW = 280, minH = 200;
-    const onMove = (ev: MouseEvent) => {
+    let pending = 0;
+    let lastEvent: MouseEvent | undefined;
+    const resize = (ev: MouseEvent) => {
       const { mx, my, x, y, w, h } = resizeStart.current;
       const dx = ev.clientX - mx;
       const dy = ev.clientY - my;
@@ -153,12 +171,23 @@ export const WindowFrame: React.FC<Props> = ({ window: win, children, bounds }) 
       setWindowRect(win.id, { x: nx, y: ny, width: nw, height: nh });
     };
 
-    const onUp = () => {
+    const onMove = (event: MouseEvent) => {
+      lastEvent = event;
+      cancelAnimationFrame(pending);
+      pending = requestAnimationFrame(() => resize(event));
+    };
+    const cleanup = () => {
+      cancelAnimationFrame(pending);
       isResizing.current = null;
       window.removeEventListener('mousemove', onMove);
       window.removeEventListener('mouseup', onUp);
+      gestureCleanup.current = undefined;
     };
-
+    const onUp = () => {
+      if (lastEvent) resize(lastEvent);
+      cleanup();
+    };
+    gestureCleanup.current = cleanup;
     window.addEventListener('mousemove', onMove);
     window.addEventListener('mouseup', onUp);
   }, [win, focusWindow, setWindowRect, isMaximized, isSnapped]);
@@ -217,6 +246,7 @@ export const WindowFrame: React.FC<Props> = ({ window: win, children, bounds }) 
 
         {/* Content area */}
         <div
+          className="pageos-window-content"
           style={{
             flex: 1,
             overflow: 'hidden',

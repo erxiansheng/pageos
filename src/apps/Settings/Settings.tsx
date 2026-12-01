@@ -10,7 +10,11 @@ import {
 
 type Section = 'appearance' | 'ai' | 'network' | 'security' | 'about';
 
-export const Settings: React.FC<AppProps> = ({ initialSection }) => {
+export const Settings: React.FC<AppProps> = ({ initialSection }) => (
+  <SettingsPanel key={initialSection === 'network' ? 'network' : 'appearance'} initialSection={initialSection} />
+);
+
+function SettingsPanel({ initialSection }: { initialSection?: string }) {
   const [section, setSection] = useState<Section>(initialSection === 'network' ? 'network' : 'appearance');
   const { settings, setSettings, addNotification } = useSystemStore();
 

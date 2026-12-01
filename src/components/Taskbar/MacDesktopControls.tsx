@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent, type DragEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent, type CSSProperties, type DragEvent, type ReactNode } from 'react';
 import { AppWindow, Box, Grid2X2, Search, Wifi, WifiOff, SlidersHorizontal, Volume2, Moon, Sun, Settings2, Monitor } from 'lucide-react';
 import { appIcon, appRegistry } from '@/apps/registry';
 import { ContextMenu } from '@/components/ContextMenu/ContextMenu';
@@ -8,6 +8,7 @@ import { useOpenApp } from '@/hooks/useOpenApp';
 import { useAuthStore } from '@/store/auth.store';
 import { useWindowStore } from '@/store/window.store';
 import { useSystemStore } from '@/store/system.store';
+import { dockInfluence } from './dockMotion';
 import { DesktopCalendar } from '@/components/Desktop/DesktopCalendar';
 
 const previousDefaults = ['file-explorer', 'browser', 'sticky-notes', 'terminal', 'vscode', 'settings'];
@@ -29,15 +30,18 @@ function loadPins(): string[] {
   return defaultPins;
 }
 
-function moveDockPointer(event: PointerEvent<HTMLElement>) {
-  if (event.pointerType !== 'mouse' || event.currentTarget.dataset.overflow === 'true') return;
-  for (const slot of event.currentTarget.querySelectorAll<HTMLElement>('.mac-dock-slot')) {
+function applyDockMotion(dock: HTMLElement, clientX: number) {
+  const slots = Array.from(dock.querySelectorAll<HTMLElement>('.mac-dock-slot'));
+  const metrics = slots.map(slot => {
     const bounds = slot.getBoundingClientRect();
-    const delta = (bounds.left + bounds.width / 2 - event.clientX) / 56;
-    const scale = Math.max(0, 1 - Math.abs(delta) / 2.7) ** 1.65;
-    slot.style.setProperty('--dock-magnify', String(1 + scale * .5));
-    slot.style.setProperty('--dock-lift', `${scale * -7}px`);
-    slot.style.setProperty('--dock-shift', `${Math.sign(delta) * scale * 10}px`);
+    const distance = bounds.left + bounds.width / 2 - clientX;
+    const scale = dockInfluence(distance, (bounds.width + 7) * 2.5);
+    return { slot, scale, direction: Math.sign(distance) };
+  });
+  for (const { slot, scale, direction } of metrics) {
+    slot.style.setProperty('--dock-magnify', String(1 + scale * .63));
+    slot.style.setProperty('--dock-lift', `${scale * -10}px`);
+    slot.style.setProperty('--dock-shift', `${direction * scale * 13}px`);
   }
 }
 
@@ -50,17 +54,28 @@ export function MacDesktopControls() {
   const { menu, open, close } = useContextMenu();
   const [pinned, setPinned] = useState(loadPins);
   const draggingPin = useRef<string>(undefined);
+  const dockFrame = useRef(0);
   const [launcherOpen, setLauncherOpen] = useState(false);
   const [panel, setPanel] = useState<'control' | 'calendar'>();
   const [viewport, setViewport] = useState(window.innerWidth);
   const [now, setNow] = useState(() => new Date());
   const [online, setOnline] = useState(navigator.onLine);
-  const { settings, setSettings } = useSystemStore();
+  const settings = useSystemStore(state => state.settings);
+  const setSettings = useSystemStore(state => state.setSettings);
   const activeWindow = windows.find(win => win.id === activeId);
   const running = windows.filter(win => !win.isClosing);
   const minimized = running.filter(win => win.state === 'minimized' || win.isMinimizing);
   const dockApps = [...new Set([...pinned, ...running.map(win => win.appId)])];
-  const dockOverflow = (dockApps.length + minimized.length + 2) * 56 + 24 > viewport - 24;
+  const slots = dockApps.length + minimized.length + 2;
+  const slotSize = Math.min(49, Math.max(37, Math.floor((viewport - 56) / slots) - 7));
+  const dockOverflow = slots * (slotSize + 7) + 32 > viewport - 24;
+
+  function moveDockPointer(event: PointerEvent<HTMLElement>) {
+    if (event.pointerType === 'touch' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const { currentTarget, clientX } = event;
+    cancelAnimationFrame(dockFrame.current);
+    dockFrame.current = requestAnimationFrame(() => applyDockMotion(currentTarget, clientX));
+  }
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 15_000);
@@ -71,6 +86,7 @@ export function MacDesktopControls() {
     window.addEventListener('resize', resize);
     return () => {
       clearInterval(timer);
+      cancelAnimationFrame(dockFrame.current);
       window.removeEventListener('online', connectionChanged);
       window.removeEventListener('offline', connectionChanged);
       window.removeEventListener('resize', resize);
@@ -124,6 +140,7 @@ export function MacDesktopControls() {
     const isPinned = pinned.includes(id);
     open(event, [
       { label: '打开应用', onClick: () => activateApp(id) },
+      ...(!appRegistry[id].singleton && appWindows.length ? [{ label: '新建窗口', onClick: () => openApp(id) }] : []),
       { label: isPinned ? '从 Dock 移除' : '固定到 Dock', onClick: () => togglePin(id) },
       ...appWindows.map(win => ({ label: win.title, onClick: () => restore(win.id), icon: <AppWindow size={13} /> })),
       ...(appWindows.length ? [{ label: '关闭应用窗口', danger: true, onClick: () => {
@@ -183,7 +200,7 @@ export function MacDesktopControls() {
         ] : [{ label: '打开应用库', onClick: () => setLauncherOpen(true) }, ...running.map(win => ({ label: win.title, onClick: () => restore(win.id) }))], 'below')}>窗口</button>
         <div className="mac-menu-status">
           <button data-pageos-launcher onClick={toggleLauncher} aria-label="搜索应用" aria-expanded={launcherOpen} aria-controls={launcherOpen ? 'pageos-app-library' : undefined} title="搜索应用（Ctrl/⌘ + K）"><Search size={15} /></button>
-          <span title={online ? '网络可用' : '离线'} aria-label={online ? '网络可用' : '离线'}>{online ? <Wifi size={16} /> : <WifiOff size={16} />}</span>
+          <button data-pageos-panel onClick={() => togglePanel('control')} title={online ? '网络可用' : '离线'} aria-label={online ? '查看网络状态（已连接）' : '查看网络状态（离线）'}>{online ? <Wifi size={16} /> : <WifiOff size={16} />}</button>
           <button data-pageos-panel onClick={() => togglePanel('control')} aria-label="控制中心" aria-expanded={panel === 'control'}><SlidersHorizontal size={16} /></button>
           <button data-pageos-panel className="mac-clock" onClick={() => togglePanel('calendar')} aria-expanded={panel === 'calendar'} title="查看日历"><time dateTime={now.toISOString()}><span>{date}</span><strong>{time}</strong></time></button>
         </div>
@@ -200,8 +217,11 @@ export function MacDesktopControls() {
         }} /><small>{settings.volume}%</small></label>
         <button className="mac-control-row" onClick={() => { setPanel(undefined); openApp('settings'); }}><Settings2 size={17} /><span>系统设置</span></button>
       </section>}
-      <nav className="mac-dock" aria-label="Dock" data-overflow={dockOverflow} onPointerMove={moveDockPointer}
-        onPointerLeave={event => event.currentTarget.querySelectorAll('.mac-dock-slot').forEach(slot => slot.removeAttribute('style'))}>
+      <nav className="mac-dock" aria-label="Dock" data-overflow={dockOverflow} style={{ '--dock-slot': `${slotSize}px` } as CSSProperties} onPointerMove={moveDockPointer}
+        onPointerLeave={event => {
+          cancelAnimationFrame(dockFrame.current);
+          event.currentTarget.querySelectorAll('.mac-dock-slot').forEach(slot => slot.removeAttribute('style'));
+        }}>
         <DockItem label="应用库" launcher expanded={launcherOpen} onClick={toggleLauncher}><Grid2X2 size={24} /></DockItem>
         {dockApps.map(id => (
           <DockItem key={id} label={appRegistry[id].name} appId={id} active={activeWindow?.appId === id}
@@ -236,8 +256,13 @@ function DockItem({ label, children, running, active, minimized, entering, launc
   return (
     <div className="mac-dock-slot" data-dock-entering={entering || undefined} data-dock-window={windowId} data-dock-app={appId} draggable={Boolean(drag)} {...drag}>
       <button type="button" className={`mac-dock-button${minimized ? ' mac-dock-minimized' : ''}${launcher ? ' mac-dock-launcher' : ''}`}
-        data-pageos-launcher={launcher || undefined} disabled={entering} aria-label={label} aria-expanded={expanded} aria-controls={expanded ? 'pageos-app-library' : undefined} onClick={onClick} onContextMenu={onContextMenu}>
-        {children}
+        data-pageos-launcher={launcher || undefined} disabled={entering} aria-label={label} aria-expanded={expanded} aria-controls={expanded ? 'pageos-app-library' : undefined} onClick={event => {
+          if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+            event.currentTarget.animate([{ translate: '0 0' }, { translate: '0 -10px', offset: .38 }, { translate: '0 0' }], { duration: 260, easing: 'ease-out' });
+          }
+          onClick();
+        }} onContextMenu={onContextMenu}>
+        <span className="mac-dock-art" aria-hidden="true">{children}</span>
       </button>
       <span className="mac-dock-tooltip" aria-hidden="true">{label}</span>
       {running && <span className={`mac-dock-open${active ? ' active' : ''}`} aria-label={active ? '当前应用' : '运行中'} />}

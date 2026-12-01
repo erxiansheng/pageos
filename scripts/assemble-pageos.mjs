@@ -21,7 +21,7 @@ function list(directory) {
 }
 
 const desktop = list(output).map(file => pathFrom(output, file))
-  .filter(file => file === 'index.html' || file === 'win-logo.svg' ||
+  .filter(file => file === 'index.html' || file === 'design/pageos-desktop.html' || file === 'win-logo.svg' ||
     file.startsWith('assets/') || file.startsWith('wallpapers/') || file.startsWith('code-runtime/') ||
     /^app-icons\/(?:mac\/)?[^/]+\.(svg|png|ico)$/.test(file));
 

@@ -8,6 +8,17 @@ export function useOpenApp() {
   return function openApp(appId: string, props?: Record<string, unknown>) {
     const def: AppDefinition | undefined = appRegistry[appId];
     if (!def) return;
+    const file = props?.initialFile as { uuid?: string } | undefined;
+    if (file?.uuid) {
+      const store = useWindowStore.getState();
+      const existing = store.windows.find(win => !win.isClosing && win.appId === appId &&
+        (win.props?.initialFile as { uuid?: string } | undefined)?.uuid === file.uuid);
+      if (existing) {
+        if (existing.state === 'minimized' || existing.isMinimizing) store.restoreWindow(existing.id);
+        else store.focusWindow(existing.id);
+        return;
+      }
+    }
     const workspace = document.querySelector('.pageos-window-area');
     const w = workspace?.clientWidth ?? window.innerWidth;
     const h = workspace?.clientHeight ?? window.innerHeight - 48;

@@ -611,6 +611,13 @@ const DesktopDraggableIcon: React.FC<DraggableProps> = ({
     <>
       <div
         className="desktop-icon"
+        role="button"
+        tabIndex={renaming ? -1 : 0}
+        aria-label={icon.label}
+        onKeyDown={event => {
+          if (!renaming && event.key === 'Enter') { event.preventDefault(); void handleOpen(); }
+          if (!renaming && icon.item && event.key === 'F2') { event.preventDefault(); startRename(); }
+        }}
         draggable={!renaming}
         onDragStart={onDragStart}
         onDrag={onDrag}

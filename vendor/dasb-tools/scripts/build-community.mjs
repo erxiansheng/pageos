@@ -108,7 +108,7 @@ export const categoryEmojis=paths.map(d=>createElement('svg',{viewBox:'0 0 24 24
     for(const[name,commit]of[['A320U.sf2','4569a31'],['A320U_drums.sf2','6959f35'],['A320U-license.txt','4569a31']]){
       const file=resolve('output',name);if(!existsSync(file))await run(process.platform==='win32'?'curl.exe':'curl',['-fL','--retry','2','--max-time','120','-o',file,'https://raw.githubusercontent.com/ryohey/signal/'+commit+'/public/'+name],root,log);cpSync(file,out+'/soundfonts/'+name);
     }
-    const gpl=resolve('output/GPL-2.0.txt');if(!existsSync(gpl))await run(process.platform==='win32'?'curl.exe':'curl',['-fL','--max-time','60','-o',gpl,'https://www.gnu.org/licenses/old-licenses/gpl-2.0.txt'],root,log);cpSync(gpl,out+'/soundfonts/COPYING.GPLv2');
+    cpSync(resolve('licenses/GPL-2.0.txt'), out+'/soundfonts/COPYING.GPLv2');
     return;
   }
   if(!existsSync(cwd+'/node_modules'))await npmRun([existsSync(cwd+'/package-lock.json')?'ci':'install','--ignore-scripts','--no-audit','--no-fund','--legacy-peer-deps'],cwd,log);

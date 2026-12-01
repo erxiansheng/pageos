@@ -35,8 +35,9 @@ export const useWindowStore = create<WindowStore>((set, get) => ({
     if (singleton) {
       const existing = windows.find((w) => w.appId === appId && !w.isClosing);
       if (existing) {
-        get().focusWindow(existing.id);
-        if (existing.state === 'minimized') get().restoreWindow(existing.id);
+        if (props) set(state => ({ windows: state.windows.map(win => win.id === existing.id ? { ...win, props } : win) }));
+        if (existing.state === 'minimized' || existing.isMinimizing) get().restoreWindow(existing.id);
+        else get().focusWindow(existing.id);
         return existing.id;
       }
     }
@@ -157,6 +158,7 @@ export const useWindowStore = create<WindowStore>((set, get) => ({
   },
 
   focusWindow: (id) => {
+    if (get().activeWindowId === id) return;
     const z = ++zCounter;
     set((s) => ({
       windows: s.windows.map((w) =>

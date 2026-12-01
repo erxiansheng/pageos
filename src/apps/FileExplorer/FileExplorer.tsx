@@ -54,6 +54,8 @@ function getMimeIcon(meta: FSMeta) {
   return '📎';
 }
 
+const EMPTY_DIRECTORY: FSMeta[] = [];
+
 // In-memory thumbnail cache: uuid -> dataURL
 const thumbCache = new Map<string, string>();
 
@@ -80,9 +82,11 @@ export const FileExplorer: React.FC<AppProps> = ({ initialPath }) => {
   const [history, setHistory] = useState<string[]>([initialExplorerPath]);
   const [histIdx, setHistIdx] = useState(0);
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
-  const [items, setItems] = useState<FSMeta[]>([]);
+  const directory = useFSStore(state => state.cache[path]);
+  const items = directory ?? EMPTY_DIRECTORY;
   const [selected, setSelected] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [failedPath, setFailedPath] = useState<string>();
+  const directoryRequests = useRef(new Map<string, symbol>());
   const [renaming, setRenaming] = useState<string | null>(null);
   const [newName, setNewName] = useState('');
   const [clipboard, setClipboard] = useState<{ uuid: string; mode: 'copy' | 'cut' } | null>(() => {
@@ -96,7 +100,8 @@ export const FileExplorer: React.FC<AppProps> = ({ initialPath }) => {
   const [kvStats, setKvStats] = useState<KVStats | null>(null);
   const [kvLoading, setKvLoading] = useState(false);
   const [kvPrefix, setKvPrefix] = useState('');
-  const { setDir, invalidate } = useFSStore();
+  const setDir = useFSStore(state => state.setDir);
+  const invalidate = useFSStore(state => state.invalidate);
   const addNotification = useSystemStore((s) => s.addNotification);
   const { menu, open: openMenu, close: closeMenu } = useContextMenu();
   const openApp = useOpenApp();
@@ -128,12 +133,19 @@ export const FileExplorer: React.FC<AppProps> = ({ initialPath }) => {
   };
 
   const loadDir = useCallback(async (p: string) => {
-    if (p === COMPUTER_PATH) { setItems([]); setLoading(false); return; }
-    setLoading(true);
-    const data = await fsApi.list(p);
-    setDir(p, data);
-    setItems(data);
-    setLoading(false);
+    if (p === COMPUTER_PATH) return;
+    const request = Symbol(p);
+    directoryRequests.current.set(p, request);
+    try {
+      const data = await fsApi.list(p);
+      if (directoryRequests.current.get(p) !== request) return;
+      setDir(p, data);
+      setFailedPath(current => current === p ? undefined : current);
+    } catch {
+      if (directoryRequests.current.get(p) === request) setFailedPath(p);
+    } finally {
+      if (directoryRequests.current.get(p) === request) directoryRequests.current.delete(p);
+    }
   }, [setDir]);
 
   const loadKvStats = useCallback(async (prefix = kvPrefix) => {
@@ -158,6 +170,9 @@ export const FileExplorer: React.FC<AppProps> = ({ initialPath }) => {
   }), []);
 
   const navigate = (newPath: string) => {
+    if (path === newPath) return;
+    cancelRenameTimer();
+    setRenaming(null);
     const newHist = history.slice(0, histIdx + 1);
     newHist.push(newPath);
     setHistory(newHist); setHistIdx(newHist.length - 1);
@@ -240,7 +255,11 @@ export const FileExplorer: React.FC<AppProps> = ({ initialPath }) => {
       navigate(`${item.parent === '/' ? '' : item.parent}/${item.name}`);
       return;
     }
-    const content = await fsApi.read(item.uuid);
+    const content = await fsApi.read(item.uuid).catch(() => null);
+    if (content === null) {
+      addNotification({ title: '无法打开文件', body: item.name, type: 'error' });
+      return;
+    }
     const fileProps = { initialFile: { uuid: item.uuid, name: item.name, content: content ?? '', mimeType: item.mimeType } };
     const m = item.mimeType;
     if (m === 'application/x-pageos-word' || /\.(docx?|wpsdoc)$/i.test(item.name)) openApp('wps-word', fileProps);
@@ -502,11 +521,10 @@ export const FileExplorer: React.FC<AppProps> = ({ initialPath }) => {
   };
 
   return (
-    <div style={{ display: 'flex', height: '100%', color: '#222', background: '#fff' }}>
-      {/* Sidebar (opaque) */}
-      <div style={{
-        width: 180, flexShrink: 0, borderRight: '1px solid #e0e0e0',
-        padding: '8px 4px', overflowY: 'auto', background: '#f4f5f7',
+    <div className="pageos-explorer" style={{ display: 'flex', height: '100%' }}>
+      <div className="pageos-explorer-sidebar" style={{
+        width: 180, flexShrink: 0, borderRight: '1px solid var(--win-surface-stroke)',
+        padding: '8px 4px', overflowY: 'auto',
       }}>
         {ROOT_DIRS.map(({ path: p, label, icon }) => (
           <button key={p} onClick={() => navigate(p)}
@@ -516,37 +534,35 @@ export const FileExplorer: React.FC<AppProps> = ({ initialPath }) => {
         ))}
       </div>
 
-      {/* Main area (opaque) */}
-      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', background: '#ffffff' }}
+      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}
         onDragOver={(e) => { e.preventDefault(); if (!inTrash && !isComputer) setDragOver(true); }}
         onDragLeave={() => setDragOver(false)}
         onDrop={handleDrop}>
-        {/* Toolbar */}
-        <div style={{
+        <div className="pageos-explorer-toolbar" style={{
           display: 'flex', alignItems: 'center', gap: 4, padding: '6px 8px',
-          borderBottom: '1px solid #e0e0e0', background: '#fafafa',
+          borderBottom: '1px solid var(--win-surface-stroke)',
         }}>
-          <button onClick={goBack} disabled={histIdx === 0}
+          <button onClick={goBack} aria-label="返回上一文件夹" disabled={histIdx === 0}
             style={{ padding: 4, background: 'transparent', border: 'none', cursor: 'pointer', color: '#222', opacity: histIdx === 0 ? 0.3 : 1 }}>
             <ChevronLeft size={16} />
           </button>
-          <button onClick={goForward} disabled={histIdx >= history.length - 1}
+          <button onClick={goForward} aria-label="前往下一文件夹" disabled={histIdx >= history.length - 1}
             style={{ padding: 4, background: 'transparent', border: 'none', cursor: 'pointer', color: '#222', opacity: histIdx >= history.length - 1 ? 0.3 : 1 }}>
             <ChevronRight size={16} />
           </button>
-          <button onClick={() => navigate(COMPUTER_PATH)}
+          <button onClick={() => navigate(COMPUTER_PATH)} aria-label="打开本机磁盘"
             style={{ padding: 4, background: 'transparent', border: 'none', cursor: 'pointer', color: '#222' }}>
             <Home size={16} />
           </button>
-          <div style={{ flex: 1, display: 'flex', alignItems: 'center', gap: 4, fontSize: 12, color: '#555' }}>
-            <span style={{ cursor: 'pointer', color: isComputer ? '#000' : undefined }} onClick={() => navigate(COMPUTER_PATH)}>我的电脑</span>
+          <div style={{ flex: 1, display: 'flex', alignItems: 'center', gap: 4, fontSize: 12, color: 'var(--win-text-secondary)' }}>
+            <button className="explorer-crumb" onClick={() => navigate(COMPUTER_PATH)}>我的电脑</button>
             {pathParts.map((part, i) => {
               const p = '/' + pathParts.slice(0, i + 1).join('/');
               return (
                 <React.Fragment key={i}>
                   <ChevronRight size={10} />
-                  <span style={{ cursor: 'pointer', color: i === pathParts.length - 1 ? '#000' : undefined }}
-                    onClick={() => navigate(p)}>{part}</span>
+                  <button className="explorer-crumb" aria-current={i === pathParts.length - 1 ? 'location' : undefined}
+                    onClick={() => navigate(p)}>{part}</button>
                 </React.Fragment>
               );
             })}
@@ -577,22 +593,25 @@ export const FileExplorer: React.FC<AppProps> = ({ initialPath }) => {
               <Upload size={13} />导入文件
             </button>
           )}
-          {!isComputer && <button onClick={() => setViewMode(viewMode === 'grid' ? 'list' : 'grid')}
+          {!isComputer && <button aria-label={viewMode === 'grid' ? '列表视图' : '图标视图'} onClick={() => setViewMode(viewMode === 'grid' ? 'list' : 'grid')}
             style={{ padding: 4, background: 'transparent', border: 'none', cursor: 'pointer', color: '#222' }}>
             {viewMode === 'grid' ? <List size={16} /> : <Grid size={16} />}
           </button>}
         </div>
 
-        {/* File area (opaque white background) */}
         <div
+          key={path}
+          className="pageos-file-area"
           style={{
-            flex: 1, overflowY: 'auto', padding: 8, background: '#ffffff', minHeight: 0,
+            flex: 1, overflowY: 'auto', padding: 8, minHeight: 0,
             outline: dragOver ? '2px dashed #0078d4' : 'none',
           }}
           onContextMenu={handleBgRightClick}
           onClick={() => { setSelected(null); closeMenu(); }}
         >
-          {isComputer ? renderComputerView() : loading ? (
+          {isComputer ? renderComputerView() : !directory && failedPath === path ? (
+            <button type="button" className="app-toolbar-btn" onClick={refresh}>读取失败，重试</button>
+          ) : !directory ? (
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: 100, opacity: 0.5 }}>加载中...</div>
           ) : items.length === 0 ? (
             <div onContextMenu={handleBgRightClick} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: '100%', opacity: 0.4, gap: 8 }}>
@@ -605,6 +624,9 @@ export const FileExplorer: React.FC<AppProps> = ({ initialPath }) => {
                 const isImage = item.type === 'file' && item.mimeType.startsWith('image/');
                 return (
                   <div key={item.uuid}
+                    tabIndex={0}
+                    aria-label={item.name}
+                    onKeyDown={e => { if (e.target === e.currentTarget && e.key === 'Enter') handleItemDoubleClick(item); }}
                     draggable={!inTrash}
                     onDragStart={(e) => {
                       e.dataTransfer.effectAllowed = 'move';
@@ -655,6 +677,9 @@ export const FileExplorer: React.FC<AppProps> = ({ initialPath }) => {
                   const isImage = item.type === 'file' && item.mimeType.startsWith('image/');
                   return (
                     <tr key={item.uuid}
+                      tabIndex={0}
+                      aria-label={item.name}
+                      onKeyDown={e => { if (e.target === e.currentTarget && e.key === 'Enter') handleItemDoubleClick(item); }}
                       draggable={!inTrash}
                       onDragStart={(e) => {
                         e.dataTransfer.effectAllowed = 'move';

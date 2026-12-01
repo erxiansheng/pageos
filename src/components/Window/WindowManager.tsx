@@ -1,7 +1,21 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { memo, Suspense, useEffect, useRef, useState } from 'react';
 import { useWindowStore } from '@/store/window.store';
 import { appRegistry } from '@/apps/registry';
+import type { WindowInstance } from '@/types/window.types';
 import { WindowFrame } from './WindowFrame';
+
+const ManagedWindow = memo(function ManagedWindow({ window, bounds }: {
+  window: WindowInstance;
+  bounds: { width: number; height: number; top: number };
+}) {
+  const AppComponent = appRegistry[window.appId]?.component;
+  if (!AppComponent) return null;
+  return <WindowFrame window={window} bounds={bounds}>
+    <Suspense fallback={<div className="pageos-app-loading" role="status">正在打开…</div>}>
+      <AppComponent windowId={window.id} {...(window.props ?? {})} />
+    </Suspense>
+  </WindowFrame>;
+});
 
 export const WindowManager: React.FC = () => {
   const windows = useWindowStore((s) => s.windows);
@@ -32,17 +46,7 @@ export const WindowManager: React.FC = () => {
 
   return (
     <div className="pageos-window-area" ref={workspace}>
-      {windows
-        .map((win) => {
-          const def = appRegistry[win.appId];
-          if (!def) return null;
-          const AppComponent = def.component;
-          return (
-            <WindowFrame key={win.id} window={win} bounds={bounds}>
-              <AppComponent windowId={win.id} {...(win.props ?? {})} />
-            </WindowFrame>
-          );
-        })}
+      {windows.map(win => <ManagedWindow key={win.id} window={win} bounds={bounds} />)}
     </div>
   );
 };

@@ -14,6 +14,8 @@ npm run preview -- --host 127.0.0.1
 
 访问终端显示的本机地址。执行 `npm run dev` 可一次完成构建和本机预览。`npm run dev:desktop` 提供桌面壳热更新。完整工具和离线行为请在生产构建预览中验证。
 
+桌面原型地址为 `/design/pageos-desktop.html`，与正式桌面使用同一套组件和本机数据。Dock 的放大曲线来自 [ThanasOS](https://github.com/Thanas-R/Thanas-OS/tree/5a430db1abf4c4545c88c717b9eaebb1d789a0ae)，许可随站点发布。
+
 ## 应用与文件
 
 - 开始菜单按图像、文档、音频、视频、开发、实用工具列出 `dasb-tools` 的全部 30 项工作。Office 在文档组提供文字和表格两个独立入口，使用站内打包的 ONLYOFFICE 编辑器。原有 `.wpsdoc`、`.wpsxls` 和旧版内部序列化文件可继续打开。
