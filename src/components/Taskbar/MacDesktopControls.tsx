@@ -1,3 +1,4 @@
+import { useSessionControls } from '@/components/SystemSession/sessionControls';
 import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent, type CSSProperties, type DragEvent, type ReactNode } from 'react';
 import { AppWindow, Box, Grid2X2, Search, Wifi, WifiOff, SlidersHorizontal, Volume2, Moon, Sun, Settings2, Monitor } from 'lucide-react';
 import { appIcon, appRegistry } from '@/apps/registry';
@@ -48,6 +49,7 @@ function applyDockMotion(dock: HTMLElement, clientX: number, gap: number) {
 }
 
 export function MacDesktopControls() {
+  const session = useSessionControls();
   const openApp = useOpenApp();
   const windows = useWindowStore(state => state.windows);
   const activeId = useWindowStore(state => state.activeWindowId);
@@ -185,6 +187,10 @@ export function MacDesktopControls() {
           { label: '系统设置', onClick: () => openApp('settings') },
           { label: '打开应用库', onClick: () => setLauncherOpen(true) },
           { label: signedIn ? '同步设置' : '登录云端同步', onClick: () => signedIn ? openApp('settings', { initialSection: 'network' }) : openLogin() },
+          { divider: true },
+          { label: '使用指南', onClick: session.showGuide },
+          { label: '重新启动', onClick: () => session.power('restart') },
+          { label: '关机', onClick: () => session.power('shutdown') },
         ], 'below')}><span className="mac-brand-mark"><Box size={18} strokeWidth={1.8} /></span>PageOS</button>
         <span className="mac-menu-rule" aria-hidden="true" />
         <strong className="mac-active-app">{activeWindow ? appRegistry[activeWindow.appId]?.name : '桌面'}</strong>

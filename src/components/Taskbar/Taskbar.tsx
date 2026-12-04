@@ -35,12 +35,23 @@ export const Taskbar: React.FC = () => {
   useEffect(() => {
     const handler = (e: MouseEvent) => {
       const target = e.target as Element;
-      if (!target.closest('.start-menu') && !target.closest('.start-btn')) {
+      if (!target.closest('.start-menu') && !target.closest('.start-btn, .context-menu')) {
         setShowStart(false);
       }
     };
+    const shortcut = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setShowStart(false);
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k' && !event.defaultPrevented) {
+        event.preventDefault();
+        setShowStart(open => !open);
+      }
+    };
     window.addEventListener('mousedown', handler);
-    return () => window.removeEventListener('mousedown', handler);
+    window.addEventListener('keydown', shortcut);
+    return () => {
+      window.removeEventListener('mousedown', handler);
+      window.removeEventListener('keydown', shortcut);
+    };
   }, []);
 
   return (

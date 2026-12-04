@@ -15,6 +15,7 @@ interface WindowStore {
   activeWindowId: string | null;
 
   openWindow: (appId: string, title: string, icon: React.ReactNode, defaultRect: WindowRect, props?: Record<string, unknown>, singleton?: boolean) => string;
+  resetSession: () => void;
   closeWindow: (id: string) => void;
   removeWindow: (id: string) => void;
   minimizeWindow: (id: string) => void;
@@ -65,6 +66,12 @@ export const useWindowStore = create<WindowStore>((set, get) => ({
     return id;
   },
 
+  resetSession: () => {
+    minimizeTimers.forEach(timer => clearTimeout(timer));
+    minimizeTimers.clear();
+    set({ windows: [], activeWindowId: null });
+  },
+
   closeWindow: (id) => {
     set((s) => ({
       windows: s.windows.map((w) =>
@@ -77,6 +84,7 @@ export const useWindowStore = create<WindowStore>((set, get) => ({
   removeWindow: (id) => {
     stopMinimizing(id);
     set((s) => {
+      if (!s.windows.some(window => window.id === id)) return s;
       const remaining = s.windows.filter((w) => w.id !== id);
       const topmost = remaining
         .filter((w) => !w.isClosing && w.state !== 'minimized')

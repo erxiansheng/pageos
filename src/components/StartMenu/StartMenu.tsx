@@ -1,3 +1,4 @@
+import { useSessionControls } from '@/components/SystemSession/sessionControls';
 import React, { useState } from 'react';
 import { useOpenApp } from '@/hooks/useOpenApp';
 import { authApi } from '@/api/auth.api';
@@ -7,7 +8,7 @@ import { fsApi } from '@/api/fs.api';
 import { appCategories, appIcon, appRegistry } from '@/apps/registry';
 import { modal } from '@/components/Modal/Modal';
 import { fsBus } from '@/lib/fsBus';
-import { Search, LogIn, LogOut, X, Grid2X2, Laptop, Image, FileText, Music2, Film, Code2, Shapes, Pin, Monitor, SquareArrowOutUpRight } from 'lucide-react';
+import { Search, LogIn, LogOut, X, Grid2X2, Laptop, Image, FileText, Music2, Film, Code2, Shapes, Pin, Monitor, SquareArrowOutUpRight, Power } from 'lucide-react';
 import { ContextMenu } from '@/components/ContextMenu/ContextMenu';
 import { useContextMenu } from '@/hooks/useContextMenu';
 
@@ -19,6 +20,8 @@ interface Props {
 const sectionIcons = { all: Grid2X2, system: Laptop, image: Image, document: FileText, audio: Music2, video: Film, development: Code2, other: Shapes };
 
 export const StartMenu: React.FC<Props> = ({ onClose, mac }) => {
+  const session = useSessionControls();
+  const powerMenu = useContextMenu();
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('all');
   const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number; appId: string } | null>(null);
@@ -212,13 +215,23 @@ export const StartMenu: React.FC<Props> = ({ onClose, mac }) => {
             <span style={{ fontSize: 13 }}>{username} · {isAuthenticated ? '同步已开启' : '本机模式'}</span>
           </div>
 
-          <button onClick={handleAccount} className="start-bottom-btn">
-            {isAuthenticated ? <LogOut size={16} /> : <LogIn size={16} />}
-            <span style={{ fontSize: 13 }}>{isAuthenticated ? '退出同步' : '登录云端同步'}</span>
-          </button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+            <button onClick={handleAccount} className="start-bottom-btn">
+              {isAuthenticated ? <LogOut size={16} /> : <LogIn size={16} />}
+              <span>{isAuthenticated ? '退出同步' : '登录云端同步'}</span>
+            </button>
+            <button type="button" className="start-bottom-btn" aria-label="电源与指南" aria-expanded={!!powerMenu.menu}
+              onClick={event => powerMenu.open(event, [
+                { label: '使用指南', onClick: () => { onClose(); session.showGuide(); } },
+                { divider: true },
+                { label: '重新启动', onClick: () => { onClose(); session.power('restart'); } },
+                { label: '关机', onClick: () => { onClose(); session.power('shutdown'); } },
+              ], 'below')}><Power size={16} /></button>
+          </div>
         </div>
       </div>
 
+      {powerMenu.menu && <ContextMenu {...powerMenu.menu} onClose={powerMenu.close} />}
       {ctxMenu && (
         <>
           <div onMouseDown={() => setCtxMenu(null)} style={{ position: 'fixed', inset: 0, zIndex: 10500 }} />

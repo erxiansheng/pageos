@@ -18,6 +18,8 @@ npm run preview -- --host 127.0.0.1
 
 ## 应用与文件
 
+- 首次进入会显示本机模式、内置应用和使用指南。macOS 风格可从左上角 PageOS 菜单重新打开指南、关机或重启。Windows 风格对应入口在开始菜单的「电源与指南」。关机和重启会关闭 PageOS 应用窗口，已经保存的文件和设置仍保存在浏览器里。
+
 - 开始菜单按图像、文档、音频、视频、开发、实用工具列出 `dasb-tools` 的 29 项工具。Office 在文档组提供文字和表格两个独立入口，使用站内打包的 ONLYOFFICE 编辑器。原有 `.wpsdoc`、`.wpsxls` 和旧版内部序列化文件可继续打开。
 - 桌面默认采用 macOS 风格。通过「设置 → 外观 → 桌面风格」可切换到 Windows。两种桌面都可选择深色或浅色主题。macOS 风格的天气卡片仅在手动更新时联网，随后可离线查看本机缓存。照片卡片使用 PageOS 图片文件夹。
 - 代码工作台使用 VS Code 同源的 Monaco 编辑核心，支持本机文件夹、多标签、补全和语法高亮。JavaScript、TypeScript、HTML、CSS 和 JSON 的语言服务随站点部署，JavaScript 和 Python 文件可在浏览器内直接运行。Python 使用站内打包的 Pyodide，可离线使用随附标准库以及 NumPy、pandas、SQLite 和 LZMA。
