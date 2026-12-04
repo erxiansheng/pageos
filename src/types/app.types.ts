@@ -16,9 +16,13 @@ export interface AppDefinition {
   fileAssociations?: string[]; // mime type prefixes or extensions
 }
 
+export type CodeRunResult = { ok: boolean; output: string };
+
 export interface AppProps {
   windowId: string;
   assistantRun?: boolean;
+  assistantRunSignal?: AbortSignal;
+  onAssistantRunResult?: (result: CodeRunResult) => void;
   initialFile?: {
     uuid: string;
     name: string;

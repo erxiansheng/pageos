@@ -40,3 +40,44 @@
 .desktop-style-preview.mac i:last-child { bottom: 4px; left: 25%; width: 50%; height: 7px; border-radius: 4px; background: #8fbdcd; }
 .desktop-style-preview.windows i:first-child { inset: auto 0 0; height: 8px; background: #212b48; }
 .desktop-style-preview.windows i:last-child { bottom: 2px; left: calc(50% - 2px); width: 4px; height: 4px; background: #5daaff; }
+
+.pageos-assistant-launcher {
+  position: absolute;
+  z-index: 7999;
+  right: 13px;
+  top: 52%;
+  width: 46px;
+  height: 46px;
+  display: grid;
+  place-items: center;
+  border-radius: 15px;
+  color: white;
+  background: linear-gradient(155deg, #157c93, #344eb4);
+  border: 1px solid #ffffff70;
+  box-shadow: 0 4px 16px #11284351;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.pageos-assistant-launcher:focus-visible { outline: 2px solid white; outline-offset: 3px; }
+.pageos-assistant-panel {
+  position: absolute;
+  z-index: 8000;
+  top: 12px;
+  bottom: 12px;
+  right: 12px;
+  width: min(414px, calc(100vw - 24px));
+  overflow: hidden;
+  pointer-events: auto;
+  border-radius: 21px;
+  color: var(--win-text);
+  background: var(--win-control-bg);
+  border: 1px solid var(--win-surface-stroke);
+  box-shadow: 0 18px 45px rgb(8 26 44 / .32);
+  animation: assistant-slide-in .19s ease-out;
+}
+.pageos-assistant-panel[hidden] { display: none; }
+@keyframes assistant-slide-in {
+  from { transform: translateX(15px); opacity: 0; }
+  to { transform: translateX(0); opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) { .pageos-assistant-panel { animation: none; } }

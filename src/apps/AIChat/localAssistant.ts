@@ -76,34 +76,57 @@ async function readModel(progress: Progress, signal: AbortSignal) {
   return new Blob(chunks);
 }
 
-export async function startLocalAssistant(progress: Progress, signal: AbortSignal) {
+type Backend = 'GPU' | 'CPU';
+type Adapter = { info?: { isFallbackAdapter?: boolean } };
+
+export async function startLocalAssistant(progress: Progress, signal: AbortSignal, forceCPU = false) {
   const { Wllama, LoggerWithoutDebug } = await import('@wllama/wllama');
   if (!('Suspending' in WebAssembly) || !('promising' in WebAssembly)) {
     throw new Error('此浏览器缺少本机模型所需的 WebAssembly JSPI。请升级浏览器或使用第三方 API。');
   }
   const model = await readModel(progress, signal);
-  const engine = new Wllama({ default: new URL(wasmUrl, location.href).href }, {
-    suppressNativeLog: true, logger: LoggerWithoutDebug,
-  });
-  try {
+  const gpu = (navigator as Navigator & { gpu?: { requestAdapter(options: { powerPreference: string }): Promise<Adapter | null> } }).gpu;
+  const adapter = !forceCPU && await gpu?.requestAdapter({ powerPreference: 'high-performance' }).catch(() => null);
+  async function load(backend: Backend) {
     signal.throwIfAborted();
-    await engine.loadModel([model], { n_ctx: 4096, n_threads: crossOriginIsolated ? Math.min(navigator.hardwareConcurrency || 2, 4) : 1 });
-    signal.throwIfAborted();
-    return engine;
-  } catch (error) {
-    await engine.exit().catch(() => {});
-    throw error;
+    let offloaded = false;
+    const report = (message: unknown) => {
+      if (typeof message === 'string' && /offloaded [1-9]\d*\/\d+ layers to GPU/i.test(message)) offloaded = true;
+    };
+    const engine = new Wllama({ default: new URL(wasmUrl, location.href).href }, {
+      suppressNativeLog: backend === 'CPU',
+      logger: backend === 'GPU' ? { ...LoggerWithoutDebug, debug: report, log: report } : LoggerWithoutDebug,
+    });
+    try {
+      await engine.loadModel([model], {
+        n_ctx: 4096, n_threads: crossOriginIsolated ? Math.min(navigator.hardwareConcurrency || 2, 4) : 1,
+        n_gpu_layers: backend === 'GPU' ? 999 : 0,
+      });
+      signal.throwIfAborted();
+      if (backend === 'GPU' && !offloaded) throw new Error('模型未能加载到 GPU');
+      return { engine, backend };
+    } catch (error) {
+      await engine.exit().catch(() => {});
+      throw error;
+    }
   }
+  if (adapter && !adapter.info?.isFallbackAdapter) {
+    try { return await load('GPU'); }
+    catch { signal.throwIfAborted(); }
+  }
+  return load('CPU');
 }
 
 export type LocalAssistant = Awaited<ReturnType<typeof startLocalAssistant>>;
 
-export async function* localChat(engine: LocalAssistant, messages: ChatMessage[], signal: AbortSignal, code = false) {
-  const stream = await engine.createChatCompletion({
-    stream: true, messages, max_tokens: 768, temperature: code ? 0 : 0.25, abortSignal: signal,
-    ...(code ? { response_format: {
+const codeSchema = { type: 'object', properties: { code: { type: 'string' } }, required: ['code'], additionalProperties: false };
+
+export async function* localChat(session: LocalAssistant, messages: ChatMessage[], signal: AbortSignal, format?: 'code' | object) {
+  const stream = await session.engine.createChatCompletion({
+    stream: true, messages, max_tokens: 768, temperature: format ? 0 : 0.25, abortSignal: signal,
+    ...(format ? { response_format: {
       type: 'json_schema' as const, json_schema: {
-        name: 'program', schema: { type: 'object', properties: { code: { type: 'string' } }, required: ['code'], additionalProperties: false },
+        name: format === 'code' ? 'program' : 'application_plan', schema: format === 'code' ? codeSchema : format,
       },
     } } : {}),
     chat_template_kwargs: { enable_thinking: false, thinking: false },

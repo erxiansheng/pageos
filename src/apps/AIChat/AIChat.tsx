@@ -1,10 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { AppWindow, ArrowUp, Code2, PanelRightClose, Plus, Settings2, Sparkles, Square, Wrench } from 'lucide-react';
+import { useWindowStore } from '@/store/window.store';
 import type { AppProps } from '@/types/app.types';
 import { aiApi, type ChatMessage } from '@/api/ai.api';
 import { useAuthStore } from '@/store/auth.store';
 import { useSystemStore } from '@/store/system.store';
 import { useOpenApp } from '@/hooks/useOpenApp';
-import { applyAssistantAction, assistantPrompt, codeRequest, describeAction, explicitAppAction, readActions, readGeneratedCode, type AssistantAction } from './assistantActions';
+import { actionSchema, applyAssistantAction, assistantPrompt, codeRequest, describeAction, explicitAppActions, readActions, readGeneratedCode, visibleReply, wantsAppAction, type AssistantAction } from './assistantActions';
 import { localChat, startLocalAssistant, type LocalAssistant } from './localAssistant';
 import './ai-chat.css';
 
@@ -14,12 +16,14 @@ function savedChat(): ChatMessage[] {
   try {
     const data: unknown = JSON.parse(localStorage.getItem(CHAT_KEY) ?? 'null');
     if (Array.isArray(data)) return data.filter(item =>
-      (item?.role === 'user' || item?.role === 'assistant') && typeof item.content === 'string');
+      (item?.role === 'user' || item?.role === 'assistant') && typeof item.content === 'string')
+      .map(item => item.role === 'assistant' ? { ...item, content: visibleReply(item.content) } : item)
+      .filter(item => item.content);
   } catch { /* start with an empty conversation */ }
   return [];
 }
 
-export const AIChat: React.FC<AppProps> = () => {
+export const AIChat: React.FC<AppProps> = ({ windowId }) => {
   const { settings, setSettings } = useSystemStore();
   const { isAuthenticated, openLogin } = useAuthStore();
   const openApp = useOpenApp();
@@ -30,7 +34,7 @@ export const AIChat: React.FC<AppProps> = () => {
   const [busy, setBusy] = useState(false);
   const [streaming, setStreaming] = useState('');
   const [progress, setProgress] = useState<number>();
-  const [ready, setReady] = useState(false);
+  const [backend, setBackend] = useState<'GPU' | 'CPU'>();
   const [actions, setActions] = useState<AssistantAction[]>([]);
   const bottom = useRef<HTMLDivElement>(null);
   const engine = useRef<LocalAssistant>(null);
@@ -43,18 +47,18 @@ export const AIChat: React.FC<AppProps> = () => {
   useEffect(() => { bottom.current?.scrollIntoView({ block: 'end' }); }, [messages, streaming, actions]);
   useEffect(() => () => {
     task.current?.abort();
-    void engine.current?.exit().catch(() => {});
+    void engine.current?.engine.exit().catch(() => {});
   }, []);
 
-  async function connect(signal: AbortSignal) {
+  async function connect(signal: AbortSignal, forceCPU = false) {
     if (engine.current) return engine.current;
     setStatus('正在缓存 MiniCPM5‑1B…');
     const result = await startLocalAssistant((loaded, total, initializing) => {
       setProgress(loaded / total);
       if (initializing) setStatus('正在启动本机模型…');
-    }, signal);
+    }, signal, forceCPU);
     engine.current = result;
-    setReady(true);
+    setBackend(result.backend);
     setStatus('MiniCPM5‑1B 已连接，可以离线使用。');
     return result;
   }
@@ -77,78 +81,122 @@ export const AIChat: React.FC<AppProps> = () => {
     }
   }
 
-  async function send() {
-    const text = input.trim();
+  async function perform(pending: AssistantAction[], signal: AbortSignal) {
+    const results: string[] = [];
+    for (const action of pending) {
+      signal.throwIfAborted();
+      try {
+        if (action.type === 'code' && action.run) setStatus('等待代码工作台返回执行结果…');
+        const result = await applyAssistantAction(action, openApp, signal);
+        if (typeof result === 'string') results.push('✓ ' + describeAction(action));
+        else results.push((result.ok ? '✓ 已运行' : '运行失败') + ' · ' + describeAction(action).replace(/^创建并运行 /, '') +
+          '\n' + (result.output || '运行完成，暂无输出。'));
+      } catch (err) {
+        results.push(`${describeAction(action)} · ${err instanceof Error ? err.message : '操作失败'}`);
+      }
+    }
+    signal.throwIfAborted();
+    setStatus('');
+    setMessages(current => [...current, { role: 'assistant', content: results.join('\n') }]);
+  }
+
+  async function send(value = input) {
+    const text = value.trim();
     if (!text || busy || task.current) return;
-    const direct = explicitAppAction(text);
-    if (!direct && !local && !settings.aiApiKey) { setShowConfig(true); return; }
-    if (!direct && !local && !isAuthenticated) { openLogin(); return; }
+    const direct = explicitAppActions(text);
+    if (!direct.length && !local && !settings.aiApiKey) { setShowConfig(true); return; }
+    if (!direct.length && !local && !isAuthenticated) { openLogin(); return; }
     const updated: ChatMessage[] = [...messages, { role: 'user', content: text }];
     setMessages(updated);
     setInput('');
     setActions([]);
-    if (direct) {
-      setActions([direct]);
+    if (direct.length) {
+      if (direct.every(action => action.type === 'open' || action.type === 'focus')) {
+        await work(signal => perform(direct, signal));
+      } else {
+        setActions(direct);
+      }
       return;
     }
+
     const code = codeRequest(text);
+    const plan = !code && wantsAppAction(text);
     await work(async signal => {
       const context: ChatMessage[] = code ? [
         { role: 'system', content: `你编写可直接运行的${code.name.toLowerCase().endsWith('.py') ? ' Python ' : ' JavaScript '}程序。根据用户要求输出 JSON 对象，唯一字段 code 保存完整程序字符串。code 只包含程序源代码，不能包含文件名、Markdown、标签或解释。` },
         { role: 'user', content: text.replace(/(?:文件名(?:叫|为|是)?|命名为|保存为|named|filename)\s*[^\s，。！？,;]+/gi, '') },
-      ] : [{ role: 'system', content: assistantPrompt() },
-        ...(local ? updated.slice(-6).map(message => ({ ...message, content: message.content.slice(0, 1100) })) : updated.slice(-30))];
-      const stream = local ? localChat(await connect(signal), context, signal, !!code) : aiApi.chatStream(context, settings, signal);
-      setStatus('正在生成回复…');
-      let answer = '';
-      for await (const piece of stream) {
-        answer += piece;
-        const preview = answer.replace(/<think>[\s\S]*?(?:<\/think>|$)/g, '').split('```pageos')[0];
-        if (!code) setStreaming(preview);
+      ] : [{ role: 'system', content: assistantPrompt(plan) },
+        ...(plan ? [updated.at(-1)!] : updated.slice(local ? -4 : -30).map(message =>
+          local ? { ...message, content: message.content.slice(0, 950) } : message))];
+
+      async function generate(session?: LocalAssistant) {
+        const format = code ? 'code' : plan ? actionSchema : undefined;
+        const stream = session ? localChat(session, context, signal, format) : aiApi.chatStream(context, settings, signal);
+        setStatus(code || plan ? '正在准备工具操作…' : '正在生成回复…');
+        let answer = '';
+        for await (const piece of stream) {
+          answer += piece;
+          if (!format && !/^[{[<]/.test(answer.trimStart())) setStreaming(visibleReply(answer));
+        }
+        signal.throwIfAborted();
+        return answer;
       }
-      signal.throwIfAborted();
+
+      let answer: string;
+      if (local) {
+        const session = await connect(signal);
+        try { answer = await generate(session); }
+        catch (err) {
+          if (session.backend !== 'GPU' || signal.aborted) throw err;
+          await session.engine.exit().catch(() => {});
+          engine.current = null;
+          setStreaming('');
+          answer = await generate(await connect(signal, true));
+        }
+      } else {
+        answer = await generate();
+      }
       const content = answer.replace(/<think>[\s\S]*?<\/think>/g, '').trim();
       const program = code && readGeneratedCode(content);
-      const result = program && code && program.length <= 24_000 ?
-        { text: '代码已生成，请确认。', actions: [{ ...code, code: program }] } : readActions(content);
-      if (!result.text && !result.actions.length) throw new Error('模型没有返回可用回复。');
-      setMessages([...updated, { role: 'assistant', content: result.text || '请确认以下操作。' }]);
-      setActions(result.actions);
+      const pending: AssistantAction[] = code && program && program.length <= 24_000 ? [{ ...code, code: program }] :
+        plan ? readActions(content) : [];
+      const reply = pending.length ? (code ? '代码已生成。检查后可以在代码工作台运行。' : '请确认要执行的应用操作。') :
+        code ? '这次没有生成完整程序。请补充语言和预期输出后重试。' :
+        plan ? '没有识别到对应的应用。可以用应用库中的名称重试。' :
+        visibleReply(content) || '没有收到可显示的回复，请重试。';
+      setMessages([...updated, { role: 'assistant', content: reply }]);
+      setActions(pending);
       setStatus('');
     });
   }
 
-  async function applyActions() {
+  function applyActions() {
     const pending = actions;
     setActions([]);
-    await work(async signal => {
-      const results: string[] = [];
-      for (const action of pending) {
-        signal.throwIfAborted();
-        try {
-          await applyAssistantAction(action, openApp);
-          results.push(`✓ ${describeAction(action)}`);
-        } catch (err) {
-          results.push(`${describeAction(action)} · ${err instanceof Error ? err.message : '操作失败'}`);
-        }
-      }
-      setMessages(current => [...current, { role: 'assistant', content: results.join('\n') }]);
-    });
+    void work(signal => perform(pending, signal));
   }
 
-  if (showConfig) return <AIConfig onBack={() => setShowConfig(false)} />;
+  const hide = () => useWindowStore.getState().minimizeWindow(windowId);
+  const modelLabel = local ? ('MiniCPM5‑1B' + (backend ? ' · ' + backend : '')) :
+    settings.aiApiKey ? settings.aiModel : '未连接模型';
+  const tools = [
+    { icon: Code2, label: '打开代码编辑器' },
+    { icon: AppWindow, label: '打开表格' },
+    { icon: Code2, label: '写个 Python 程序计算 1 到 100 的和并运行' },
+  ];
 
   return (
     <div className="pageos-assistant">
-      <div className="assistant-toolbar">
-        <button type="button" aria-pressed={local} disabled={busy} onClick={() => void work(async signal => {
-          await connect(signal);
-          setSettings({ aiMode: 'local' });
-        })}>{ready ? 'MiniCPM5‑1B' : '使用内置'}</button>
-        <button type="button" aria-pressed={!local && !!settings.aiApiKey} disabled={busy}
-          onClick={() => setShowConfig(true)}>第三方 API</button>
-        <button type="button" disabled={busy || !messages.length} onClick={() => { setMessages([]); setActions([]); }}>清空</button>
-      </div>
+      <header className="assistant-toolbar">
+        <span className="assistant-mark"><Sparkles size={17} /></span>
+        <div className="assistant-title"><strong>PageOS 助手</strong><small>{modelLabel}</small></div>
+        <button type="button" aria-label="新对话" title="新对话" disabled={busy || !messages.length} onClick={() => {
+          setMessages([]); setActions([]); setStatus(''); setInput(''); setShowConfig(false);
+        }}><Plus size={18} /></button>
+        <button type="button" aria-label="模型设置" title="模型设置" disabled={busy} onClick={() => setShowConfig(value => !value)}><Settings2 size={17} /></button>
+        <button type="button" aria-label="收起面板" title="收起面板" onClick={hide}><PanelRightClose size={18} /></button>
+      </header>
+      {showConfig ? <AIConfig onBack={() => setShowConfig(false)} /> : <>
       {(status || progress !== undefined) && <div className="assistant-status" role="status">
         <span>{status}</span>{progress !== undefined && <>
           <progress value={progress} max={1} aria-label="模型下载进度" />
@@ -156,7 +204,15 @@ export const AIChat: React.FC<AppProps> = () => {
         </>}
       </div>}
       <div className="assistant-messages" role="log">
-        {!messages.length && <p className="assistant-intro">选择内置 MiniCPM5‑1B（首次约 656 MiB）或第三方 API。试试「打开图像编辑」或「写一个 Python 程序计算 1 到 100 的和并运行」。</p>}
+        {!messages.length && <div className="assistant-intro">
+          <span className="assistant-mark assistant-hero-mark"><Sparkles size={30} /></span>
+          <h2>今天想在 PageOS 做什么？</h2>
+          <p>打开应用、编写代码，或者问我一个问题。</p>
+          <div className="assistant-suggestions">
+            {tools.map(({ icon: Icon, label }) => <button key={label} type="button" disabled={busy}
+              onClick={() => void send(label)}><Icon size={16} />{label}</button>)}
+          </div>
+        </div>}
         {messages.map((message, index) => <div key={index} className={`assistant-bubble ${message.role}`}>{message.content}</div>)}
         {streaming && <div className="assistant-bubble assistant">{streaming}</div>}
         {!!actions.length && <section className="assistant-actions" aria-label="待确认操作">
@@ -177,16 +233,29 @@ export const AIChat: React.FC<AppProps> = () => {
         <div ref={bottom} />
       </div>
       <form className="assistant-compose" onSubmit={event => { event.preventDefault(); void send(); }}>
-        <textarea aria-label="消息" placeholder="输入消息" value={input} onChange={event => setInput(event.target.value)}
+        <textarea aria-label="消息" placeholder="输入问题或应用指令…" value={input} onChange={event => setInput(event.target.value)}
           onKeyDown={event => {
             if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
               event.preventDefault();
               void send();
             }
           }} />
-        {busy ? <button type="button" onClick={() => task.current?.abort()}>停止</button> :
-          <button className="btn-accent" disabled={!input.trim()} type="submit">发送</button>}
+        <div className="assistant-compose-tools">
+          <button type="button" className="assistant-model-button" disabled={busy} aria-pressed={local} onClick={() => void work(async signal => {
+            await connect(signal);
+            setSettings({ aiMode: 'local' });
+            setStatus('MiniCPM5‑1B 已连接，可以离线使用。');
+          })}>{backend || local ? '内置模型' : '使用内置'}</button>
+          <button type="button" className="assistant-model-button" disabled={busy} onClick={() => setShowConfig(true)}>第三方 API</button>
+          <details className="assistant-tool-list">
+            <summary aria-label="可用工具" title="可用工具"><Wrench size={15} /></summary>
+            <div>可用工具<br />打开及管理应用窗口<br />生成、保存并运行 Python / JavaScript</div>
+          </details>
+          {busy ? <button className="assistant-send" type="button" aria-label="停止" onClick={() => task.current?.abort()}><Square size={16} /></button> :
+            <button className="assistant-send" aria-label="发送" disabled={!input.trim()} type="submit"><ArrowUp size={19} /></button>}
+        </div>
       </form>
+      </>}
     </div>
   );
 };

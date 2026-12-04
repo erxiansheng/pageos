@@ -9,7 +9,7 @@ import { fsBus } from '@/lib/fsBus';
 import { modal } from '@/components/Modal/Modal';
 import { useSystemStore } from '@/store/system.store';
 import { contentToArrayBuffer, downloadBlob } from '@/lib/officeFiles';
-import type { AppProps } from '@/types/app.types';
+import type { AppProps, CodeRunResult } from '@/types/app.types';
 import type { FSMeta } from '@/types/fs.types';
 
 type OpenFile = { uuid: string; name: string; content: string };
@@ -17,11 +17,12 @@ const isText = (file: FSMeta) => file.mimeType.startsWith('text/') ||
   ['application/json', 'application/javascript', 'application/xml'].includes(file.mimeType) ||
   codeLanguage(file.name) !== 'plaintext' || /\.(txt|log|ini|conf)$/i.test(file.name);
 
-export function CodeEditor({ initialFile, assistantRun }: AppProps) {
+export function CodeEditor({ initialFile, assistantRun, assistantRunSignal, onAssistantRunResult }: AppProps) {
   const host = useRef<HTMLDivElement>(null);
   const editor = useRef<monaco.editor.IStandaloneCodeEditor>(null);
   const models = useRef(new Map<string, monaco.editor.ITextModel>());
   const instanceId = useId();
+  const runResult = useRef<(result: CodeRunResult) => void>(undefined);
   const worker = useRef<Worker | null>(null);
   const deadline = useRef<number>(undefined);
   const [output, setOutput] = useState<string>();
@@ -60,6 +61,8 @@ export function CodeEditor({ initialFile, assistantRun }: AppProps) {
       storedModels.clear();
       editor.current = null;
       worker.current?.terminate();
+      runResult.current?.({ ok: false, output: '代码工作台已关闭。' });
+      runResult.current = undefined;
       window.clearTimeout(deadline.current);
     };
   }, []);
@@ -139,18 +142,30 @@ export function CodeEditor({ initialFile, assistantRun }: AppProps) {
     window.clearTimeout(deadline.current);
     setRunning(false);
     setOutput(text => (text ?? '') + message);
+    runResult.current?.({ ok: false, output: message });
+    runResult.current = undefined;
   }
 
-  function runFile() {
+  function runFile(report?: (result: CodeRunResult) => void) {
     const code = editor.current?.getModel()?.getValue();
     if (code === undefined || (language !== 'python' && language !== 'javascript') || running) return;
 
-    const runtime = worker.current ?? new Worker(new URL('./runtime.worker.ts', import.meta.url), { type: 'module' });
+    let runtime: Worker;
+    try {
+      runtime = worker.current ?? new Worker(new URL('./runtime.worker.ts', import.meta.url), { type: 'module' });
+    } catch {
+      report?.({ ok: false, output: '运行时加载失败。' });
+      setOutput('运行时加载失败。');
+      return;
+    }
+    runResult.current = report;
+    let transcript = '';
     worker.current = runtime;
     setRunning(true);
     setOutput('');
     function onMessage({ data }: MessageEvent) {
       if (data.type === 'output' || data.type === 'error') {
+        transcript = (transcript + String(data.text).slice(0, 4_000) + '\n').slice(-4_000);
         setOutput(text => (text ?? '').length > 65_536 ? text : (text ?? '') + String(data.text).slice(0, 65_536) + '\n');
       }
       if (data.type !== 'output') {
@@ -158,6 +173,8 @@ export function CodeEditor({ initialFile, assistantRun }: AppProps) {
         runtime.removeEventListener('error', onError);
         window.clearTimeout(deadline.current);
         setRunning(false);
+        runResult.current?.({ ok: data.type === 'done', output: transcript.trim() });
+        runResult.current = undefined;
         if (data.type === 'error') {
           runtime.terminate();
           worker.current = null;
@@ -171,17 +188,29 @@ export function CodeEditor({ initialFile, assistantRun }: AppProps) {
     runtime.postMessage({ language, code });
   }
 
-  const runApprovedFile = useEffectEvent(() => runFile());
+  const runApprovedFile = useEffectEvent(() => {
+    const signal = assistantRunSignal;
+    if (signal?.aborted) return;
+    const abort = () => stopRun('已从 AI 助手停止运行。');
+    signal?.addEventListener('abort', abort, { once: true });
+    runFile(result => {
+      signal?.removeEventListener('abort', abort);
+      onAssistantRunResult?.(result);
+    });
+  });
   const ranApprovedFile = useRef<string>(undefined);
   useEffect(() => {
     if (!assistantRun || !initialFile || active?.uuid !== initialFile.uuid || ranApprovedFile.current === initialFile.uuid) return;
     const frame = requestAnimationFrame(() => {
-      if (editor.current?.getModel()?.getValue() !== initialFile.content) return;
+      if (editor.current?.getModel()?.getValue() !== initialFile.content) {
+        onAssistantRunResult?.({ ok: false, output: '代码在运行前已变更。' });
+        return;
+      }
       ranApprovedFile.current = initialFile.uuid;
       runApprovedFile();
     });
     return () => cancelAnimationFrame(frame);
-  }, [active?.uuid, assistantRun, initialFile]);
+  }, [active?.uuid, assistantRun, initialFile, onAssistantRunResult]);
 
   return (
     <div className="code-editor">
@@ -191,7 +220,7 @@ export function CodeEditor({ initialFile, assistantRun }: AppProps) {
           if (active) downloadBlob(new Blob([editor.current?.getValue() ?? active.content], { type: 'text/plain' }), active.name);
         }}><Download size={15} />下载</button>
         {running ? <button type="button" onClick={() => stopRun('已停止运行。')}><Square size={14} />停止运行</button>
-          : <button className="code-run-action" type="button" disabled={!canRun} title={canRun ? '在本机运行此文件' : '可运行 JavaScript 和 Python 文件'} onClick={runFile}><Play size={15} />运行</button>}
+          : <button className="code-run-action" type="button" disabled={!canRun} title={canRun ? '在本机运行此文件' : '可运行 JavaScript 和 Python 文件'} onClick={() => runFile()}><Play size={15} />运行</button>}
       </div>
       <div className="code-editor-layout">
         <aside aria-label="本机文件">

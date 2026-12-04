@@ -2,6 +2,8 @@ import React, { memo, Suspense, useEffect, useRef, useState } from 'react';
 import { useWindowStore } from '@/store/window.store';
 import { appRegistry } from '@/apps/registry';
 import type { WindowInstance } from '@/types/window.types';
+import { Sparkles } from 'lucide-react';
+import { useOpenApp } from '@/hooks/useOpenApp';
 import { WindowFrame } from './WindowFrame';
 
 const ManagedWindow = memo(function ManagedWindow({ window, bounds }: {
@@ -10,6 +12,15 @@ const ManagedWindow = memo(function ManagedWindow({ window, bounds }: {
 }) {
   const AppComponent = appRegistry[window.appId]?.component;
   if (!AppComponent) return null;
+  if (window.appId === 'ai-chat') return (
+    <aside id="pageos-assistant-panel" aria-label="AI 助手" className="pageos-assistant-panel"
+      hidden={window.state === 'minimized' || window.isClosing}
+      onPointerDown={() => useWindowStore.getState().focusWindow(window.id)}>
+      <Suspense fallback={<div className="pageos-app-loading" role="status">正在打开助手…</div>}>
+        <AppComponent windowId={window.id} {...(window.props ?? {})} />
+      </Suspense>
+    </aside>
+  );
   return <WindowFrame window={window} bounds={bounds}>
     <Suspense fallback={<div className="pageos-app-loading" role="status">正在打开…</div>}>
       <AppComponent windowId={window.id} {...(window.props ?? {})} />
@@ -19,6 +30,9 @@ const ManagedWindow = memo(function ManagedWindow({ window, bounds }: {
 
 export const WindowManager: React.FC = () => {
   const windows = useWindowStore((s) => s.windows);
+  const openApp = useOpenApp();
+  const assistant = windows.find(win => win.appId === 'ai-chat' && !win.isClosing);
+  const assistantOpen = !!assistant && assistant.state !== 'minimized' && !assistant.isMinimizing;
   const workspace = useRef<HTMLDivElement>(null);
   const [bounds, setBounds] = useState({ width: window.innerWidth, height: window.innerHeight, top: 0 });
 
@@ -46,6 +60,12 @@ export const WindowManager: React.FC = () => {
 
   return (
     <div className="pageos-window-area" ref={workspace}>
+      <button type="button" className="pageos-assistant-launcher" aria-label={assistantOpen ? '收起 AI 助手' : '打开 AI 助手'}
+        aria-expanded={assistantOpen} aria-controls={assistant ? 'pageos-assistant-panel' : undefined}
+        onClick={() => {
+          if (assistantOpen) useWindowStore.getState().minimizeWindow(assistant.id);
+          else openApp('ai-chat');
+        }}><Sparkles size={21} /></button>
       {windows.map(win => <ManagedWindow key={win.id} window={win} bounds={bounds} />)}
     </div>
   );

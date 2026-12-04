@@ -1,3 +1,4 @@
+import type { CodeRunResult } from '@/types/app.types';
 import { appRegistry } from '@/apps/registry';
 import { fsApi } from '@/api/fs.api';
 import { fsBus } from '@/lib/fsBus';
@@ -11,14 +12,43 @@ export type AssistantAction = AppAction | CodeAction;
 
 const appActions = new Set(['open', 'focus', 'minimize', 'maximize', 'close']);
 
-export function explicitAppAction(text: string): AppAction | undefined {
-  const match = /^(?:请(?:帮我)?)?(打开|切换到|最小化|最大化|关闭)\s*(.+?)[。！!]?$/u.exec(text);
-  if (!match) return;
-  const types = { 打开: 'open', 切换到: 'focus', 最小化: 'minimize', 最大化: 'maximize', 关闭: 'close' } as const;
-  const name = match[2].trim().toLowerCase();
-  const aliases: Record<string, string> = { ps: 'dasb-image', photoshop: 'dasb-image', 'vs code': 'vscode', cs: 'cs16' };
-  const app = Object.hasOwn(aliases, name) ? aliases[name] : Object.values(appRegistry).find(app => app.id === name || app.name.toLowerCase() === name)?.id;
-  if (app) return { type: types[match[1] as keyof typeof types], app };
+const aliases: Record<string, string> = {
+  ps: 'dasb-image', photoshop: 'dasb-image', 'vs code': 'vscode', 'visual studio code': 'vscode',
+  '代码编辑器': 'vscode', '编辑器': 'vscode', '代码': 'vscode', '编程': 'vscode',
+  '表格': 'wps-excel', '电子表格': 'wps-excel', excel: 'wps-excel', 'wps 表格': 'wps-excel',
+  '文档': 'wps-word', word: 'wps-word', 'wps 文字': 'wps-word',
+  '文件': 'file-explorer', '资源管理器': 'file-explorer', '系统设置': 'settings',
+  '浏览器': 'browser', '便签': 'sticky-notes', '计算机': 'calculator', cs: 'cs16',
+};
+
+export function resolveApp(name: string) {
+  const key = name.trim().toLowerCase().replace(/^[「“"'『]+|[」”"'』]+$/g, '').replace(/(?:应用|软件|窗口)$/u, '').trim();
+  if (Object.hasOwn(aliases, key)) return aliases[key];
+  return Object.values(appRegistry).find(app =>
+    app.id === key || app.name.toLowerCase() === key ||
+    app.name.toLowerCase().replace(/(?:应用|软件|窗口)$/u, '') === key)?.id;
+}
+
+const commands = { 打开: 'open', 启动: 'open', 进入: 'open', 切换到: 'focus', 最小化: 'minimize', 最大化: 'maximize', 关闭: 'close' } as const;
+const commandPattern = /^(?:请(?:帮我)?|帮我|麻烦(?:你)?|给我)?\s*(打开|启动|进入|切换到|最小化|最大化|关闭)\s*/u;
+
+export function explicitAppActions(text: string): AppAction[] {
+  const phrases = text.replace(/[。！!]+$/, '').split(/\s*(?:，?然后|，?接着|以及|和|、|，|,|；|;)\s*/u);
+  if (phrases.length > 6) return [];
+  const plan: AppAction[] = [];
+  let type: AppAction['type'] | undefined;
+  for (const phrase of phrases) {
+    const match = commandPattern.exec(phrase);
+    if (match) type = commands[match[1] as keyof typeof commands];
+    const app = resolveApp(phrase.slice(match?.[0].length ?? 0));
+    if (!type || !app) return [];
+    plan.push({ type, app });
+  }
+  return plan;
+}
+
+export function wantsAppAction(text: string) {
+  return commandPattern.test(text) || /^(?:请|帮我|麻烦).{0,10}(?:打开|启动|切换到|最小化|最大化|关闭)/u.test(text);
 }
 
 export function codeRequest(text: string): Omit<CodeAction, 'code'> | undefined {
@@ -26,7 +56,7 @@ export function codeRequest(text: string): Omit<CodeAction, 'code'> | undefined 
   if (!/(?:写|生成|编写|新建|创建|write|generate|create)/i.test(text) ||
     !/(?:代码|脚本|程序|文件|python|javascript|code|script)/i.test(text)) return;
   const python = name ? name.toLowerCase().endsWith('.py') : /(?:python|\.py\b)/i.test(text);
-  if (!name && !python && !/(?:javascript|\bjs\b)/i.test(text)) return;
+  if (!name && !python && !/(?:javascript|\bjs\b|代码|脚本|程序|\bscript\b|\bcode\b)/i.test(text)) return;
   return { type: 'code', name: name ?? (python ? 'assistant.py' : 'assistant.js'), run: /(?:运行|执行|\brun\b|\bexecute\b)/i.test(text) && !/(?:不要|无需|不用|不必|不需要)\s*(?:自动)?(?:运行|执行)/.test(text) };
 }
 
@@ -38,41 +68,43 @@ export function readGeneratedCode(answer: string): string | undefined {
   return answer.match(/`{3}(?:python|py|javascript|js)?\s*\n([\s\S]+?)`{3}/i)?.[1].trim();
 }
 
-export function assistantPrompt() {
-  const apps = Object.values(appRegistry).map(app => `${app.id}=${app.name}`).join('，');
-  return `你是 PageOS 助手，默认用中文。普通问答直接回复。用户要求操作系统时，回复简短说明并在末尾添加一个 pageos 代码块，内容是 JSON 数组。最多六项。只有下列操作可用：
-{"type":"open","app":"settings"}（打开已注册应用；type 还可以是 focus、minimize、maximize、close）
-{"type":"code","name":"example.py","code":"print(1)","run":true}（新建 Python 或 JavaScript 文件并在代码工作台打开；run 表示用户要求运行）
-格式示例：
-\`\`\`pageos
-[{"type":"open","app":"dasb-image"}]
-\`\`\`
-用户确认后才会执行。不要声称已经执行。应用列表：${apps}`;
+export const actionSchema = {
+  type: 'object',
+  properties: {
+    actions: { type: 'array', maxItems: 6, items: {
+      type: 'object',
+      properties: { type: { enum: [...appActions] }, app: { enum: Object.keys(appRegistry) } },
+      required: ['type', 'app'], additionalProperties: false,
+    } },
+  },
+  required: ['actions'], additionalProperties: false,
+};
+
+export function assistantPrompt(plan: boolean) {
+  if (!plan) return '你是 PageOS 助手，默认用中文。直接回答用户，不要输出内部指令或声称已操作系统。';
+  const apps = Object.values(appRegistry).map(app => app.id + '=' + app.name).join('，');
+  return '根据用户指令选择应用操作。只输出 JSON 对象 {"actions":[{"type":"open","app":"vscode"}]}。' +
+    '允许 open、focus、minimize、maximize、close。每次最多六项。无法确定时返回 {"actions":[]}。应用列表：' + apps;
 }
 
-export function readActions(answer: string): { text: string; actions: AssistantAction[] } {
-  const match = /\x60{3}pageos\s*([\s\S]*?)\x60{3}/i.exec(answer);
-  if (!match) return { text: answer, actions: [] };
+export function readActions(answer: string): AssistantAction[] {
   try {
-    const raw: unknown = JSON.parse(match[1]);
-    if (!Array.isArray(raw) || raw.length > 6) throw new Error();
-    const actions = raw.map((action): AssistantAction => {
-      if (!action || typeof action !== 'object') throw new Error();
-      if (appActions.has(action.type) && typeof action.app === 'string' && Object.hasOwn(appRegistry, action.app)) {
-        return { type: action.type, app: action.app };
-      }
-      if (action.type === 'code' && typeof action.name === 'string' && /^[^/\\\p{Cc}]{1,100}\.(?:py|js)$/iu.test(action.name) &&
-        typeof action.code === 'string' && action.code.trim() && action.code.length <= 24_000 && typeof action.run === 'boolean') {
-        return { type: 'code', name: action.name, code: action.code, run: action.run };
-      }
-      throw new Error();
-    });
-    return { text: answer.replace(match[0], '').trim(), actions };
-  } catch {
-    return { text: answer, actions: [] };
-  }
+    const text = answer.trim().replace(/^\x60{3}(?:json|pageos)?\s*|\s*\x60{3}$/gi, '');
+    const result: unknown = JSON.parse(text);
+    if (!result || typeof result !== 'object' || !('actions' in result) || !Array.isArray(result.actions) || result.actions.length > 6) return [];
+    const plan: AppAction[] = [];
+    for (const action of result.actions) {
+      if (!action || !appActions.has(action.type) || typeof action.app !== 'string' || !Object.hasOwn(appRegistry, action.app)) return [];
+      plan.push({ type: action.type, app: action.app });
+    }
+    return plan;
+  } catch { return []; }
 }
 
+// Hide legacy protocol fragments as well as new model-generated tool internals.
+export function visibleReply(answer: string) {
+  return answer.replace(/<think>[\s\S]*?(?:<\/think>|$)/g, '').replace(/(?:^|\n)\s*(?:\[(?:Open|Close|Focus)\]|<(?:tool_call|function)|\x60{3}(?:pageos|json)|\{\s*"(?:type|actions|app)")[\s\S]*$/i, '').trim();
+}
 const actionLabels = { open: '打开', focus: '切换到', minimize: '最小化', maximize: '最大化', close: '关闭' };
 
 export function describeAction(action: AssistantAction) {
@@ -80,14 +112,35 @@ export function describeAction(action: AssistantAction) {
     `${actionLabels[action.type]} ${appRegistry[action.app].name}`;
 }
 
-export async function applyAssistantAction(action: AssistantAction, openApp: ReturnType<typeof useOpenApp>) {
+export async function applyAssistantAction(action: AssistantAction, openApp: ReturnType<typeof useOpenApp>, signal: AbortSignal) {
   if (action.type === 'code') {
     const mimeType = codeLanguage(action.name) === 'python' ? 'text/x-python' : 'text/javascript';
     const file = await fsApi.upload('/Documents', action.name, action.code, mimeType);
     if (!file) throw new Error('无法新建代码文件。');
     fsBus.emit('/Documents');
-    openApp('vscode', { initialFile: { uuid: file.uuid, name: file.name, content: action.code, mimeType }, assistantRun: action.run });
-    return file.name;
+    const initialFile = { uuid: file.uuid, name: file.name, content: action.code, mimeType };
+    signal.throwIfAborted();
+    if (!action.run) {
+      openApp('vscode', { initialFile });
+      return file.name;
+    }
+    const result = await new Promise<CodeRunResult>((resolve, reject) => {
+      const finish = (result: CodeRunResult) => {
+        clearTimeout(timeout);
+        signal.removeEventListener('abort', abort);
+        resolve(result);
+      };
+      const abort = () => {
+        clearTimeout(timeout);
+        reject(signal.reason);
+      };
+      const timeout = setTimeout(() => finish({ ok: false, output: '等待代码工作台结果超时。' }), 55_000);
+      signal.addEventListener('abort', abort, { once: true });
+      if (!openApp('vscode', { initialFile, assistantRun: true, assistantRunSignal: signal, onAssistantRunResult: finish })) {
+        finish({ ok: false, output: '无法打开代码工作台。' });
+      }
+    });
+    return result;
   }
   if (action.type === 'open') {
     openApp(action.app);
