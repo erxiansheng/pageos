@@ -34,7 +34,8 @@ self.addEventListener('message', async (event: MessageEvent<RunRequest>) => {
       });
       if (!py) return;
       await py.loadPackagesFromImports(code, { messageCallback: () => {} });
-      const globals = py.toPy({});
+      // Match Python script execution so guarded entry points run.
+      const globals = py.toPy({ __name__: '__main__' });
       try {
         const result = await py.runPythonAsync(code, { globals });
         if (result != null) {

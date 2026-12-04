@@ -89,7 +89,7 @@ export function codeRequest(text: string): Omit<CodeAction, 'code'> | undefined 
 
 export function readGeneratedCode(answer: string): string | undefined {
   const normalize = (source: string) => source.replace(/^\uFEFF/, '').trimEnd()
-    .replace(/^\s*```(?:python|py|javascript|js)?[ \t]*\r?\n/i, '').replace(/\r?\n[ \t]*```$/, '');
+    .replace(/^\s*```(?:python|py|javascript|js)?[ \t]*\r?\n/i, '').replace(/(?:\r?\n[ \t]*)?```$/, '');
   const json = answer.trim().replace(/^```json\s*|\s*```$/gi, '');
 
   try {
