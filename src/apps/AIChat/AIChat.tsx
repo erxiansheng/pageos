@@ -1,18 +1,25 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { AppWindow, ArrowUp, Code2, PanelRightClose, Plus, Settings2, Sparkles, Square, Wrench } from 'lucide-react';
+import { AppWindow, ArrowUp, Check, Code2, Copy, PanelRightClose, Plus, Settings2, Sparkles, Square, Wrench } from 'lucide-react';
 import { useWindowStore } from '@/store/window.store';
 import type { AppProps } from '@/types/app.types';
 import { aiApi, type ChatMessage } from '@/api/ai.api';
 import { useAuthStore } from '@/store/auth.store';
 import { useSystemStore } from '@/store/system.store';
 import { useOpenApp } from '@/hooks/useOpenApp';
-import { actionSchema, applyAssistantAction, assistantPrompt, codeRequest, describeAction, explicitAppActions, readActions, readGeneratedCode, visibleReply, wantsAppAction, type AssistantAction } from './assistantActions';
+import { actionSchema, applyAssistantAction, assistantPrompt, codeRequest, describeAction, explicitAppActions, readActions, readGeneratedCode, requestUrlAction, visibleReply, wantsAppAction, type AssistantAction } from './assistantActions';
 import { localChat, startLocalAssistant, type LocalAssistant } from './localAssistant';
 import { inlineSheet, parseSheet, sheetPrompt, sheetSchema, wantsSheet } from './sheetWorkflow';
+import { AssistantSelect } from './AssistantSelect';
 import './ai-chat.css';
 
 const CHAT_KEY = 'pageos:assistant-chat';
 const PERMISSION_KEY = 'pageos:assistant-execution';
+const providers = [
+  { value: 'openai', label: 'OpenAI' },
+  { value: 'cloudflare', label: 'Cloudflare AI' },
+  { value: 'gemini', label: 'Google Gemini' },
+  { value: 'custom', label: '自定义 (OpenAI 兼容)' },
+] as const;
 type Permission = 'confirm' | 'full';
 
 function savedChat(): ChatMessage[] {
@@ -24,6 +31,41 @@ function savedChat(): ChatMessage[] {
       .filter(item => item.content);
   } catch { /* start with an empty conversation */ }
   return [];
+}
+
+function ChatBubble({ message }: { message: ChatMessage }) {
+  const body = useRef<HTMLDivElement>(null);
+  const [copyState, setCopyState] = useState<'idle' | 'copied' | 'selected'>('idle');
+
+  useEffect(() => {
+    if (copyState === 'idle') return;
+    const timer = setTimeout(() => setCopyState('idle'), 2500);
+    return () => clearTimeout(timer);
+  }, [copyState]);
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(message.content);
+      setCopyState('copied');
+    } catch {
+      const selection = window.getSelection();
+      if (!body.current || !selection) return;
+      const range = document.createRange();
+      range.selectNodeContents(body.current);
+      selection.removeAllRanges();
+      selection.addRange(range);
+      setCopyState('selected');
+    }
+  }
+
+  const label = copyState === 'copied' ? '已复制' : copyState === 'selected' ? '已选中文本，请按 ⌘C 或 Ctrl+C' : '复制消息';
+  return <div className={`assistant-bubble ${message.role}`}>
+    <div ref={body}>{message.content}</div>
+    <button className="assistant-copy" type="button" aria-label={label} title={label} onClick={() => void copy()}>
+      {copyState === 'copied' ? <Check size={14} /> : <Copy size={14} />}
+    </button>
+    <span className="sr-only" role="status">{copyState === 'idle' ? '' : label}</span>
+  </div>;
 }
 
 export const AIChat: React.FC<AppProps> = ({ windowId }) => {
@@ -116,7 +158,8 @@ export const AIChat: React.FC<AppProps> = ({ windowId }) => {
         const result = await applyAssistantAction(action, openApp, signal, report);
         if (action.type !== 'sheet') report(describeAction(action), typeof result === 'string' || result.ok ? 'done' : 'error',
           typeof result === 'string' ? result : result.output.slice(0, 240));
-        if (typeof result === 'string') results.push(action.type === 'sheet' ? '✓ 已保存到文档 / ' + result : '✓ ' + describeAction(action));
+        if (typeof result === 'string') results.push(action.type === 'sheet' ? '✓ 已保存到文档 / ' + result :
+          action.type === 'request-url' ? '✓ 请求地址已更新，可在接口调试里手动发送。\n' + result : '✓ ' + describeAction(action));
         else results.push((result.ok ? '✓ 已运行' : '运行失败') + ' · ' + describeAction(action).replace(/^创建并运行 /, '') +
           '\n' + (result.output || '运行完成，暂无输出。'));
       } catch (err) {
@@ -132,7 +175,9 @@ export const AIChat: React.FC<AppProps> = ({ windowId }) => {
   async function send(value = input) {
     const text = value.trim();
     if (!text || busy || task.current) return;
-    const sheet = wantsSheet(text);
+    const request = requestUrlAction(text);
+    const sheet = !request && wantsSheet(text);
+    const incompleteCode = /^(?:请(?:帮我)?|帮我)?\s*(?:用\s*)?(?:python|javascript|js)\s*(?:写|编写|生成)(?:个|一段)?(?:代码|脚本|程序)?[。！!]?$/i.test(text);
     if (sheet && /(?:当前|现有|这张|原有).{0,6}(?:表格|工作簿|工作表)|打开.{0,30}\.xlsx/iu.test(text)) {
       setStatus('当前表格工具可新建并填写工作簿。请选择新建工作簿，以免修改已有文件。');
       return;
@@ -141,13 +186,27 @@ export const AIChat: React.FC<AppProps> = ({ windowId }) => {
     try { inline = sheet ? inlineSheet(text) : undefined; }
     catch (err) { setStatus(err instanceof Error ? err.message : '表格指令无效'); return; }
     const direct = sheet ? [] : explicitAppActions(text);
-    if (!inline && !direct.length && !local && !settings.aiApiKey) { setShowConfig(true); return; }
-    if (!inline && !direct.length && !local && !isAuthenticated) { openLogin(); return; }
+    if (!inline && !direct.length && !request && !incompleteCode && !local) {
+      if (!settings.aiApiKey || !settings.aiModel) { setShowConfig(true); return; }
+      if (!isAuthenticated) { openLogin(); return; }
+    }
     const updated: ChatMessage[] = [...messages, { role: 'user', content: text }];
     setMessages(updated);
     setInput('');
     setActions([]);
     setSteps([]);
+    if (request || incompleteCode) {
+      setStatus('');
+      if (request === 'missing-url' || incompleteCode) {
+        setMessages([...updated, { role: 'assistant', content: incompleteCode ?
+          '想让程序完成什么任务？例如：用 Python 打印 1 到 10，然后运行。' :
+          '你想把请求地址改成哪个 URL？例如：https://www.baidu.com/' }]);
+      } else if (request) {
+        if (permission === 'full') await work(signal => perform([request], signal));
+        else setActions([request]);
+      }
+      return;
+    }
     if (inline) {
       if (permission === 'full') await work(signal => perform([inline], signal));
       else { setActions([inline]); setStatus(''); }
@@ -232,8 +291,24 @@ export const AIChat: React.FC<AppProps> = ({ windowId }) => {
   }
 
   const hide = () => useWindowStore.getState().minimizeWindow(windowId);
-  const modelLabel = local ? ('MiniCPM5‑1B' + (backend ? ' · ' + backend : '')) :
-    settings.aiApiKey ? settings.aiModel : '未连接模型';
+  const backendLabel = backend === 'GPU' ? 'WebGPU 加速' : backend;
+  const modelLabel = local ? ('MiniCPM5‑1B' + (backendLabel ? ' · ' + backendLabel : ' · 待加载')) :
+    settings.aiApiKey ? settings.aiModel + ' · API' : '请选择模型';
+  const modelDetail = local && backend === 'GPU' ? '通过浏览器 WebGPU 加速。集成显卡也可以提供 GPU 加速。' : modelLabel;
+
+  function changeModel(mode: 'local' | 'api') {
+    setStatus('');
+    if (mode === 'api') {
+      if (settings.aiApiKey && settings.aiModel) setSettings({ aiMode: 'api' });
+      else setShowConfig(true);
+      return;
+    }
+    setSettings({ aiMode: 'local' });
+    void work(async signal => {
+      await connect(signal);
+      setStatus('MiniCPM5‑1B 已连接，可以离线使用。');
+    });
+  }
   const tools = [
     { icon: Code2, label: '打开代码编辑器' },
     { icon: AppWindow, label: '打开表格' },
@@ -245,7 +320,7 @@ export const AIChat: React.FC<AppProps> = ({ windowId }) => {
     <div className="pageos-assistant">
       <header className="assistant-toolbar">
         <span className="assistant-mark"><Sparkles size={17} /></span>
-        <div className="assistant-title"><strong>PageOS 助手</strong><small>{modelLabel}</small></div>
+        <div className="assistant-title"><strong>PageOS 助手</strong><small title={modelDetail}>{modelLabel}</small></div>
         <button type="button" aria-label="新对话" title="新对话" disabled={busy || !messages.length} onClick={() => {
           setMessages([]); setActions([]); setSteps([]); setStatus(''); setInput(''); setShowConfig(false);
         }}><Plus size={18} /></button>
@@ -269,7 +344,7 @@ export const AIChat: React.FC<AppProps> = ({ windowId }) => {
               onClick={() => void send(label)}><Icon size={16} />{label}</button>)}
           </div>
         </div>}
-        {messages.map((message, index) => <div key={index} className={`assistant-bubble ${message.role}`}>{message.content}</div>)}
+        {messages.map((message, index) => <ChatBubble key={index} message={message} />)}
         {streaming && <div className="assistant-bubble assistant">{streaming}</div>}
         {!!steps.length && <ol className="assistant-step-list" aria-label="执行进度" aria-live="polite">
           {steps.map(step => <li key={step.id + step.label} data-state={step.state}>
@@ -280,6 +355,7 @@ export const AIChat: React.FC<AppProps> = ({ windowId }) => {
         {!!actions.length && <section className="assistant-actions" aria-label="待确认操作">
           {actions.map((action, index) => <div key={index}>
             <strong>{describeAction(action)}</strong>
+            {action.type === 'request-url' && <div>{action.url}</div>}
             {action.type === 'sheet' && <ul className="assistant-sheet-preview">
               {action.cells.map(edit => <li key={edit.cell}><label>
                 <b>{edit.cell}</b><input aria-label={edit.cell} value={edit.value} maxLength={500} onChange={event => {
@@ -312,22 +388,19 @@ export const AIChat: React.FC<AppProps> = ({ windowId }) => {
             }
           }} />
         <div className="assistant-compose-tools">
-          <button type="button" className="assistant-model-button" disabled={busy} aria-pressed={local} onClick={() => void work(async signal => {
-            await connect(signal);
-            setSettings({ aiMode: 'local' });
-            setStatus('MiniCPM5‑1B 已连接，可以离线使用。');
-          })}>{backend || local ? '内置模型' : '使用内置'}</button>
-          <button type="button" className="assistant-model-button" disabled={busy} onClick={() => setShowConfig(true)}>第三方 API</button>
-          <select className="assistant-permission" aria-label="工具执行权限" disabled={busy} value={permission}
-            onChange={event => changePermission(event.target.value === 'full' ? 'full' : 'confirm')}>
-            <option value="confirm">执行前确认</option>
-            <option value="full">完全权限</option>
-          </select>
+          <AssistantSelect label="模型" value={settings.aiMode} above disabled={busy} onSelect={changeModel} options={[
+            { value: 'local', label: '本地模型', detail: 'MiniCPM5‑1B · 可离线使用' },
+            { value: 'api', label: 'API 模型', detail: settings.aiApiKey ? settings.aiModel : '配置提供商、模型和密钥' },
+          ]} />
+          <AssistantSelect label="工具执行权限" value={permission} above disabled={busy} onSelect={changePermission} options={[
+            { value: 'confirm', label: '执行前确认' },
+            { value: 'full', label: '完全权限' },
+          ]} />
           <details className="assistant-tool-list">
             <summary aria-label="可用工具" title="可用工具"><Wrench size={15} /></summary>
             <div>
               <strong>可用工具</strong>
-              <ul><li>打开及管理应用窗口</li><li>填写、校验并保存新工作簿</li><li>生成、保存并运行 Python / JavaScript</li></ul>
+              <ul><li>打开及管理应用窗口</li><li>修改接口调试当前 HTTP 请求的地址</li><li>填写、校验并保存新工作簿</li><li>生成、保存并运行 Python / JavaScript</li></ul>
               <p>完全权限会自动执行已接入的 PageOS 工具。</p>
             </div>
           </details>
@@ -345,54 +418,36 @@ const AIConfig: React.FC<{ onBack: () => void }> = ({ onBack }) => {
   const [form, setForm] = useState({ ...settings });
   const save = () => {
     const { aiProvider, aiApiKey, aiModel, aiAccountId, aiBaseUrl } = form;
-    setSettings({ aiMode: 'api', aiProvider, aiApiKey, aiModel, aiAccountId, aiBaseUrl });
+    setSettings({ aiMode: 'api', aiProvider, aiApiKey: aiApiKey.trim(), aiModel: aiModel.trim(), aiAccountId: aiAccountId.trim(), aiBaseUrl: aiBaseUrl.trim() });
     addNotification({ title: 'AI 设置已保存到本机', type: 'success' });
     onBack();
   };
 
   return (
-    <div style={{ padding: 20, color: 'var(--win-text)', overflowY: 'auto', height: '100%' }}>
-      <h3 style={{ marginBottom: 16, fontSize: 16 }}>AI 助手配置</h3>
+    <form className="assistant-config" onSubmit={event => { event.preventDefault(); save(); }}>
+      <h3>API 模型设置</h3>
+      <p>使用 API 模型需要登录已部署的 PageOS 服务。</p>
 
-      <label style={{ display: 'block', marginBottom: 4, fontSize: 13, fontWeight: 500 }}>AI 提供商</label>
-      <select value={form.aiProvider} onChange={(e) => setForm(f => ({ ...f, aiProvider: e.target.value as typeof form.aiProvider }))}
-        style={{ display: 'block', width: '100%', padding: '6px 10px', marginBottom: 12, borderRadius: 4, border: '1px solid var(--win-surface-stroke)', background: 'var(--win-surface-2)', color: 'var(--win-text)', fontSize: 14 }}>
-        <option value="openai">OpenAI</option>
-        <option value="cloudflare">Cloudflare AI</option>
-        <option value="gemini">Google Gemini</option>
-        <option value="custom">自定义 (OpenAI 兼容)</option>
-      </select>
-
-      <label style={{ display: 'block', marginBottom: 4, fontSize: 13, fontWeight: 500 }}>API Key</label>
-      <input type="password" value={form.aiApiKey} onChange={(e) => setForm(f => ({ ...f, aiApiKey: e.target.value }))}
-        placeholder="sk-..." style={{ display: 'block', width: '100%', marginBottom: 12 }} />
-
-      <label style={{ display: 'block', marginBottom: 4, fontSize: 13, fontWeight: 500 }}>模型名称</label>
-      <input type="text" value={form.aiModel} onChange={(e) => setForm(f => ({ ...f, aiModel: e.target.value }))}
-        placeholder="gpt-4o-mini" style={{ display: 'block', width: '100%', marginBottom: 12 }} />
-
-      {form.aiProvider === 'cloudflare' && (
-        <>
-          <label style={{ display: 'block', marginBottom: 4, fontSize: 13, fontWeight: 500 }}>Cloudflare Account ID</label>
-          <input type="text" value={form.aiAccountId} onChange={(e) => setForm(f => ({ ...f, aiAccountId: e.target.value }))}
-            placeholder="xxxxxxxx..." style={{ display: 'block', width: '100%', marginBottom: 12 }} />
-        </>
-      )}
-
-      {(form.aiProvider === 'custom') && (
-        <>
-          <label style={{ display: 'block', marginBottom: 4, fontSize: 13, fontWeight: 500 }}>Base URL</label>
-          <input type="url" value={form.aiBaseUrl} onChange={(e) => setForm(f => ({ ...f, aiBaseUrl: e.target.value }))}
-            placeholder="https://api.example.com/v1" style={{ display: 'block', width: '100%', marginBottom: 12 }} />
-        </>
-      )}
-
-      <div style={{ display: 'flex', gap: 8, marginTop: 16 }}>
-        <button className="btn-accent" onClick={save}>
-          保存配置
-        </button>
-        <button onClick={onBack} style={{ padding: '6px 16px', borderRadius: 4, border: '1px solid var(--win-surface-stroke)', background: 'transparent', cursor: 'pointer', color: 'var(--win-text)', fontSize: 14 }}>取消</button>
+      <div className="assistant-config-fields">
+        <div>
+          <span>AI 提供商</span>
+          <AssistantSelect label="AI 提供商" value={form.aiProvider} options={providers}
+            onSelect={aiProvider => setForm(f => ({ ...f, aiProvider }))} />
+        </div>
+        <label>API Key<input type="password" required value={form.aiApiKey}
+          onChange={e => setForm(f => ({ ...f, aiApiKey: e.target.value }))} autoComplete="off" /></label>
+        <label>模型名称<input type="text" required value={form.aiModel}
+          onChange={e => setForm(f => ({ ...f, aiModel: e.target.value }))} placeholder="gpt-4o-mini" /></label>
+        {form.aiProvider === 'cloudflare' && <label>Cloudflare Account ID<input type="text" required value={form.aiAccountId}
+          onChange={e => setForm(f => ({ ...f, aiAccountId: e.target.value }))} /></label>}
+        {form.aiProvider === 'custom' && <label>Base URL<input type="url" required value={form.aiBaseUrl}
+          onChange={e => setForm(f => ({ ...f, aiBaseUrl: e.target.value }))} placeholder="https://api.example.com/v1" /></label>}
       </div>
-    </div>
+
+      <div className="assistant-action-buttons">
+        <button className="btn-accent" type="submit" disabled={!form.aiApiKey.trim() || !form.aiModel.trim()}>保存并使用 API 模型</button>
+        <button type="button" onClick={onBack}>取消</button>
+      </div>
+    </form>
   );
 };

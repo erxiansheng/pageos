@@ -2,6 +2,7 @@ import { runSheet, type SheetAction, type StepReporter } from './sheetWorkflow';
 import type { CodeRunResult } from '@/types/app.types';
 import { appRegistry } from '@/apps/registry';
 import { fsApi } from '@/api/fs.api';
+import { appTool } from '@/lib/assistantAppTools';
 import { fsBus } from '@/lib/fsBus';
 import { codeLanguage } from '@/lib/codeFiles';
 import type { useOpenApp } from '@/hooks/useOpenApp';
@@ -9,11 +10,13 @@ import { useWindowStore } from '@/store/window.store';
 
 type AppAction = { type: 'open' | 'focus' | 'minimize' | 'maximize' | 'close'; app: string };
 type CodeAction = { type: 'code'; name: string; code: string; run: boolean };
-export type AssistantAction = AppAction | CodeAction | SheetAction;
+type RequestUrlAction = { type: 'request-url'; url: string };
+export type AssistantAction = AppAction | CodeAction | SheetAction | RequestUrlAction;
 
 const appActions = new Set(['open', 'focus', 'minimize', 'maximize', 'close']);
 
 const aliases: Record<string, string> = {
+  '接口调试工具': 'dasb-api', 'api 调试': 'dasb-api', hoppscotch: 'dasb-api',
   ps: 'dasb-image', photoshop: 'dasb-image', 'vs code': 'vscode', 'visual studio code': 'vscode',
   '代码编辑器': 'vscode', '编辑器': 'vscode', '代码': 'vscode', '编程': 'vscode',
   '表格': 'wps-excel', '电子表格': 'wps-excel', excel: 'wps-excel', 'wps 表格': 'wps-excel',
@@ -50,6 +53,28 @@ export function explicitAppActions(text: string): AppAction[] {
 
 export function wantsAppAction(text: string) {
   return commandPattern.test(text) || /^(?:请|帮我|麻烦).{0,10}(?:打开|启动|切换到|最小化|最大化|关闭)/u.test(text);
+}
+
+export function requestUrlAction(text: string): RequestUrlAction | 'missing-url' | undefined {
+  if (!/(?:接口调试|api\s*调试|hoppscotch)/i.test(text) ||
+    !/(?:url|(?:请求)?地址|endpoint)/i.test(text) ||
+    !/(?:改|换|设|填|更新|替换|change|update|set)/i.test(text)) return;
+
+  if (/^(?:请问\s*)?(?:怎么|如何|how\s+(?:do|to))/i.test(text) || /(?:不要|不用|别|无需)\s*(?:改|换|设|填|更新|替换)/u.test(text)) return;
+
+  const destination = text.split(/(?:改|换|设|填|更新|替换)(?:成|为|到)|(?:url|地址|endpoint)\s*(?:为|[:：])/i).at(-1) ?? text;
+  const explicit = destination.match(/[a-z][a-z0-9+.-]*:\/\/[^\s，。！？；、”」"'<>]+/i)?.[0];
+  const address = explicit?.replace(/[.,;]+$/, '') ??
+    destination.match(/\b(?:[a-z0-9-]+\.)+[a-z]{2,}(?::\d+)?(?:[/?#][^\s，。！？；、”」"'<>]*)?/i)?.[0] ??
+    (/百度/.test(destination) ? 'www.baidu.com' : undefined);
+
+  if (address) {
+    try {
+      const url = new URL(explicit ? address : 'https://' + address);
+      if (['http:', 'https:'].includes(url.protocol) && !url.username && !url.password) return { type: 'request-url', url: url.href };
+    } catch { /* Ask for a valid URL below. */ }
+  }
+  return 'missing-url';
 }
 
 export function codeRequest(text: string): Omit<CodeAction, 'code'> | undefined {
@@ -109,6 +134,7 @@ export function visibleReply(answer: string) {
 const actionLabels = { open: '打开', focus: '切换到', minimize: '最小化', maximize: '最大化', close: '关闭' };
 
 export function describeAction(action: AssistantAction) {
+  if (action.type === 'request-url') return '修改接口调试请求地址';
   if (action.type === 'sheet') return '填写并保存 ' + action.name;
   return action.type === 'code' ? `${action.run ? '创建并运行' : '创建并打开'} ${action.name}` :
     `${actionLabels[action.type]} ${appRegistry[action.app].name}`;
@@ -116,6 +142,17 @@ export function describeAction(action: AssistantAction) {
 
 export async function applyAssistantAction(action: AssistantAction, openApp: ReturnType<typeof useOpenApp>, signal: AbortSignal, report: StepReporter) {
   if (action.type === 'sheet') return runSheet(action, openApp, signal, report);
+  if (action.type === 'request-url') {
+    const state = useWindowStore.getState();
+    const target = state.windows.filter(win => win.appId === 'dasb-api' && !win.isClosing).sort((a, b) => b.zIndex - a.zIndex)[0];
+    if (target?.state === 'minimized' || target?.isMinimizing) state.restoreWindow(target.id);
+    else if (target) state.focusWindow(target.id);
+    const id = target?.id ?? openApp('dasb-api');
+    if (!id) throw new Error('无法打开接口调试。');
+    const actual = await appTool(id, 'api.set-request-url', action.url, signal);
+    if (actual !== action.url) throw new Error('请求地址读回结果不一致。');
+    return actual;
+  }
   if (action.type === 'code') {
     const mimeType = codeLanguage(action.name) === 'python' ? 'text/x-python' : 'text/javascript';
     const file = await fsApi.upload('/Documents', action.name, action.code, mimeType);

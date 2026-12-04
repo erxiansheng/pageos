@@ -171,6 +171,51 @@ export function DasbTool({ title, route, office, initialFile, windowId, assistan
     });
   }, [office, officeReady, windowId]);
 
+  useEffect(() => {
+    if (route !== '/tools/api/') return;
+    let unregister: (() => void) | undefined;
+
+    function ready(event: MessageEvent) {
+      const target = frame.current?.contentWindow;
+      if (!target || event.origin !== location.origin || event.source !== target ||
+        event.data?.type !== 'pageos:api-ready') return;
+      unregister?.();
+      unregister = registerAppTools(windowId, {
+        'api.set-request-url': (url, signal) => new Promise((resolve, reject) => {
+          signal.throwIfAborted();
+          const channel = new MessageChannel();
+          function finish() {
+            clearTimeout(timeout);
+            signal.removeEventListener('abort', abort);
+            channel.port1.close();
+          }
+          function abort() {
+            finish();
+            reject(signal.reason);
+          }
+          const timeout = setTimeout(() => {
+            finish();
+            reject(new Error('接口调试未回复，请切换到 HTTP 请求标签后重试。'));
+          }, 5000);
+          channel.port1.onmessage = ({ data }) => {
+            finish();
+            if (data?.ok && typeof data.url === 'string') resolve(data.url);
+            else reject(new Error(data?.error || '无法修改请求地址。'));
+          };
+          signal.addEventListener('abort', abort, { once: true });
+          try { target.postMessage({ type: 'pageos:set-request-url', url }, location.origin, [channel.port2]); }
+          catch (error) { finish(); reject(error); }
+        }),
+      });
+    }
+
+    window.addEventListener('message', ready);
+    return () => {
+      window.removeEventListener('message', ready);
+      unregister?.();
+    };
+  }, [route, windowId]);
+
   const theme = useSystemStore(state => state.settings.theme);
   const applyTheme = useCallback(() => {
     // Only PageOS-controlled tool pages consume this attribute.

@@ -17,6 +17,37 @@ main = main.replace("sync: {\n      history: historySyncDef,\n    },", "sync: {}
 main = main.replace('hasCookieBasedAuth: platform === "web"', "hasCookieBasedAuth: false");
 main += `\nimport ${JSON.stringify(resolve("integrations/api.ts").replaceAll("\\", "/"))};\n`;
 writeFileSync(root + "/" + web + "src/main.ts", main);
+const restPage = "packages/hoppscotch-common/src/pages/index.vue";
+const activeRestTab = "const currentTabID = tabs.currentTabID";
+const restSource = source(restPage);
+if (!restSource.includes(activeRestTab)) throw new Error("Missing Hoppscotch REST tab binding");
+writeFileSync(root + "/" + restPage, restSource.replace(activeRestTab, activeRestTab + `
+function handlePageOSRequest(event: MessageEvent) {
+  if (event.source !== window.parent || event.origin !== location.origin) return
+  const port = event.ports[0]
+  if (event.data?.type !== "pageos:set-request-url" || !port) return
+  try {
+    const url = new URL(event.data.url)
+    if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) {
+      throw new Error("请输入有效的 HTTP 或 HTTPS 地址")
+    }
+    const document = tabs.currentActiveTab.value?.document
+    if (document?.type !== "request") throw new Error("请先选中一个 HTTP 请求标签")
+    document.request.endpoint = url.href
+    port.postMessage({ ok: true, url: document.request.endpoint })
+  } catch (error) {
+    port.postMessage({ ok: false, error: error instanceof Error ? error.message : "无法更新请求地址" })
+  } finally {
+    port.close()
+  }
+}
+onMounted(() => {
+  if (window.parent === window) return
+  window.addEventListener("message", handlePageOSRequest)
+  window.parent.postMessage({ type: "pageos:api-ready" }, location.origin)
+})
+onBeforeUnmount(() => window.removeEventListener("message", handlePageOSRequest))
+`));
 const pwa = 'packages/hoppscotch-common/src/modules/pwa.ts';
 writeFileSync(root + '/' + pwa, source(pwa).replace('import { registerSW } from "virtual:pwa-register"', 'const registerSW = (_options: unknown) => async (_reload?: boolean) => {}'));
 const router = 'packages/hoppscotch-common/src/modules/router.ts';

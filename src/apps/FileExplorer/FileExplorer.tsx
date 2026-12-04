@@ -1,3 +1,4 @@
+import { useWindowStore } from '@/store/window.store';
 import { FileIcon } from '@/components/FileIcon/FileIcon';
 import { appIcon } from '@/apps/registry';
 import { isCodeFile } from '@/lib/codeFiles';
@@ -66,7 +67,8 @@ const ImageThumb: React.FC<{ meta: FSMeta; size: number }> = ({ meta, size }) =>
   return <img src={src} alt={meta.name} style={{ width: size, height: size, objectFit: 'cover', borderRadius: 4, background: 'var(--win-surface-2)' }} />;
 };
 
-export const FileExplorer: React.FC<AppProps> = ({ initialPath }) => {
+export const FileExplorer: React.FC<AppProps> = ({ initialPath, windowId }) => {
+  const explorer = useRef<HTMLDivElement>(null);
   const initialExplorerPath = (initialPath as string) ?? '/Desktop';
   const [path, setPath] = useState<string>(initialExplorerPath);
   const [history, setHistory] = useState<string[]>([initialExplorerPath]);
@@ -347,7 +349,11 @@ export const FileExplorer: React.FC<AppProps> = ({ initialPath }) => {
 
   useEffect(() => {
     const handler = (event: KeyboardEvent) => {
-      if (renaming || inTrash || isComputer) return;
+      const target = event.target;
+      if (renaming || inTrash || isComputer || event.defaultPrevented || !window.getSelection()?.isCollapsed ||
+        !(target instanceof Element) || target.closest('input, textarea, select, [contenteditable]') ||
+        (!explorer.current?.contains(target) &&
+          (target !== document.body || useWindowStore.getState().activeWindowId !== windowId))) return;
       const item = selected ? items.find((candidate) => candidate.uuid === selected) : null;
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'c' && item) {
         event.preventDefault();
@@ -377,7 +383,7 @@ export const FileExplorer: React.FC<AppProps> = ({ initialPath }) => {
     };
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
-  }, [addNotification, inTrash, isComputer, items, path, pasteTo, renaming, selected]);
+  }, [addNotification, inTrash, isComputer, items, path, pasteTo, renaming, selected, windowId]);
 
   const handleDrop = useCallback(async (e: React.DragEvent) => {
     e.preventDefault(); setDragOver(false);
@@ -511,7 +517,7 @@ export const FileExplorer: React.FC<AppProps> = ({ initialPath }) => {
   };
 
   return (
-    <div className="pageos-explorer" style={{ display: 'flex', height: '100%' }}>
+    <div ref={explorer} className="pageos-explorer" style={{ display: 'flex', height: '100%' }}>
       <div className="pageos-explorer-sidebar" style={{
         width: 180, flexShrink: 0, borderRight: '1px solid var(--win-surface-stroke)',
         padding: '8px 4px', overflowY: 'auto',
@@ -642,15 +648,15 @@ export const FileExplorer: React.FC<AppProps> = ({ initialPath }) => {
                       background: dragOverFolder === item.uuid ? 'rgba(22,163,74,0.16)' : (selected === item.uuid ? 'rgba(0,120,212,0.18)' : 'transparent'),
                       border: dragOverFolder === item.uuid ? '1px dashed rgba(22,163,74,0.7)' : (selected === item.uuid ? '1px solid rgba(0,120,212,0.4)' : '1px solid transparent'),
                     }}>
-                    {isImage
-                      ? <ImageThumb meta={item} size={56} />
-                      : <FileIcon file={item} size={56} />}
+                    <div className="explorer-grid-icon">
+                      {isImage ? <ImageThumb meta={item} size={56} /> : <FileIcon file={item} size={56} />}
+                    </div>
                     {renaming === item.uuid ? (
                       <input autoFocus value={newName} onChange={e => setNewName(e.target.value)}
                         onBlur={() => commitRename(item.uuid)} onKeyDown={e => { if (e.key === 'Enter') commitRename(item.uuid); if (e.key === 'Escape') setRenaming(null); }}
                         style={{ width: 80, fontSize: 12, textAlign: 'center' }} />
                     ) : (
-                      <span style={{ fontSize: 11, textAlign: 'center', wordBreak: 'break-all', maxWidth: 80, lineHeight: 1.2 }}>{item.name}</span>
+                      <span className="explorer-grid-name" title={item.name}>{item.name}</span>
                     )}
                   </div>
                 );

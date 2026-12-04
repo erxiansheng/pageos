@@ -87,7 +87,7 @@
   border: 0;
   cursor: pointer;
 }
-.assistant-toolbar button:hover, .assistant-model-button:hover, .assistant-tool-list summary:hover { background: var(--win-surface-2); }
+.assistant-toolbar button:hover, .assistant-select-trigger:hover, .assistant-tool-list summary:hover { background: var(--win-surface-2); }
 .pageos-assistant button:disabled { opacity: .45; cursor: default; }
 .assistant-mark {
   flex: none;
@@ -141,7 +141,6 @@
 }
 .assistant-compose textarea:focus-visible { outline: none; }
 .assistant-compose-tools { display: flex; align-items: center; gap: 5px; }
-.assistant-compose .assistant-model-button { font-size: 12px; white-space: nowrap; cursor: pointer; }
 .assistant-compose .assistant-send {
   margin-left: auto;
   width: 34px;
@@ -198,16 +197,6 @@
   resize: none;
 }
 .assistant-compose-tools { flex-wrap: wrap; }
-.assistant-permission {
-  max-width: 100%;
-  padding: 4px 6px;
-  font-size: 12px;
-  border-radius: 7px;
-  color: var(--win-text);
-  background: var(--win-control-bg);
-  border: 1px solid var(--win-surface-stroke);
-}
-.assistant-permission:focus-visible { outline: 2px solid var(--win-accent); }
 .assistant-tool-list { position: static; }
 .assistant-tool-list > div {
   z-index: 2;
@@ -221,3 +210,92 @@
 }
 .assistant-tool-list ul { padding-inline-start: 19px; list-style: disc; margin: 4px 0; }
 .assistant-tool-list p { color: var(--win-text-secondary); font-size: 12px; }
+
+.assistant-messages { user-select: text; -webkit-user-select: text; }
+.assistant-bubble { position: relative; padding-inline-end: 32px; }
+.assistant-copy {
+  position: absolute;
+  inset-block-start: 4px;
+  inset-inline-end: 4px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 5px;
+  color: var(--win-text-secondary);
+  cursor: pointer;
+}
+.assistant-copy:hover { background: var(--win-surface); color: var(--win-text); }
+
+.assistant-select { min-width: 0; position: relative; }
+.assistant-select.above { position: static; }
+.assistant-select > .assistant-select-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+  min-height: 29px;
+  padding: 4px 7px;
+  border: 1px solid var(--win-surface-stroke);
+  border-radius: 7px;
+  background: var(--win-control-bg);
+  color: var(--win-text);
+  font-size: 12px;
+  cursor: pointer;
+}
+.assistant-select-trigger[aria-expanded="true"] { border-color: var(--win-accent); }
+.assistant-select-menu {
+  position: absolute;
+  z-index: 3;
+  inset-inline: 0;
+  top: calc(100% + 5px);
+  display: grid;
+  gap: 2px;
+  padding: 4px;
+  max-height: 32vh;
+  overflow: auto;
+  border: 1px solid var(--win-surface-stroke);
+  border-radius: 10px;
+  background: var(--win-control-bg);
+  box-shadow: 0 6px 18px #11284338;
+}
+.assistant-select.above .assistant-select-menu { top: auto; bottom: calc(100% + 5px); }
+.assistant-select-menu button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  text-align: start;
+  padding: 7px 9px;
+  border: 0;
+  border-radius: 6px;
+  color: var(--win-text);
+  cursor: pointer;
+}
+.assistant-compose .assistant-select-menu button { border: 0; }
+.assistant-select-menu button:hover, .assistant-select-menu button:focus-visible {
+  background: var(--win-surface-2);
+}
+.assistant-select-menu small {
+  display: block;
+  margin-top: 2px;
+  color: var(--win-text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.assistant-config { min-height: 0; color: var(--win-text); padding: 18px; overflow: auto; }
+.assistant-config h3 { font-size: 16px; }
+.assistant-config p { margin: 4px 0 14px; color: var(--win-text-secondary); }
+.assistant-config-fields { display: grid; gap: 12px; margin-bottom: 16px; }
+.assistant-config-fields input, .assistant-config-fields .assistant-select-trigger {
+  display: flex;
+  width: 100%;
+  min-height: 34px;
+  margin-top: 4px;
+  padding: 5px 9px;
+  border: 1px solid var(--win-surface-stroke);
+  border-radius: 7px;
+  background: var(--win-control-bg);
+  color: var(--win-text);
+}
