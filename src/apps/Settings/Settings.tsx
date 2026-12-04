@@ -1,3 +1,4 @@
+import { AIConfig } from '@/apps/AIChat/AIConfig';
 import React, { useState } from 'react';
 import type { AppProps } from '@/types/app.types';
 import { MAX_WINDOW_TRANSPARENCY, useSystemStore, windowTransparency, type SystemSettings } from '@/store/system.store';
@@ -56,7 +57,7 @@ function SettingsPanel({ initialSection }: { initialSection?: string }) {
       {/* Content */}
       <div style={{ flex: 1, overflowY: 'auto', padding: 24 }}>
         {section === 'appearance' && <AppearanceSection settings={settings} onSave={save} />}
-        {section === 'ai' && <AISection settings={settings} onSave={save} />}
+        {section === 'ai' && <AIConfig />}
         {section === 'network' && <NetworkSection settings={settings} onSave={save} />}
         {section === 'security' && <SecuritySection />}
         {section === 'about' && <AboutSection />}
@@ -169,53 +170,6 @@ const AppearanceSection: React.FC<{ settings: SystemSettings; onSave: (s: System
           </div>
         ))}
       </div>
-    </div>
-  );
-};
-
-/* ── AI Section ── */
-const AISection: React.FC<{ settings: SystemSettings; onSave: (s: SystemSettings) => void }> = ({ settings, onSave }) => {
-  const [form, setForm] = useState({ ...settings });
-  const update = <K extends keyof SystemSettings>(k: K, v: SystemSettings[K]) => setForm(f => ({ ...f, [k]: v }));
-
-  return (
-    <div>
-      <h2 style={{ marginBottom: 20, fontSize: 18, fontWeight: 600 }}>AI 设置</h2>
-
-      <label style={{ display: 'block', marginBottom: 4, fontSize: 13, fontWeight: 500 }}>AI 提供商</label>
-      <select value={form.aiProvider} onChange={e => update('aiProvider', e.target.value as SystemSettings['aiProvider'])}
-        style={{ display: 'block', width: '100%', marginBottom: 14, padding: '6px 10px', borderRadius: 4, border: '1px solid var(--win-surface-stroke)', background: 'var(--win-surface-2)', color: 'var(--win-text)', fontSize: 14 }}>
-        <option value="openai">OpenAI</option>
-        <option value="cloudflare">Cloudflare AI</option>
-        <option value="gemini">Google Gemini</option>
-        <option value="custom">自定义 (OpenAI 兼容)</option>
-      </select>
-
-      <label style={{ display: 'block', marginBottom: 4, fontSize: 13, fontWeight: 500 }}>API Key</label>
-      <input type="password" value={form.aiApiKey} onChange={e => update('aiApiKey', e.target.value)}
-        placeholder="sk-..." style={{ display: 'block', width: '100%', marginBottom: 14 }} />
-
-      <label style={{ display: 'block', marginBottom: 4, fontSize: 13, fontWeight: 500 }}>模型</label>
-      <input type="text" value={form.aiModel} onChange={e => update('aiModel', e.target.value)}
-        placeholder="gpt-4o-mini" style={{ display: 'block', width: '100%', marginBottom: 14 }} />
-
-      {form.aiProvider === 'cloudflare' && (
-        <>
-          <label style={{ display: 'block', marginBottom: 4, fontSize: 13, fontWeight: 500 }}>Account ID</label>
-          <input type="text" value={form.aiAccountId} onChange={e => update('aiAccountId', e.target.value)}
-            style={{ display: 'block', width: '100%', marginBottom: 14 }} />
-        </>
-      )}
-
-      {form.aiProvider === 'custom' && (
-        <>
-          <label style={{ display: 'block', marginBottom: 4, fontSize: 13, fontWeight: 500 }}>Base URL</label>
-          <input type="url" value={form.aiBaseUrl} onChange={e => update('aiBaseUrl', e.target.value)}
-            placeholder="https://api.example.com/v1" style={{ display: 'block', width: '100%', marginBottom: 14 }} />
-        </>
-      )}
-
-      <button className="btn-accent" onClick={() => onSave(form)}>保存 AI 设置</button>
     </div>
   );
 };

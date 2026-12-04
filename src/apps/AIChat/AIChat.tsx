@@ -2,25 +2,19 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AppWindow, ArrowUp, Check, Code2, Copy, PanelRightClose, Plus, Settings2, Sparkles, Square, Wrench } from 'lucide-react';
 import { useWindowStore } from '@/store/window.store';
 import type { AppProps } from '@/types/app.types';
-import { aiApi, type ChatMessage } from '@/api/ai.api';
-import { useAuthStore } from '@/store/auth.store';
+import { aiApi, apiConfigIssue, type ChatMessage } from '@/api/ai.api';
 import { useSystemStore } from '@/store/system.store';
 import { useOpenApp } from '@/hooks/useOpenApp';
 import { actionSchema, applyAssistantAction, assistantPrompt, codeRequest, describeAction, explicitAppActions, readActions, readGeneratedCode, requestUrlAction, visibleReply, wantsAppAction, type AssistantAction, type CodeAction } from './assistantActions';
 import { localChat, startLocalAssistant, type LocalAssistant } from './localAssistant';
 import { inlineSheet, parseSheet, sheetPrompt, sheetSchema, wantsSheet } from './sheetWorkflow';
+import { AIConfig } from './AIConfig';
 import { AssistantSelect } from './AssistantSelect';
 import { inlineMindMap, mindMapPrompt, mindMapSchema, parseMindMap, wantsMindMap } from './mindMapWorkflow';
 import './ai-chat.css';
 
 const CHAT_KEY = 'dasbos:assistant-chat';
 const PERMISSION_KEY = 'dasbos:assistant-execution';
-const providers = [
-  { value: 'openai', label: 'OpenAI' },
-  { value: 'cloudflare', label: 'Cloudflare AI' },
-  { value: 'gemini', label: 'Google Gemini' },
-  { value: 'custom', label: '自定义 (OpenAI 兼容)' },
-] as const;
 type Permission = 'confirm' | 'full';
 
 function savedChat(): ChatMessage[] {
@@ -71,7 +65,6 @@ function ChatBubble({ message }: { message: ChatMessage }) {
 
 export const AIChat: React.FC<AppProps> = ({ windowId }) => {
   const { settings, setSettings } = useSystemStore();
-  const { isAuthenticated, openLogin } = useAuthStore();
   const openApp = useOpenApp();
   const [messages, setMessages] = useState(savedChat);
   const [input, setInput] = useState('');
@@ -93,6 +86,7 @@ export const AIChat: React.FC<AppProps> = ({ windowId }) => {
   const engine = useRef<LocalAssistant>(null);
   const task = useRef<AbortController>(null);
   const local = settings.aiMode === 'local';
+  const apiReady = !apiConfigIssue(settings);
 
   useEffect(() => {
     try { localStorage.setItem(CHAT_KEY, JSON.stringify(messages.slice(-100))); } catch { /* browser storage unavailable */ }
@@ -227,9 +221,9 @@ export const AIChat: React.FC<AppProps> = ({ windowId }) => {
     try { inline = sheet ? inlineSheet(text) : mindMap ? inlineMindMap(text) : undefined; }
     catch (err) { setStatus(err instanceof Error ? err.message : '表格指令无效'); return; }
     const direct = sheet || mindMap ? [] : explicitAppActions(text);
-    if (!inline && !direct.length && !request && !incompleteCode && !local) {
-      if (!settings.aiApiKey || !settings.aiModel) { setShowConfig(true); return; }
-      if (!isAuthenticated) { openLogin(); return; }
+    if (!inline && !direct.length && !request && !incompleteCode && !local && !apiReady) {
+      setShowConfig(true);
+      return;
     }
     const updated: ChatMessage[] = [...messages, { role: 'user', content: text }];
     setMessages(updated);
@@ -321,13 +315,13 @@ export const AIChat: React.FC<AppProps> = ({ windowId }) => {
   const hide = () => useWindowStore.getState().minimizeWindow(windowId);
   const backendLabel = backend === 'GPU' ? 'WebGPU 加速' : backend;
   const modelLabel = local ? ('MiniCPM5‑1B' + (backendLabel ? ' · ' + backendLabel : ' · 待加载')) :
-    settings.aiApiKey ? settings.aiModel + ' · API' : '请选择模型';
+    apiReady ? settings.aiModel + ' · API' : '请选择模型';
   const modelDetail = local && backend === 'GPU' ? '通过浏览器 WebGPU 加速。集成显卡也可以提供 GPU 加速。' : modelLabel;
 
   function changeModel(mode: 'local' | 'api') {
     setStatus('');
     if (mode === 'api') {
-      if (settings.aiApiKey && settings.aiModel) setSettings({ aiMode: 'api' });
+      if (apiReady) setSettings({ aiMode: 'api' });
       else setShowConfig(true);
       return;
     }
@@ -421,7 +415,7 @@ export const AIChat: React.FC<AppProps> = ({ windowId }) => {
         <div className="assistant-compose-tools">
           <AssistantSelect label="模型" value={settings.aiMode} above disabled={busy} onSelect={changeModel} options={[
             { value: 'local', label: '本地模型', detail: 'MiniCPM5‑1B · 可离线使用' },
-            { value: 'api', label: 'API 模型', detail: settings.aiApiKey ? settings.aiModel : '配置提供商、模型和密钥' },
+            { value: 'api', label: 'API 模型', detail: apiReady ? settings.aiModel : '配置提供商、模型和密钥' },
           ]} />
           <AssistantSelect label="工具执行权限" value={permission} above disabled={busy} onSelect={changePermission} options={[
             { value: 'confirm', label: '执行前确认' },
@@ -441,44 +435,5 @@ export const AIChat: React.FC<AppProps> = ({ windowId }) => {
       </form>
       </>}
     </div>
-  );
-};
-
-const AIConfig: React.FC<{ onBack: () => void }> = ({ onBack }) => {
-  const { settings, setSettings, addNotification } = useSystemStore();
-  const [form, setForm] = useState({ ...settings });
-  const save = () => {
-    const { aiProvider, aiApiKey, aiModel, aiAccountId, aiBaseUrl } = form;
-    setSettings({ aiMode: 'api', aiProvider, aiApiKey: aiApiKey.trim(), aiModel: aiModel.trim(), aiAccountId: aiAccountId.trim(), aiBaseUrl: aiBaseUrl.trim() });
-    addNotification({ title: 'AI 设置已保存到本机', type: 'success' });
-    onBack();
-  };
-
-  return (
-    <form className="assistant-config" onSubmit={event => { event.preventDefault(); save(); }}>
-      <h3>API 模型设置</h3>
-      <p>使用 API 模型需要登录已部署的 大聪明OS 服务。</p>
-
-      <div className="assistant-config-fields">
-        <div>
-          <span>AI 提供商</span>
-          <AssistantSelect label="AI 提供商" value={form.aiProvider} options={providers}
-            onSelect={aiProvider => setForm(f => ({ ...f, aiProvider }))} />
-        </div>
-        <label>API Key<input type="password" required value={form.aiApiKey}
-          onChange={e => setForm(f => ({ ...f, aiApiKey: e.target.value }))} autoComplete="off" /></label>
-        <label>模型名称<input type="text" required value={form.aiModel}
-          onChange={e => setForm(f => ({ ...f, aiModel: e.target.value }))} placeholder="gpt-4o-mini" /></label>
-        {form.aiProvider === 'cloudflare' && <label>Cloudflare Account ID<input type="text" required value={form.aiAccountId}
-          onChange={e => setForm(f => ({ ...f, aiAccountId: e.target.value }))} /></label>}
-        {form.aiProvider === 'custom' && <label>Base URL<input type="url" required value={form.aiBaseUrl}
-          onChange={e => setForm(f => ({ ...f, aiBaseUrl: e.target.value }))} placeholder="https://api.example.com/v1" /></label>}
-      </div>
-
-      <div className="assistant-action-buttons">
-        <button className="btn-accent" type="submit" disabled={!form.aiApiKey.trim() || !form.aiModel.trim()}>保存并使用 API 模型</button>
-        <button type="button" onClick={onBack}>取消</button>
-      </div>
-    </form>
   );
 };

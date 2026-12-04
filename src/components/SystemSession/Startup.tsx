@@ -77,7 +77,7 @@ export function WelcomeGuide({ step, setStep, finish }: {
         {step === 2 && <dl className="welcome-facts">
           <div><dt>启动应用</dt><dd>从 Dock 或开始菜单打开应用，或按 Ctrl / ⌘ + K 搜索。</dd></div>
           <div><dt>整理文件</dt><dd>在文件管理器中导入、移动或下载文件。右键空白处可新建文件夹。</dd></div>
-          <div><dt>使用 AI 助手</dt><dd>点击桌面右侧的助手图标。下载内置模型后，可离线对话、创建表格和运行代码。</dd></div>
+          <div><dt>使用 AI 助手</dt><dd>点击桌面右侧的助手图标。下载本地模型后，可离线对话、创建表格和运行代码。API 模型无需登录，云端服务需要联网。</dd></div>
           <div><dt>外观和电源</dt><dd>在设置里切换桌面风格。在 大聪明OS 系统菜单或开始菜单可关机、重启或再次查看此向导。</dd></div>
         </dl>}
       </div>
