@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AppWindow, ArrowUp, Code2, PanelRightClose, Plus, Settings2, Sparkles, Square, Wrench } from 'lucide-react';
 import { useWindowStore } from '@/store/window.store';
 import type { AppProps } from '@/types/app.types';
@@ -12,6 +12,8 @@ import { inlineSheet, parseSheet, sheetPrompt, sheetSchema, wantsSheet } from '.
 import './ai-chat.css';
 
 const CHAT_KEY = 'pageos:assistant-chat';
+const PERMISSION_KEY = 'pageos:assistant-execution';
+type Permission = 'confirm' | 'full';
 
 function savedChat(): ChatMessage[] {
   try {
@@ -30,6 +32,11 @@ export const AIChat: React.FC<AppProps> = ({ windowId }) => {
   const openApp = useOpenApp();
   const [messages, setMessages] = useState(savedChat);
   const [input, setInput] = useState('');
+  const [permission, setPermission] = useState<Permission>(() => {
+    try { return sessionStorage.getItem(PERMISSION_KEY) === 'full' ? 'full' : 'confirm'; }
+    catch { return 'confirm'; }
+  });
+  const composer = useRef<HTMLTextAreaElement>(null);
   const [showConfig, setShowConfig] = useState(false);
   const [status, setStatus] = useState('');
   const [busy, setBusy] = useState(false);
@@ -52,6 +59,13 @@ export const AIChat: React.FC<AppProps> = ({ windowId }) => {
     task.current?.abort();
     void engine.current?.engine.exit().catch(() => {});
   }, []);
+
+  useLayoutEffect(() => {
+    const element = composer.current;
+    if (!element) return;
+    element.style.height = '0px';
+    element.style.height = element.scrollHeight + 'px';
+  }, [input, showConfig]);
 
   async function connect(signal: AbortSignal, forceCPU = false) {
     if (engine.current) return engine.current;
@@ -135,12 +149,12 @@ export const AIChat: React.FC<AppProps> = ({ windowId }) => {
     setActions([]);
     setSteps([]);
     if (inline) {
-      setActions([inline]);
-      setStatus('');
+      if (permission === 'full') await work(signal => perform([inline], signal));
+      else { setActions([inline]); setStatus(''); }
       return;
     }
     if (direct.length) {
-      if (direct.every(action => action.type === 'open' || action.type === 'focus')) {
+      if (permission === 'full' || direct.every(action => action.type === 'open' || action.type === 'focus')) {
         await work(signal => perform(direct, signal));
       } else {
         setActions(direct);
@@ -195,9 +209,13 @@ export const AIChat: React.FC<AppProps> = ({ windowId }) => {
         code ? '这次没有生成完整程序。请补充语言和预期输出后重试。' :
         plan ? '没有识别到对应的应用。可以用应用库中的名称重试。' :
         visibleReply(content) || '没有收到可显示的回复，请重试。';
-      setMessages([...updated, { role: 'assistant', content: reply }]);
-      setActions(pending);
-      setStatus('');
+      if (pending.length && permission === 'full') {
+        await perform(pending, signal);
+      } else {
+        setMessages([...updated, { role: 'assistant', content: reply }]);
+        setActions(pending);
+        setStatus('');
+      }
     });
   }
 
@@ -205,6 +223,12 @@ export const AIChat: React.FC<AppProps> = ({ windowId }) => {
     const pending = actions;
     setActions([]);
     void work(signal => perform(pending, signal));
+  }
+
+  function changePermission(next: Permission) {
+    setPermission(next);
+    try { sessionStorage.setItem(PERMISSION_KEY, next); } catch { /* still applies to this panel */ }
+    if (next === 'full' && actions.length) applyActions();
   }
 
   const hide = () => useWindowStore.getState().minimizeWindow(windowId);
@@ -280,7 +304,7 @@ export const AIChat: React.FC<AppProps> = ({ windowId }) => {
         <div ref={bottom} />
       </div>
       <form className="assistant-compose" onSubmit={event => { event.preventDefault(); void send(); }}>
-        <textarea aria-label="消息" placeholder="输入问题或应用指令…" value={input} onChange={event => setInput(event.target.value)}
+        <textarea ref={composer} aria-label="消息" placeholder="输入问题或应用指令…" value={input} onChange={event => setInput(event.target.value)}
           onKeyDown={event => {
             if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
               event.preventDefault();
@@ -294,9 +318,18 @@ export const AIChat: React.FC<AppProps> = ({ windowId }) => {
             setStatus('MiniCPM5‑1B 已连接，可以离线使用。');
           })}>{backend || local ? '内置模型' : '使用内置'}</button>
           <button type="button" className="assistant-model-button" disabled={busy} onClick={() => setShowConfig(true)}>第三方 API</button>
+          <select className="assistant-permission" aria-label="工具执行权限" disabled={busy} value={permission}
+            onChange={event => changePermission(event.target.value === 'full' ? 'full' : 'confirm')}>
+            <option value="confirm">执行前确认</option>
+            <option value="full">完全权限</option>
+          </select>
           <details className="assistant-tool-list">
             <summary aria-label="可用工具" title="可用工具"><Wrench size={15} /></summary>
-            <div>可用工具<br />打开及管理应用窗口<br />填写、校验并保存新工作簿<br />生成、保存并运行 Python / JavaScript</div>
+            <div>
+              <strong>可用工具</strong>
+              <ul><li>打开及管理应用窗口</li><li>填写、校验并保存新工作簿</li><li>生成、保存并运行 Python / JavaScript</li></ul>
+              <p>完全权限会自动执行已接入的 PageOS 工具。</p>
+            </div>
           </details>
           {busy ? <button className="assistant-send" type="button" aria-label="停止" onClick={() => task.current?.abort()}><Square size={16} /></button> :
             <button className="assistant-send" aria-label="发送" disabled={!input.trim()} type="submit"><ArrowUp size={19} /></button>}

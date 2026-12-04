@@ -1,3 +1,4 @@
+import { FileIcon } from '@/components/FileIcon/FileIcon';
 import { isCodeFile } from '@/lib/codeFiles';
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { useSystemStore } from '@/store/system.store';
@@ -320,16 +321,10 @@ function ShortcutIcon({ item }: { item: FSMeta }) {
 }
 
 function getIconFor(item: FSMeta): React.ReactNode {
-  if (item.type === 'directory') return appIcon('folder');
-  if (item.mimeType === 'application/x-pageos-shortcut' || item.name.endsWith('.lnk')) return <ShortcutIcon item={item} />;
-  if (item.mimeType === 'application/x-pageos-word' || /\.(docx?|wpsdoc)$/i.test(item.name)) return '\u{1F4DD}';
-  if (item.mimeType === 'application/x-pageos-excel' || /\.(xlsx?|wpsxls)$/i.test(item.name)) return '\u{1F4CA}';
-  if (item.mimeType.startsWith('image/')) return '\u{1F5BC}\uFE0F';
-  if (item.mimeType.startsWith('video/')) return '\u{1F3AC}';
-  if (item.mimeType.startsWith('audio/')) return '\u{1F3B5}';
-  if (isCodeFile(item.name)) return appRegistry.vscode.icon;
-  if (item.mimeType === 'text/plain') return '\u{1F4C4}';
-  return '\u{1F4CE}';
+  if (item.type === 'file' && (item.mimeType === 'application/x-pageos-shortcut' || item.name.endsWith('.lnk'))) {
+    return <ShortcutIcon item={item} />;
+  }
+  return <FileIcon file={item} />;
 }
 
 interface LaidOutIcon { icon: IconDescriptor; x: number; y: number; }

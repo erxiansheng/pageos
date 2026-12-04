@@ -63,3 +63,7 @@ OCR、音频标签、字幕编辑和正则图解继续使用 PageOS 功能图标
 | `tags.svg` | [Tag](https://github.com/microsoft/fluentui-system-icons/blob/a3de63245b4fa49c30e20d9838593a105affe774/assets/Tag/SVG/ic_fluent_tag_48_filled.svg) |
 | `terminal.svg` | PageOS 绘制 |
 | `wasm.svg` | [Text Number Format](https://github.com/microsoft/fluentui-system-icons/blob/a3de63245b4fa49c30e20d9838593a105affe774/assets/Text%20Number%20Format/SVG/ic_fluent_text_number_format_24_filled.svg) |
+
+### JetBrains 文件类型图标
+
+Python 使用 [PyCharm Python parser icons](https://github.com/JetBrains/intellij-community/tree/21b5fed815d04a1ccc8811287e017ec3dc068ae5/python/python-parser/resources/icons/com/jetbrains/python/parser/expui)。JavaScript、TypeScript、HTML、CSS、JSON、Markdown、Shell、XML、YAML 和通用文件图标来自 [IntelliJ Platform file type icons](https://github.com/JetBrains/intellij-community/tree/21b5fed815d04a1ccc8811287e017ec3dc068ae5/platform/icons/src/expui/fileTypes)。本地文件保留原始版权声明和可用的深色版本。 [Apache-2.0](licenses/jetbrains-file-icons.txt)

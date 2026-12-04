@@ -1,3 +1,5 @@
+import { FileIcon } from '@/components/FileIcon/FileIcon';
+import { appIcon } from '@/apps/registry';
 import { isCodeFile } from '@/lib/codeFiles';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import type { AppProps } from '@/types/app.types';
@@ -20,14 +22,14 @@ import {
 const COMPUTER_PATH = 'pageos://computer';
 
 const ROOT_DIRS = [
-  { path: COMPUTER_PATH, label: '我的电脑', icon: '💻' },
-  { path: '/Desktop', label: '桌面', icon: '🖥️' },
-  { path: '/Documents', label: '文档', icon: '📄' },
-  { path: '/Pictures', label: '图片', icon: '🖼️' },
-  { path: '/Music', label: '音乐', icon: '🎵' },
-  { path: '/Videos', label: '视频', icon: '🎬' },
-  { path: '/Downloads', label: '下载', icon: '📥' },
-  { path: '/Recycle Bin', label: '回收站', icon: '🗑️' },
+  { path: COMPUTER_PATH, label: '我的电脑', icon: 'my-computer' },
+  { path: '/Desktop', label: '桌面', icon: 'folder' },
+  { path: '/Documents', label: '文档', icon: 'folder' },
+  { path: '/Pictures', label: '图片', icon: 'folder' },
+  { path: '/Music', label: '音乐', icon: 'folder' },
+  { path: '/Videos', label: '视频', icon: 'folder' },
+  { path: '/Downloads', label: '下载', icon: 'folder' },
+  { path: '/Recycle Bin', label: '回收站', icon: 'recycle-bin' },
 ];
 
 const TRASH_PATH = '/Recycle Bin';
@@ -40,18 +42,6 @@ function formatBytes(bytes: number): string {
   let index = 0;
   while (value >= 1024 && index < units.length - 1) { value /= 1024; index++; }
   return `${value >= 10 || index === 0 ? value.toFixed(0) : value.toFixed(1)} ${units[index]}`;
-}
-
-function getMimeIcon(meta: FSMeta) {
-  if (meta.type === 'directory') return '📁';
-  const m = meta.mimeType;
-  if (m === 'application/x-pageos-word' || /\.(docx?|wpsdoc)$/i.test(meta.name)) return '📝';
-  if (m === 'application/x-pageos-excel' || /\.(xlsx?|xls|wpsxls|csv)$/i.test(meta.name)) return '📊';
-  if (m.startsWith('image/')) return '🖼️';
-  if (m.startsWith('video/')) return '🎬';
-  if (m.startsWith('audio/')) return '🎵';
-  if (m === 'text/plain') return '📄';
-  return '📎';
 }
 
 const EMPTY_DIRECTORY: FSMeta[] = [];
@@ -339,7 +329,7 @@ export const FileExplorer: React.FC<AppProps> = ({ initialPath }) => {
       return;
     }
     openMenu(e, [
-      { label: '新建文件夹', icon: '📁', onClick: async () => { await fsApi.create(path, '新建文件夹', 'directory'); refresh(); } },
+      { label: '新建文件夹', icon: appIcon('folder'), onClick: async () => { await fsApi.create(path, '新建文件夹', 'directory'); refresh(); } },
       { label: '新建文本文件', icon: '📄', onClick: async () => { await fsApi.create(path, '新建文本文档.txt', 'file', 'text/plain'); refresh(); } },
       { label: '粘贴', icon: '📋', disabled: !clipboard || !canPasteInto(path),
         onClick: () => pasteTo(path) },
@@ -479,7 +469,7 @@ export const FileExplorer: React.FC<AppProps> = ({ initialPath }) => {
           {ROOT_DIRS.filter((dir) => dir.path !== COMPUTER_PATH).map((dir) => (
             <button key={dir.path} onClick={() => navigate(dir.path)}
               style={{ display: 'flex', alignItems: 'center', gap: 10, border: '1px solid var(--win-surface-stroke)', borderRadius: 8, background: 'var(--win-control-bg)', padding: 12, cursor: 'pointer', textAlign: 'left', color: 'var(--win-text)' }}>
-              <span style={{ fontSize: 22 }}>{dir.icon}</span>
+              <span className="pageos-file-icon" style={{ width: 24, height: 24 }}>{appIcon(dir.icon)}</span>
               <span style={{ fontWeight: 600 }}>{dir.label}</span>
             </button>
           ))}
@@ -529,7 +519,7 @@ export const FileExplorer: React.FC<AppProps> = ({ initialPath }) => {
         {ROOT_DIRS.map(({ path: p, label, icon }) => (
           <button key={p} onClick={() => navigate(p)}
             className={`fe-side-btn${path === p ? ' active' : ''}`}>
-            <span>{icon}</span><span>{label}</span>
+            <span className="pageos-file-icon" style={{ width: 17, height: 17 }}>{appIcon(icon)}</span><span>{label}</span>
           </button>
         ))}
       </div>
@@ -614,12 +604,12 @@ export const FileExplorer: React.FC<AppProps> = ({ initialPath }) => {
           ) : !directory ? (
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: 100, opacity: 0.5 }}>加载中...</div>
           ) : items.length === 0 ? (
-            <div onContextMenu={handleBgRightClick} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: '100%', opacity: 0.4, gap: 8 }}>
-              <span style={{ fontSize: 40 }}>{inTrash ? '🗑️' : '📂'}</span>
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: '100%', opacity: 0.4, gap: 8 }}>
+              <span className="pageos-file-icon" style={{ width: 44, height: 44 }}>{appIcon(inTrash ? 'recycle-bin' : 'folder')}</span>
               <span style={{ fontSize: 13 }}>{inTrash ? '回收站为空' : '此文件夹为空'}</span>
             </div>
           ) : viewMode === 'grid' ? (
-            <div onContextMenu={handleBgRightClick} style={{ minHeight: '100%', display: 'grid', gridTemplateColumns: 'repeat(auto-fill, 90px)', alignContent: 'start', gap: 8 }}>
+            <div style={{ minHeight: '100%', display: 'grid', gridTemplateColumns: 'repeat(auto-fill, 90px)', alignContent: 'start', gap: 8 }}>
               {items.map(item => {
                 const isImage = item.type === 'file' && item.mimeType.startsWith('image/');
                 return (
@@ -654,7 +644,7 @@ export const FileExplorer: React.FC<AppProps> = ({ initialPath }) => {
                     }}>
                     {isImage
                       ? <ImageThumb meta={item} size={56} />
-                      : <span style={{ fontSize: 40 }}>{getMimeIcon(item)}</span>}
+                      : <FileIcon file={item} size={56} />}
                     {renaming === item.uuid ? (
                       <input autoFocus value={newName} onChange={e => setNewName(e.target.value)}
                         onBlur={() => commitRename(item.uuid)} onKeyDown={e => { if (e.key === 'Enter') commitRename(item.uuid); if (e.key === 'Escape') setRenaming(null); }}
@@ -667,7 +657,7 @@ export const FileExplorer: React.FC<AppProps> = ({ initialPath }) => {
               })}
             </div>
           ) : (
-            <div onContextMenu={handleBgRightClick} style={{ minHeight: '100%' }}>
+            <div style={{ minHeight: '100%' }}>
             <table style={{ width: '100%', fontSize: 12, borderCollapse: 'collapse' }}>
               <thead><tr style={{ borderBottom: '1px solid var(--win-surface-stroke)', textAlign: 'left', color: 'var(--win-text-secondary)' }}>
                 <th style={{ padding: 6 }}>名称</th><th style={{ padding: 6 }}>大小</th><th style={{ padding: 6 }}>修改时间</th>
@@ -701,7 +691,7 @@ export const FileExplorer: React.FC<AppProps> = ({ initialPath }) => {
                       onContextMenu={(e) => handleItemRightClick(e, item)}
                       style={{ background: dragOverFolder === item.uuid ? 'rgba(22,163,74,0.14)' : (selected === item.uuid ? 'rgba(0,120,212,0.12)' : 'transparent'), cursor: 'pointer', outline: dragOverFolder === item.uuid ? '1px dashed rgba(22,163,74,0.6)' : undefined }}>
                       <td style={{ padding: 6, display: 'flex', alignItems: 'center', gap: 8 }}>
-                        {isImage ? <ImageThumb meta={item} size={24} /> : <span>{getMimeIcon(item)}</span>}
+                        {isImage ? <ImageThumb meta={item} size={24} /> : <FileIcon file={item} size={24} />}
                         <span>{item.name}</span>
                       </td>
                       <td style={{ padding: 6 }}>{item.type === 'file' ? `${(item.size / 1024).toFixed(1)} KB` : '—'}</td>

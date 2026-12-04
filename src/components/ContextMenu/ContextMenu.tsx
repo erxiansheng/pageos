@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { ContextMenuItem } from '@/hooks/useContextMenu';
 
 interface Props {
@@ -9,10 +10,28 @@ interface Props {
 }
 
 export const ContextMenu: React.FC<Props> = ({ x, y, items, onClose }) => {
-  return (
+  const menuRef = useRef<HTMLDivElement>(null);
+  const [position, setPosition] = useState({ left: x, top: y });
+  useLayoutEffect(() => {
+    function place() {
+      const rect = menuRef.current?.getBoundingClientRect();
+      if (!rect) return;
+      const width = document.documentElement.clientWidth, height = document.documentElement.clientHeight;
+      setPosition({
+        left: Math.max(4, x + rect.width + 4 <= width ? x : Math.min(width - rect.width - 4, x - rect.width - 8)),
+        top: Math.max(4, Math.min(y, height - rect.height - 4)),
+      });
+    }
+    place();
+    window.addEventListener('resize', place);
+    return () => window.removeEventListener('resize', place);
+  }, [x, y, items]);
+
+  return createPortal(
     <div
+      ref={menuRef}
       className="context-menu"
-      style={{ position: 'fixed', left: x, top: y }}
+      style={{ position: 'fixed', ...position }}
       onMouseDown={(e) => e.stopPropagation()}
     >
       {items.map((item, i) => {
@@ -37,6 +56,6 @@ export const ContextMenu: React.FC<Props> = ({ x, y, items, onClose }) => {
           </button>
         );
       })}
-    </div>
+    </div>, document.body,
   );
 };

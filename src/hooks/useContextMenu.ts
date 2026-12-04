@@ -20,10 +20,9 @@ export function useContextMenu() {
   const open = useCallback((e: React.MouseEvent, items: ContextMenuItem[], placement: 'pointer' | 'below' = 'pointer') => {
     e.preventDefault();
     e.stopPropagation();
-    // adjust position so menu doesn't go off-screen
     const anchor = e.currentTarget.getBoundingClientRect();
-    const x = Math.max(4, Math.min(placement === 'below' ? anchor.left : e.clientX, window.innerWidth - 200));
-    const y = placement === 'below' ? anchor.bottom + 5 : Math.max(4, Math.min(e.clientY, window.innerHeight - 48 - items.length * 32));
+    const x = placement === 'below' ? anchor.left : e.clientX + 4;
+    const y = placement === 'below' ? anchor.bottom + 5 : e.clientY + 4;
     setMenu({ x, y, items });
   }, []);
 
