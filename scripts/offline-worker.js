@@ -11,7 +11,7 @@ self.addEventListener('install', event => event.waitUntil((async () => {
 
 self.addEventListener('activate', event => event.waitUntil((async () => {
   for (const key of await caches.keys()) {
-    if (key.startsWith('pageos-static-') && key !== cacheName) await caches.delete(key);
+    if ((key.startsWith('dasbos-static-') || key.startsWith('pageos-static-')) && key !== cacheName) await caches.delete(key);
   }
   await self.clients.claim();
 })()));
@@ -82,7 +82,7 @@ self.addEventListener('fetch', event => {
 self.addEventListener('message', event => {
   const { type, prefixes, route } = event.data ?? {};
   const port = event.ports[0];
-  if (type !== 'pageos:cache-tool' || !port || !Array.isArray(prefixes) ||
+  if (type !== 'dasbos:cache-tool' || !port || !Array.isArray(prefixes) ||
     !prefixes.length || prefixes.some(path => typeof path !== 'string' || path === '/')) return;
   event.waitUntil((async () => {
     const selected = path => {

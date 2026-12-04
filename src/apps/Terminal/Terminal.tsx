@@ -8,7 +8,7 @@ interface TermLine {
 }
 
 const BANNER = [
-  'PageOS Terminal v2.0',
+  '大聪明OS Terminal v2.0',
   '输入 "help" 查看命令列表，"ssh" 进行远程连接。',
   '',
 ];
@@ -136,10 +136,10 @@ export const Terminal: React.FC<AppProps> = (_props) => {
         case 'pwd': out(cwd); break;
         case 'echo': out(args.join(' ')); break;
         case 'date': out(new Date().toString()); break;
-        case 'whoami': out('pageos-user'); break;
+        case 'whoami': out('dasbos-user'); break;
         case 'env': {
           const ua = navigator.userAgent;
-          out(`PWD=${cwd}`); out(`USER=pageos-user`); out(`SHELL=/bin/pageos-sh`);
+          out(`PWD=${cwd}`); out(`USER=dasbos-user`); out(`SHELL=/bin/dasbos-sh`);
           out(`UA=${ua}`); break;
         }
         case 'history': history.slice().reverse().forEach((h, i) => out(`${i + 1}  ${h}`)); break;

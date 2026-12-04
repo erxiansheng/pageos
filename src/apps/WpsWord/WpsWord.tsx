@@ -40,7 +40,7 @@ function isDocx(name?: string, mimeType?: string, content?: string): boolean {
 }
 
 function mimeForName(name: string): string {
-  return /\.wpsdoc$/i.test(name) ? 'application/x-pageos-word' : DOCX_MIME;
+  return /\.wpsdoc$/i.test(name) ? 'application/x-dasbos-word' : DOCX_MIME;
 }
 
 function ensureWordExtension(name: string): string {

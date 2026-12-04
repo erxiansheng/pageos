@@ -6,14 +6,15 @@ import { aiApi, type ChatMessage } from '@/api/ai.api';
 import { useAuthStore } from '@/store/auth.store';
 import { useSystemStore } from '@/store/system.store';
 import { useOpenApp } from '@/hooks/useOpenApp';
-import { actionSchema, applyAssistantAction, assistantPrompt, codeRequest, describeAction, explicitAppActions, readActions, readGeneratedCode, requestUrlAction, visibleReply, wantsAppAction, type AssistantAction } from './assistantActions';
+import { actionSchema, applyAssistantAction, assistantPrompt, codeRequest, describeAction, explicitAppActions, readActions, readGeneratedCode, requestUrlAction, visibleReply, wantsAppAction, type AssistantAction, type CodeAction } from './assistantActions';
 import { localChat, startLocalAssistant, type LocalAssistant } from './localAssistant';
 import { inlineSheet, parseSheet, sheetPrompt, sheetSchema, wantsSheet } from './sheetWorkflow';
 import { AssistantSelect } from './AssistantSelect';
+import { inlineMindMap, mindMapPrompt, mindMapSchema, parseMindMap, wantsMindMap } from './mindMapWorkflow';
 import './ai-chat.css';
 
-const CHAT_KEY = 'pageos:assistant-chat';
-const PERMISSION_KEY = 'pageos:assistant-execution';
+const CHAT_KEY = 'dasbos:assistant-chat';
+const PERMISSION_KEY = 'dasbos:assistant-execution';
 const providers = [
   { value: 'openai', label: 'OpenAI' },
   { value: 'cloudflare', label: 'Cloudflare AI' },
@@ -140,7 +141,44 @@ export const AIChat: React.FC<AppProps> = ({ windowId }) => {
     }
   }
 
-  async function perform(pending: AssistantAction[], signal: AbortSignal) {
+  async function generate(context: ChatMessage[], signal: AbortSignal, format?: 'code' | object) {
+    async function collect(session?: LocalAssistant) {
+      const stream = session ? localChat(session, context, signal, format) : aiApi.chatStream(context, settings, signal);
+      setStatus(format ? '正在准备工具操作…' : '正在生成回复…');
+      let answer = '';
+      for await (const piece of stream) {
+        answer += piece;
+        if (!format && !/^[{[<]/.test(answer.trimStart())) setStreaming(visibleReply(answer));
+      }
+      signal.throwIfAborted();
+      return answer.replace(/<think>[\s\S]*?<\/think>/g, '').trim();
+    }
+    if (!local) return collect();
+    const session = await connect(signal);
+    try { return await collect(session); }
+    catch (error) {
+      if (session.backend !== 'GPU' || signal.aborted) throw error;
+      await session.engine.exit().catch(() => {});
+      engine.current = null;
+      setStreaming('');
+      return collect(await connect(signal, true));
+    }
+  }
+
+  async function repairCode(action: CodeAction, error: string, signal: AbortSignal, request: string, attempt: number) {
+    const diagnostic = error.split('\n').filter(Boolean).slice(-5).join('\n');
+    const language = action.name.toLowerCase().endsWith('.py') ? 'Python' : 'JavaScript';
+    const answer = await generate([
+      { role: 'system', content: `修复这段程序。You fix executable ${language}. Return only a JSON object whose only field is "code". The code must contain only executable source: no Markdown, comments, docstrings, or explanations. Preserve the requested algorithm and output.` },
+      { role: 'user', content: `要求：${request.slice(0, 500)}\n报错：\n${diagnostic}\n${attempt === 1 ?
+        '修复此程序的语法和报错：\n' + action.code.slice(0, 4000) :
+        '请按要求重新从头写一个短小的完整程序，避免重复上一版报错。'}` },
+    ], signal, 'code');
+    const corrected = readGeneratedCode(answer);
+    return corrected && corrected.length <= 24_000 ? corrected : undefined;
+  }
+
+  async function perform(pending: AssistantAction[], signal: AbortSignal, request?: string) {
     const results: string[] = [];
     for (const action of pending) {
       const actionId = ++sequence.current;
@@ -155,12 +193,14 @@ export const AIChat: React.FC<AppProps> = ({ windowId }) => {
       try {
         if (action.type === 'code' && action.run) setStatus('等待代码工作台返回执行结果…');
         if (action.type !== 'sheet') report(describeAction(action), 'running');
-        const result = await applyAssistantAction(action, openApp, signal, report);
+        const result = await applyAssistantAction(action, openApp, signal, report, (code, error, signal, attempt) =>
+          repairCode(code, error, signal, request ?? messages.findLast(message => message.role === 'user')?.content ?? '', attempt));
         if (action.type !== 'sheet') report(describeAction(action), typeof result === 'string' || result.ok ? 'done' : 'error',
           typeof result === 'string' ? result : result.output.slice(0, 240));
         if (typeof result === 'string') results.push(action.type === 'sheet' ? '✓ 已保存到文档 / ' + result :
+          action.type === 'mindmap' ? '✓ 思维导图已保存到本机 · ' + result :
           action.type === 'request-url' ? '✓ 请求地址已更新，可在接口调试里手动发送。\n' + result : '✓ ' + describeAction(action));
-        else results.push((result.ok ? '✓ 已运行' : '运行失败') + ' · ' + describeAction(action).replace(/^创建并运行 /, '') +
+        else results.push((result.ok ? '✓ 已运行' : '运行失败') + ' · ' + result.fileName +
           '\n' + (result.output || '运行完成，暂无输出。'));
       } catch (err) {
         if (action.type !== 'sheet') report(describeAction(action), 'error', err instanceof Error ? err.message : '操作失败');
@@ -176,16 +216,17 @@ export const AIChat: React.FC<AppProps> = ({ windowId }) => {
     const text = value.trim();
     if (!text || busy || task.current) return;
     const request = requestUrlAction(text);
-    const sheet = !request && wantsSheet(text);
+    const mindMap = !request && wantsMindMap(text);
+    const sheet = !request && !mindMap && wantsSheet(text);
     const incompleteCode = /^(?:请(?:帮我)?|帮我)?\s*(?:用\s*)?(?:python|javascript|js)\s*(?:写|编写|生成)(?:个|一段)?(?:代码|脚本|程序)?[。！!]?$/i.test(text);
     if (sheet && /(?:当前|现有|这张|原有).{0,6}(?:表格|工作簿|工作表)|打开.{0,30}\.xlsx/iu.test(text)) {
       setStatus('当前表格工具可新建并填写工作簿。请选择新建工作簿，以免修改已有文件。');
       return;
     }
     let inline;
-    try { inline = sheet ? inlineSheet(text) : undefined; }
+    try { inline = sheet ? inlineSheet(text) : mindMap ? inlineMindMap(text) : undefined; }
     catch (err) { setStatus(err instanceof Error ? err.message : '表格指令无效'); return; }
-    const direct = sheet ? [] : explicitAppActions(text);
+    const direct = sheet || mindMap ? [] : explicitAppActions(text);
     if (!inline && !direct.length && !request && !incompleteCode && !local) {
       if (!settings.aiApiKey || !settings.aiModel) { setShowConfig(true); return; }
       if (!isAuthenticated) { openLogin(); return; }
@@ -221,55 +262,42 @@ export const AIChat: React.FC<AppProps> = ({ windowId }) => {
       return;
     }
 
-    const code = !sheet && codeRequest(text);
-    const plan = !sheet && !code && wantsAppAction(text);
+    const code = !sheet && !mindMap && codeRequest(text);
+    const plan = !sheet && !mindMap && !code && wantsAppAction(text);
     await work(async signal => {
       const context: ChatMessage[] = sheet ? [
         { role: 'system', content: sheetPrompt }, { role: 'user', content: text },
+      ] : mindMap ? [
+        { role: 'system', content: mindMapPrompt }, { role: 'user', content: text },
       ] : code ? [
-        { role: 'system', content: `你编写可直接运行的${code.name.toLowerCase().endsWith('.py') ? ' Python ' : ' JavaScript '}程序。根据用户要求输出 JSON 对象，唯一字段 code 保存完整程序字符串。code 只包含程序源代码，不能包含文件名、Markdown、标签或解释。` },
-        { role: 'user', content: text.replace(/(?:文件名(?:叫|为|是)?|命名为|保存为|named|filename)\s*[^\s，。！？,;]+/gi, '') },
+        { role: 'system', content: `你编写可直接运行的${code.name.toLowerCase().endsWith('.py') ? ' Python ' : ' JavaScript '}程序。输出仅含 code 字段的 JSON 对象。The code field must contain only executable source. No Markdown fences, file names, comments, docstrings, explanations or other prose. When the user asks for output, include top-level runnable example input and print the result. A function definition by itself is incomplete.` },
+        { role: 'user', content: text.replace(/^(?:请\s*)?(?:打开|启动)\s*(?:代码工作台|代码编辑器|VS\s*Code)[，,。\s]*/i, '').replace(/(?:文件名(?:叫|为|是)?|命名为|保存为|named|filename)\s*[^\s，。！？,;]+/gi, '') },
       ] : [{ role: 'system', content: assistantPrompt(plan) },
         ...(plan ? [updated.at(-1)!] : updated.slice(local ? -4 : -30).map(message =>
           local ? { ...message, content: message.content.slice(0, 950) } : message))];
 
-      async function generate(session?: LocalAssistant) {
-        const format = sheet ? sheetSchema : code ? 'code' : plan ? actionSchema : undefined;
-        const stream = session ? localChat(session, context, signal, format) : aiApi.chatStream(context, settings, signal);
-        setStatus(sheet || code || plan ? '正在准备工具操作…' : '正在生成回复…');
-        let answer = '';
-        for await (const piece of stream) {
-          answer += piece;
-          if (!format && !/^[{[<]/.test(answer.trimStart())) setStreaming(visibleReply(answer));
+      const format = sheet ? sheetSchema : mindMap ? mindMapSchema : code ? 'code' : plan ? actionSchema : undefined;
+      const content = await generate(context, signal, format);
+      let mapPlan;
+      if (mindMap) {
+        try { mapPlan = parseMindMap(content); }
+        catch {
+          setStatus('正在补齐导图主题和分支…');
+          mapPlan = parseMindMap(await generate([
+            ...context,
+            { role: 'user', content: '请重新输出完整的 JSON，保留我的主题，至少写出两个不同的一级分支。' },
+          ], signal, mindMapSchema));
         }
-        signal.throwIfAborted();
-        return answer;
       }
-
-      let answer: string;
-      if (local) {
-        const session = await connect(signal);
-        try { answer = await generate(session); }
-        catch (err) {
-          if (session.backend !== 'GPU' || signal.aborted) throw err;
-          await session.engine.exit().catch(() => {});
-          engine.current = null;
-          setStreaming('');
-          answer = await generate(await connect(signal, true));
-        }
-      } else {
-        answer = await generate();
-      }
-      const content = answer.replace(/<think>[\s\S]*?<\/think>/g, '').trim();
       const program = code && readGeneratedCode(content);
-      const pending: AssistantAction[] = sheet ? [parseSheet(content)] : code && program && program.length <= 24_000 ? [{ ...code, code: program }] :
+      const pending: AssistantAction[] = sheet ? [parseSheet(content)] : mapPlan ? [mapPlan] : code && program && program.length <= 24_000 ? [{ ...code, code: program }] :
         plan ? readActions(content) : [];
       const reply = pending.length ? (code ? '代码已生成。检查后可以在代码工作台运行。' : '请确认要执行的应用操作。') :
         code ? '这次没有生成完整程序。请补充语言和预期输出后重试。' :
         plan ? '没有识别到对应的应用。可以用应用库中的名称重试。' :
         visibleReply(content) || '没有收到可显示的回复，请重试。';
       if (pending.length && permission === 'full') {
-        await perform(pending, signal);
+        await perform(pending, signal, text);
       } else {
         setMessages([...updated, { role: 'assistant', content: reply }]);
         setActions(pending);
@@ -317,10 +345,10 @@ export const AIChat: React.FC<AppProps> = ({ windowId }) => {
   ];
 
   return (
-    <div className="pageos-assistant">
+    <div className="dasbos-assistant">
       <header className="assistant-toolbar">
         <span className="assistant-mark"><Sparkles size={17} /></span>
-        <div className="assistant-title"><strong>PageOS 助手</strong><small title={modelDetail}>{modelLabel}</small></div>
+        <div className="assistant-title"><strong>大聪明OS 助手</strong><small title={modelDetail}>{modelLabel}</small></div>
         <button type="button" aria-label="新对话" title="新对话" disabled={busy || !messages.length} onClick={() => {
           setMessages([]); setActions([]); setSteps([]); setStatus(''); setInput(''); setShowConfig(false);
         }}><Plus size={18} /></button>
@@ -337,7 +365,7 @@ export const AIChat: React.FC<AppProps> = ({ windowId }) => {
       <div className="assistant-messages" role="log">
         {!messages.length && <div className="assistant-intro">
           <span className="assistant-mark assistant-hero-mark"><Sparkles size={30} /></span>
-          <h2>今天想在 PageOS 做什么？</h2>
+          <h2>今天想在 大聪明OS 做什么？</h2>
           <p>打开应用、编写代码，或者问我一个问题。</p>
           <div className="assistant-suggestions">
             {tools.map(({ icon: Icon, label }) => <button key={label} type="button" disabled={busy}
@@ -356,6 +384,9 @@ export const AIChat: React.FC<AppProps> = ({ windowId }) => {
           {actions.map((action, index) => <div key={index}>
             <strong>{describeAction(action)}</strong>
             {action.type === 'request-url' && <div>{action.url}</div>}
+            {action.type === 'mindmap' && <ul className="assistant-map-preview">
+              {action.branches.map(branch => <li key={branch.title}>{branch.title}{branch.children.length ? ' · ' + branch.children.join('、') : ''}</li>)}
+            </ul>}
             {action.type === 'sheet' && <ul className="assistant-sheet-preview">
               {action.cells.map(edit => <li key={edit.cell}><label>
                 <b>{edit.cell}</b><input aria-label={edit.cell} value={edit.value} maxLength={500} onChange={event => {
@@ -400,8 +431,8 @@ export const AIChat: React.FC<AppProps> = ({ windowId }) => {
             <summary aria-label="可用工具" title="可用工具"><Wrench size={15} /></summary>
             <div>
               <strong>可用工具</strong>
-              <ul><li>打开及管理应用窗口</li><li>修改接口调试当前 HTTP 请求的地址</li><li>填写、校验并保存新工作簿</li><li>生成、保存并运行 Python / JavaScript</li></ul>
-              <p>完全权限会自动执行已接入的 PageOS 工具。</p>
+              <ul><li>打开及管理应用窗口</li><li>生成、绘制并保存思维导图</li><li>修改接口调试当前 HTTP 请求的地址</li><li>填写、校验并保存新工作簿</li><li>生成、运行并自动修复 Python / JavaScript</li></ul>
+              <p>完全权限会自动执行已接入的 大聪明OS 工具。</p>
             </div>
           </details>
           {busy ? <button className="assistant-send" type="button" aria-label="停止" onClick={() => task.current?.abort()}><Square size={16} /></button> :
@@ -426,7 +457,7 @@ const AIConfig: React.FC<{ onBack: () => void }> = ({ onBack }) => {
   return (
     <form className="assistant-config" onSubmit={event => { event.preventDefault(); save(); }}>
       <h3>API 模型设置</h3>
-      <p>使用 API 模型需要登录已部署的 PageOS 服务。</p>
+      <p>使用 API 模型需要登录已部署的 大聪明OS 服务。</p>
 
       <div className="assistant-config-fields">
         <div>

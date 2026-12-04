@@ -9,19 +9,19 @@ import { getLastEditAt } from "../output/upstream-office/lib/unsaved-guard";
 import { getActiveDocumentId } from "../output/upstream-office/lib/history/autosave";
 
 const params = new URLSearchParams(location.search);
-const inPageOS = params.get('pageos') === '1' && window.parent !== window;
-const notifyPageOS = (message: object) => {
-  if (inPageOS) window.parent.postMessage(message, location.origin);
+const in大聪明OS = params.get('dasbos') === '1' && window.parent !== window;
+const notify大聪明OS = (message: object) => {
+  if (in大聪明OS) window.parent.postMessage(message, location.origin);
 };
-const pageosFile = inPageOS && params.has('pageosFile') ? new Promise<File>(resolve => {
+const dasbosFile = in大聪明OS && params.has('dasbosFile') ? new Promise<File>(resolve => {
   const receive = (event: MessageEvent) => {
     if (event.origin !== location.origin || event.source !== window.parent ||
-      event.data?.type !== 'pageos:office-open' || !(event.data.file instanceof File)) return;
+      event.data?.type !== 'dasbos:office-open' || !(event.data.file instanceof File)) return;
     window.removeEventListener('message', receive);
     resolve(event.data.file);
   };
   window.addEventListener('message', receive);
-  notifyPageOS({ type: 'pageos:office-load' });
+  notify大聪明OS({ type: 'dasbos:office-load' });
 }) : null;
 window.dasbBeforeLanguageChange=async()=>{const deadline=Date.now()+45000;while(busy){if(Date.now()>deadline)throw Error('Save is still running');await new Promise(resolve=>setTimeout(resolve,100));}await cache();if(failedEdit>=0)throw Error('Save failed');};
 window.addEventListener('dasb:language',()=>location.reload());
@@ -35,7 +35,7 @@ let busy = false, restoring = false, lastEdit = -1, failedEdit = -1, ready = fal
 const channel = new BroadcastChannel("dasb-documents");
 const pill = document.createElement("button");
 pill.dataset.dasbUi='';
-pill.textContent = inPageOS ? "保存到本机" : "返回办公站";
+pill.textContent = in大聪明OS ? "保存到本机" : "返回办公站";
 pill.title = "保存到本机并返回办公站";
 pill.style.cssText = "position:fixed;right:12px;bottom:8px;z-index:100000;border:1px solid #d5dee9;border-radius:6px;background:#fff;color:#334155;font:12px system-ui;padding:5px 10px;cursor:pointer";
 document.body.append(pill);
@@ -71,10 +71,10 @@ async function cache(explicit = false) {
     url.searchParams.delete("new");
     history.replaceState(null, "", url);
     channel.postMessage(record.id);
-    notifyPageOS({ type: 'pageos:office-save', documentId: nativeId, file, explicit });
+    notify大聪明OS({ type: 'dasbos:office-save', documentId: nativeId, file, explicit });
     lastEdit = edit;
     failedEdit = -1;
-    pill.textContent = inPageOS ? "已存本机" : "已存本机 · 返回办公站";
+    pill.textContent = in大聪明OS ? "已存本机" : "已存本机 · 返回办公站";
     return file;
   } catch (error) {
     failedEdit = edit;
@@ -83,10 +83,10 @@ async function cache(explicit = false) {
     throw error;
   } finally { busy = false; }
 }
-pill.onclick = async () => { try { await cache(); if (!busy && !inPageOS) location.href = "/"; } catch {} };
+pill.onclick = async () => { try { await cache(); if (!busy && !in大聪明OS) location.href = "/"; } catch {} };
 const loading = (async () => {
-  if (pageosFile) {
-    const file = await pageosFile;
+  if (dasbosFile) {
+    const file = await dasbosFile;
     restoring = true;
     try { await openLocalFile(file); nativeId = getActiveDocumentId(); }
     finally { restoring = false; }
@@ -108,19 +108,19 @@ const loading = (async () => {
 })();
 window.addEventListener("document:content-ready", () => {
   ready = true;
-  notifyPageOS({ type: 'pageos:office-ready' });
+  notify大聪明OS({ type: 'dasbos:office-ready' });
   window.dispatchEvent(new Event('dasb:opening-ready'));
   document.body.dataset.ready = "true";
   void loading.then(() => cache()).catch(() => {});
 });
-if (inPageOS) window.addEventListener('message', event => {
-  if (event.origin !== location.origin || event.source !== window.parent || event.data?.type !== 'pageos:office-export') return;
+if (in大聪明OS) window.addEventListener('message', event => {
+  if (event.origin !== location.origin || event.source !== window.parent || event.data?.type !== 'dasbos:office-export') return;
   void (async () => {
     const deadline = Date.now() + 45_000;
     while (busy && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 150));
     if (busy || !ready || restoring) throw new Error('Office is not ready');
     await cache(true);
-  })().catch(() => notifyPageOS({ type: 'pageos:office-error' }));
+  })().catch(() => notify大聪明OS({ type: 'dasbos:office-error' }));
 });
 type NativeRange = {
   getValue(): string;
@@ -132,8 +132,8 @@ type NativeSheet = { getRange3(r1: number, c1: number, r2: number, c2: number): 
 
 let assistantBusy = false;
 let assistantSheet: NativeSheet | undefined;
-if (inPageOS && params.get('dasbKind') === 'sheet') window.addEventListener('message', event => {
-  if (event.origin !== location.origin || event.source !== window.parent || event.data?.type !== 'pageos:sheet-tool') return;
+if (in大聪明OS && params.get('dasbKind') === 'sheet') window.addEventListener('message', event => {
+  if (event.origin !== location.origin || event.source !== window.parent || event.data?.type !== 'dasbos:sheet-tool') return;
   const port = event.ports[0];
   if (!port) return;
   const controller = new AbortController();

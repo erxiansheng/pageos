@@ -227,7 +227,7 @@ export const WindowFrame: React.FC<Props> = ({ window: win, children, bounds }) 
 
       <div
         ref={frame}
-        className={`pageos-window-frame${mac ? ' mac-window-frame' : ''}${isMaximized ? ' maximized' : ''}`}
+        className={`dasbos-window-frame${mac ? ' mac-window-frame' : ''}${isMaximized ? ' maximized' : ''}`}
         data-active={mac ? active : undefined}
         style={{
           '--window-opacity': `${100 - transparency}%`,
@@ -262,7 +262,7 @@ export const WindowFrame: React.FC<Props> = ({ window: win, children, bounds }) 
 
         {/* Content area */}
         <div
-          className="pageos-window-content"
+          className="dasbos-window-content"
           style={{
             flex: 1,
             overflow: 'hidden',

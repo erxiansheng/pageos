@@ -1,3 +1,4 @@
+// Keep the existing IndexedDB so upgrading preserves local files.
 import type { FSMeta } from '@/types/fs.types';
 
 export interface FileRecord {
@@ -27,7 +28,7 @@ function openDatabase() {
       meta.createIndex('parent', 'meta.parent');
       request.result.createObjectStore('content');
       for (const name of ROOTS) {
-        const uuid = `pageos-root:${name}`;
+        const uuid = `dasbos-root:${name}`;
         meta.put({ meta: { uuid, name, type: 'directory', parent: '/', size: 0, mimeType: 'inode/directory', createdAt: 0, modifiedAt: 0 }, revision: '', system: true } satisfies LocalRecord);
       }
     };

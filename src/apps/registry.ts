@@ -15,7 +15,7 @@ function AppIcon({ id }: { id: string }) {
   width: 28,
   height: 28,
   alt: '',
-  className: 'pageos-app-logo',
+  className: 'dasbos-app-logo',
   draggable: false,
   });
 }
@@ -130,7 +130,7 @@ export const appRegistry: Record<string, AppDefinition> = {
     searchTerms: 'word wps docx onlyoffice',
     defaultWidth: 980,
     defaultHeight: 680,
-    fileAssociations: ['application/x-pageos-word', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', '.wpsdoc', '.doc', '.docx'],
+    fileAssociations: ['application/x-dasbos-word', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', '.wpsdoc', '.doc', '.docx'],
   },
   'wps-excel': {
     id: 'wps-excel',
@@ -141,7 +141,7 @@ export const appRegistry: Record<string, AppDefinition> = {
     searchTerms: 'excel wps xlsx onlyoffice',
     defaultWidth: 1000,
     defaultHeight: 680,
-    fileAssociations: ['application/x-pageos-excel', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', '.wpsxls', '.xls', '.xlsx', '.csv'],
+    fileAssociations: ['application/x-dasbos-excel', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', '.wpsxls', '.xls', '.xlsx', '.csv'],
   },
   'image-viewer': {
     id: 'image-viewer',

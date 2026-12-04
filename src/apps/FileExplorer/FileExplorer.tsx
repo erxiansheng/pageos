@@ -20,7 +20,7 @@ import {
   HardDrive, Database, RefreshCw,
 } from 'lucide-react';
 
-const COMPUTER_PATH = 'pageos://computer';
+const COMPUTER_PATH = 'dasbos://computer';
 
 const ROOT_DIRS = [
   { path: COMPUTER_PATH, label: '我的电脑', icon: 'my-computer' },
@@ -254,8 +254,8 @@ export const FileExplorer: React.FC<AppProps> = ({ initialPath, windowId }) => {
     }
     const fileProps = { initialFile: { uuid: item.uuid, name: item.name, content: content ?? '', mimeType: item.mimeType } };
     const m = item.mimeType;
-    if (m === 'application/x-pageos-word' || /\.(docx?|wpsdoc)$/i.test(item.name)) openApp('wps-word', fileProps);
-    else if (m === 'application/x-pageos-excel' || /\.(xlsx?|xls|wpsxls|csv)$/i.test(item.name)) openApp('wps-excel', fileProps);
+    if (/^application\/x-(?:dasbos|pageos)-word$/.test(m) || /\.(docx?|wpsdoc)$/i.test(item.name)) openApp('wps-word', fileProps);
+    else if (/^application\/x-(?:dasbos|pageos)-excel$/.test(m) || /\.(xlsx?|xls|wpsxls|csv)$/i.test(item.name)) openApp('wps-excel', fileProps);
     else if (m.startsWith('image/')) openApp('image-viewer', fileProps);
     else if (m.startsWith('audio/') || m.startsWith('video/')) openApp('media-player', fileProps);
     else if (isCodeFile(item.name)) openApp('vscode', fileProps);
@@ -389,7 +389,7 @@ export const FileExplorer: React.FC<AppProps> = ({ initialPath, windowId }) => {
     e.preventDefault(); setDragOver(false);
     setDragOverFolder(null);
     if (inTrash || isComputer) return;
-    const uuid = e.dataTransfer.getData('application/x-pageos-uuid');
+    const uuid = e.dataTransfer.getData('application/x-dasbos-uuid');
     if (uuid) { await moveUuidToPath(uuid, path); return; }
     const files = Array.from(e.dataTransfer.files);
     for (const file of files) {
@@ -475,7 +475,7 @@ export const FileExplorer: React.FC<AppProps> = ({ initialPath, windowId }) => {
           {ROOT_DIRS.filter((dir) => dir.path !== COMPUTER_PATH).map((dir) => (
             <button key={dir.path} onClick={() => navigate(dir.path)}
               style={{ display: 'flex', alignItems: 'center', gap: 10, border: '1px solid var(--win-surface-stroke)', borderRadius: 8, background: 'var(--win-control-bg)', padding: 12, cursor: 'pointer', textAlign: 'left', color: 'var(--win-text)' }}>
-              <span className="pageos-file-icon" style={{ width: 24, height: 24 }}>{appIcon(dir.icon)}</span>
+              <span className="dasbos-file-icon" style={{ width: 24, height: 24 }}>{appIcon(dir.icon)}</span>
               <span style={{ fontWeight: 600 }}>{dir.label}</span>
             </button>
           ))}
@@ -517,15 +517,15 @@ export const FileExplorer: React.FC<AppProps> = ({ initialPath, windowId }) => {
   };
 
   return (
-    <div ref={explorer} className="pageos-explorer" style={{ display: 'flex', height: '100%' }}>
-      <div className="pageos-explorer-sidebar" style={{
+    <div ref={explorer} className="dasbos-explorer" style={{ display: 'flex', height: '100%' }}>
+      <div className="dasbos-explorer-sidebar" style={{
         width: 180, flexShrink: 0, borderRight: '1px solid var(--win-surface-stroke)',
         padding: '8px 4px', overflowY: 'auto',
       }}>
         {ROOT_DIRS.map(({ path: p, label, icon }) => (
           <button key={p} onClick={() => navigate(p)}
             className={`fe-side-btn${path === p ? ' active' : ''}`}>
-            <span className="pageos-file-icon" style={{ width: 17, height: 17 }}>{appIcon(icon)}</span><span>{label}</span>
+            <span className="dasbos-file-icon" style={{ width: 17, height: 17 }}>{appIcon(icon)}</span><span>{label}</span>
           </button>
         ))}
       </div>
@@ -534,7 +534,7 @@ export const FileExplorer: React.FC<AppProps> = ({ initialPath, windowId }) => {
         onDragOver={(e) => { e.preventDefault(); if (!inTrash && !isComputer) setDragOver(true); }}
         onDragLeave={() => setDragOver(false)}
         onDrop={handleDrop}>
-        <div className="pageos-explorer-toolbar" style={{
+        <div className="dasbos-explorer-toolbar" style={{
           display: 'flex', alignItems: 'center', gap: 4, padding: '6px 8px',
           borderBottom: '1px solid var(--win-surface-stroke)',
         }}>
@@ -597,7 +597,7 @@ export const FileExplorer: React.FC<AppProps> = ({ initialPath, windowId }) => {
 
         <div
           key={path}
-          className="pageos-file-area"
+          className="dasbos-file-area"
           style={{
             flex: 1, overflowY: 'auto', padding: 8, minHeight: 0,
             outline: dragOver ? '2px dashed #0078d4' : 'none',
@@ -611,7 +611,7 @@ export const FileExplorer: React.FC<AppProps> = ({ initialPath, windowId }) => {
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: 100, opacity: 0.5 }}>加载中...</div>
           ) : items.length === 0 ? (
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: '100%', opacity: 0.4, gap: 8 }}>
-              <span className="pageos-file-icon" style={{ width: 44, height: 44 }}>{appIcon(inTrash ? 'recycle-bin' : 'folder')}</span>
+              <span className="dasbos-file-icon" style={{ width: 44, height: 44 }}>{appIcon(inTrash ? 'recycle-bin' : 'folder')}</span>
               <span style={{ fontSize: 13 }}>{inTrash ? '回收站为空' : '此文件夹为空'}</span>
             </div>
           ) : viewMode === 'grid' ? (
@@ -626,9 +626,9 @@ export const FileExplorer: React.FC<AppProps> = ({ initialPath, windowId }) => {
                     draggable={!inTrash}
                     onDragStart={(e) => {
                       e.dataTransfer.effectAllowed = 'move';
-                      e.dataTransfer.setData('application/x-pageos-uuid', item.uuid);
-                      e.dataTransfer.setData('application/x-pageos-parent', item.parent);
-                      e.dataTransfer.setData('application/x-pageos-path', itemPath(item));
+                      e.dataTransfer.setData('application/x-dasbos-uuid', item.uuid);
+                      e.dataTransfer.setData('application/x-dasbos-parent', item.parent);
+                      e.dataTransfer.setData('application/x-dasbos-path', itemPath(item));
                     }}
                     onDragOver={(e) => { if (item.type === 'directory' && !inTrash) { e.preventDefault(); setDragOverFolder(item.uuid); } }}
                     onDragLeave={() => { if (dragOverFolder === item.uuid) setDragOverFolder(null); }}
@@ -636,7 +636,7 @@ export const FileExplorer: React.FC<AppProps> = ({ initialPath, windowId }) => {
                       if (item.type !== 'directory' || inTrash) return;
                       e.preventDefault(); e.stopPropagation();
                       setDragOverFolder(null);
-                      const uuid = e.dataTransfer.getData('application/x-pageos-uuid');
+                      const uuid = e.dataTransfer.getData('application/x-dasbos-uuid');
                       if (uuid && uuid !== item.uuid) await moveUuidToPath(uuid, itemPath(item));
                     }}
                     onClick={(e) => { e.stopPropagation(); handleItemClick(item); }}
@@ -679,9 +679,9 @@ export const FileExplorer: React.FC<AppProps> = ({ initialPath, windowId }) => {
                       draggable={!inTrash}
                       onDragStart={(e) => {
                         e.dataTransfer.effectAllowed = 'move';
-                        e.dataTransfer.setData('application/x-pageos-uuid', item.uuid);
-                        e.dataTransfer.setData('application/x-pageos-parent', item.parent);
-                        e.dataTransfer.setData('application/x-pageos-path', itemPath(item));
+                        e.dataTransfer.setData('application/x-dasbos-uuid', item.uuid);
+                        e.dataTransfer.setData('application/x-dasbos-parent', item.parent);
+                        e.dataTransfer.setData('application/x-dasbos-path', itemPath(item));
                       }}
                       onDragOver={(e) => { if (item.type === 'directory' && !inTrash) { e.preventDefault(); setDragOverFolder(item.uuid); } }}
                       onDragLeave={() => { if (dragOverFolder === item.uuid) setDragOverFolder(null); }}
@@ -689,7 +689,7 @@ export const FileExplorer: React.FC<AppProps> = ({ initialPath, windowId }) => {
                         if (item.type !== 'directory' || inTrash) return;
                         e.preventDefault(); e.stopPropagation();
                         setDragOverFolder(null);
-                        const uuid = e.dataTransfer.getData('application/x-pageos-uuid');
+                        const uuid = e.dataTransfer.getData('application/x-dasbos-uuid');
                         if (uuid && uuid !== item.uuid) await moveUuidToPath(uuid, itemPath(item));
                       }}
                       onClick={() => handleItemClick(item)}

@@ -20,7 +20,7 @@ const previousExpandedDefaults = [
 ];
 const previousDockPins = [...previousExpandedDefaults, 'notepad', 'dasb-excalidraw', 'dasb-archive', 'arcade-hall'];
 const defaultPins = [...previousDockPins.slice(0, 4), 'dasb-image', ...previousDockPins.slice(4)];
-const pinsKey = 'pageos:dock:pins';
+const pinsKey = 'dasbos:dock:pins';
 
 function loadPins(): string[] {
   try {
@@ -109,8 +109,8 @@ export function MacDesktopControls() {
     const leave = (event: MouseEvent) => {
       const target = event.target;
       if (!(target instanceof Element)) return;
-      if (!target.closest('.mac-launcher, [data-pageos-launcher], .context-menu')) setLauncherOpen(false);
-      if (!target.closest('.mac-control, [data-pageos-panel]')) setPanel(undefined);
+      if (!target.closest('.mac-launcher, [data-dasbos-launcher], .context-menu')) setLauncherOpen(false);
+      if (!target.closest('.mac-control, [data-dasbos-panel]')) setPanel(undefined);
     };
     const shortcut = (event: KeyboardEvent) => {
       if (event.key === 'Escape') { setLauncherOpen(false); setPanel(undefined); }
@@ -183,7 +183,7 @@ export function MacDesktopControls() {
   return (
     <>
       <header className="mac-menubar">
-        <button className="mac-brand" aria-label="PageOS 系统菜单" onClick={event => open(event, [
+        <button className="mac-brand" aria-label="大聪明OS 系统菜单" onClick={event => open(event, [
           { label: '系统设置', onClick: () => openApp('settings') },
           { label: '打开应用库', onClick: () => setLauncherOpen(true) },
           { label: signedIn ? '同步设置' : '登录云端同步', onClick: () => signedIn ? openApp('settings', { initialSection: 'network' }) : openLogin() },
@@ -191,11 +191,11 @@ export function MacDesktopControls() {
           { label: '使用指南', onClick: session.showGuide },
           { label: '重新启动', onClick: () => session.power('restart') },
           { label: '关机', onClick: () => session.power('shutdown') },
-        ], 'below')}><span className="mac-brand-mark"><Box size={18} strokeWidth={1.8} /></span>PageOS</button>
+        ], 'below')}><span className="mac-brand-mark"><Box size={18} strokeWidth={1.8} /></span>大聪明OS</button>
         <span className="mac-menu-rule" aria-hidden="true" />
         <strong className="mac-active-app">{activeWindow ? appRegistry[activeWindow.appId]?.name : '桌面'}</strong>
         <button className="mac-menu-label" onClick={event => open(event, [
-          { label: '本机磁盘', onClick: () => openApp('file-explorer', { initialPath: 'pageos://computer' }) },
+          { label: '本机磁盘', onClick: () => openApp('file-explorer', { initialPath: 'dasbos://computer' }) },
           { label: '文档', onClick: () => openApp('file-explorer', { initialPath: '/Documents' }) },
           { label: '代码工作台', onClick: () => openApp('vscode') },
         ], 'below')}>文件</button>
@@ -211,10 +211,10 @@ export function MacDesktopControls() {
           ...running.map(win => ({ label: win.title, onClick: () => restore(win.id) })),
         ] : [{ label: '打开应用库', onClick: () => setLauncherOpen(true) }, ...running.map(win => ({ label: win.title, onClick: () => restore(win.id) }))], 'below')}>窗口</button>
         <div className="mac-menu-status">
-          <button data-pageos-launcher onClick={toggleLauncher} aria-label="搜索应用" aria-expanded={launcherOpen} aria-controls={launcherOpen ? 'pageos-app-library' : undefined} title="搜索应用（Ctrl/⌘ + K）"><Search size={15} /></button>
-          <button data-pageos-panel onClick={() => togglePanel('control')} title={online ? '网络可用' : '离线'} aria-label={online ? '查看网络状态（已连接）' : '查看网络状态（离线）'}>{online ? <Wifi size={16} /> : <WifiOff size={16} />}</button>
-          <button data-pageos-panel onClick={() => togglePanel('control')} aria-label="控制中心" aria-expanded={panel === 'control'}><SlidersHorizontal size={16} /></button>
-          <button data-pageos-panel className="mac-clock" onClick={() => togglePanel('calendar')} aria-expanded={panel === 'calendar'} title="查看日历"><time dateTime={now.toISOString()}><span>{date}</span><strong>{time}</strong></time></button>
+          <button data-dasbos-launcher onClick={toggleLauncher} aria-label="搜索应用" aria-expanded={launcherOpen} aria-controls={launcherOpen ? 'dasbos-app-library' : undefined} title="搜索应用（Ctrl/⌘ + K）"><Search size={15} /></button>
+          <button data-dasbos-panel onClick={() => togglePanel('control')} title={online ? '网络可用' : '离线'} aria-label={online ? '查看网络状态（已连接）' : '查看网络状态（离线）'}>{online ? <Wifi size={16} /> : <WifiOff size={16} />}</button>
+          <button data-dasbos-panel onClick={() => togglePanel('control')} aria-label="控制中心" aria-expanded={panel === 'control'}><SlidersHorizontal size={16} /></button>
+          <button data-dasbos-panel className="mac-clock" onClick={() => togglePanel('calendar')} aria-expanded={panel === 'calendar'} title="查看日历"><time dateTime={now.toISOString()}><span>{date}</span><strong>{time}</strong></time></button>
         </div>
       </header>
       {launcherOpen && <StartMenu onClose={() => setLauncherOpen(false)} mac={{ pinned, togglePin }} />}
@@ -269,7 +269,7 @@ function DockItem({ label, children, running, active, minimized, entering, launc
   return (
     <div className="mac-dock-slot" data-dock-entering={entering || undefined} data-dock-window={windowId} data-dock-app={appId} draggable={Boolean(drag)} {...drag}>
       <button type="button" className={`mac-dock-button${minimized ? ' mac-dock-minimized' : ''}${launcher ? ' mac-dock-launcher' : ''}`}
-        data-pageos-launcher={launcher || undefined} disabled={entering} aria-label={label} aria-expanded={expanded} aria-controls={expanded ? 'pageos-app-library' : undefined} onClick={event => {
+        data-dasbos-launcher={launcher || undefined} disabled={entering} aria-label={label} aria-expanded={expanded} aria-controls={expanded ? 'dasbos-app-library' : undefined} onClick={event => {
           if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
             event.currentTarget.animate([{ translate: '0 0' }, { translate: '0 -10px', offset: .38 }, { translate: '0 0' }], { duration: 260, easing: 'ease-out' });
           }

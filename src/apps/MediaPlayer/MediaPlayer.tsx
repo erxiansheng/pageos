@@ -31,7 +31,7 @@ export const MediaPlayer: React.FC<AppProps> = ({ initialFile }) => {
   const [section, setSection] = useState<Section>('local');
   const [search, setSearch] = useState('');
   const [favorites, setFavorites] = useState<Set<string>>(() => {
-    try { return new Set(JSON.parse(localStorage.getItem('pageos:music:favs') ?? '[]')); }
+    try { return new Set(JSON.parse(localStorage.getItem('dasbos:music:favs') ?? '[]')); }
     catch { return new Set(); }
   });
   const [musicLib, setMusicLib] = useState<FSMeta[]>([]);
@@ -73,7 +73,7 @@ export const MediaPlayer: React.FC<AppProps> = ({ initialFile }) => {
   }, []);
 
   useEffect(() => {
-    localStorage.setItem('pageos:music:favs', JSON.stringify(Array.from(favorites)));
+    localStorage.setItem('dasbos:music:favs', JSON.stringify(Array.from(favorites)));
   }, [favorites]);
 
   useEffect(() => {

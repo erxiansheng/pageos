@@ -21,8 +21,8 @@ interface Note {
   modifiedAt: number;
 }
 
-const STORAGE = 'pageos:notes:v2';
-const NB_STORAGE = 'pageos:notes:notebooks';
+const STORAGE = 'dasbos:notes:v2';
+const NB_STORAGE = 'dasbos:notes:notebooks';
 const FONT_SIZE_OPTIONS = [
   { label: '12', value: '2' },
   { label: '15', value: '3' },

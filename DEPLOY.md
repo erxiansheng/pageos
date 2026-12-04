@@ -1,4 +1,4 @@
-# 部署 PageOS
+# 部署 大聪明OS
 
 ## 静态桌面
 
@@ -6,7 +6,7 @@
 
 - 安装命令为 `npm ci`。
 - 构建命令为 `npm run build`。
-- 静态发布目录为 `dist`。在 EdgeOne 的内存文件系统上，编译自动切换到磁盘，完成后将最终产物一次性复制到实际的 `.edgeone/assets` 目录，供平台打包。默认检查 `/tmp` 和 `/var/tmp`，也可通过 `PAGEOS_BUILD_TMPDIR` 指定至少有 6 GiB 可用空间的磁盘目录。
+- 静态发布目录为 `dist`。在 EdgeOne 的内存文件系统上，编译自动切换到磁盘，完成后将最终产物一次性复制到实际的 `.edgeone/assets` 目录，供平台打包。默认检查 `/tmp` 和 `/var/tmp`，也可通过 `DASBOS_BUILD_TMPDIR` 指定至少有 6 GiB 可用空间的磁盘目录。
 - 部署在站点根路径，通过 HTTPS 提供访问。Office 和其它使用 WASM 的工具需要跨源隔离响应头，仓库已提供 Cloudflare Pages 的 `public/_headers` 和 EdgeOne 的 `edgeone.json`。
 - 确认托管方案能容纳完整工具和模型。构建会拆分较大的资源，由同源 Service Worker 重组。
 
@@ -14,7 +14,7 @@
 
 ## 启用云端同步
 
-1. 部署仓库的 `functions/` 路由，并绑定名为 `PAGE_OS_KV` 的 KV 命名空间。迁移已有 PageOS 时沿用原有命名空间。
+1. 部署仓库的 `functions/` 路由，并绑定名为 `PAGE_OS_KV` 的 KV 命名空间。迁移已有 大聪明OS 时沿用原有命名空间。
 2. 首次使用空命名空间时，设置运行时秘密变量 `PAGE_OS_SETUP_KEY`，使用高强度随机值。已设置过同步密码的部署可沿用原密码。
 3. 在桌面通过「开始 → 登录云端同步」打开登录窗口。管理员首次设置时输入初始化密钥和新的同步密码。
 4. 在另一浏览器登录同一部署，或者在「设置 → 网络与同步」点「立即同步」，验证文件和偏好可同步。

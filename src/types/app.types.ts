@@ -16,7 +16,7 @@ export interface AppDefinition {
   fileAssociations?: string[]; // mime type prefixes or extensions
 }
 
-export type CodeRunResult = { ok: boolean; output: string };
+export type CodeRunResult = { ok: boolean; output: string; programError?: boolean };
 
 export interface AppProps {
   windowId: string;

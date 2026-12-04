@@ -65,10 +65,66 @@ window.takeOverAppMethods = {
 };
 try { config = JSON.parse(localStorage.getItem('dasb-map-config') || '{}'); } catch {}
 await import('../vendor/mindmap/src/main.js');
+function attachAssistant(map) {
+  window.addEventListener('message', async event => {
+    const port = event.ports[0];
+    if (event.source !== window.parent || event.origin !== location.origin ||
+      event.data?.type !== 'dasbos:mindmap-create' || !port) return;
+    try {
+      const { name, branches } = event.data.input;
+      const valid = value => typeof value === 'string' && Boolean(value.trim()) && value.length <= 120;
+      if (!valid(name) || !Array.isArray(branches) || branches.length < 2 || branches.length > 8 ||
+        branches.some(branch => !valid(branch?.title) || !Array.isArray(branch.children) || branch.children.length > 6 || !branch.children.every(valid))) {
+        throw new Error('导图主题或分支无效');
+      }
+      const node = (text, children = []) => ({ data: { text, richText: false }, children });
+      title.value = name;
+      const rootNode = node(name, branches.map(branch => node(branch.title, branch.children.map(child => node(child)))));
+      await new Promise((resolve, reject) => {
+        function done() {
+          clearTimeout(timeout);
+          map.off('node_tree_render_end', onRender);
+        }
+        function onRender() {
+          done();
+          resolve();
+        }
+        const timeout = setTimeout(() => {
+          done();
+          reject(new Error('导图画布渲染超时'));
+        }, 3000);
+        map.on('node_tree_render_end', onRender);
+        try { map.setData(rootNode); }
+        catch (error) { done(); reject(error); }
+      });
+      await persist();
+      if (failed) throw new Error('无法保存到本机');
+      const stored = await db.docs.get(record.id);
+      const root = JSON.parse(stored.content).root;
+      const plainText = ({ data }) => data.richText
+        ? new DOMParser().parseFromString(data.text, 'text/html').body.textContent
+        : data.text;
+      if (plainText(root) !== stored.title) throw new Error('保存后的中心主题不一致');
+      port.postMessage({ ok: true, result: {
+        name: stored.title,
+        branches: root.children.map(branch => ({
+          title: plainText(branch),
+          children: branch.children.map(plainText),
+        })),
+      } });
+    } catch (error) {
+      port.postMessage({ ok: false, error: error instanceof Error ? error.message : '无法创建导图' });
+    } finally {
+      port.close();
+    }
+  });
+  window.parent.postMessage({ type: 'dasbos:mindmap-ready' }, location.origin);
+}
 window.$bus.$on('app_inited', map => {
   window.dasbMindMap = map;
   document.body.dataset.ready = 'true';
-  void persist();
+  if (window.parent !== window && new URLSearchParams(location.search).has('dasbosFresh')) attachAssistant(map);
+  else void persist();
 });
 window.initApp();
 title.addEventListener('change', schedule);

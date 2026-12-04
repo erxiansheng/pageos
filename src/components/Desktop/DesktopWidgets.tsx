@@ -7,7 +7,7 @@ import { fsBus } from '@/lib/fsBus';
 import { useFSStore } from '@/store/fs.store';
 import { DesktopCalendar } from './DesktopCalendar';
 
-const weatherKey = 'pageos:weather:shanghai';
+const weatherKey = 'dasbos:weather:shanghai';
 const weatherUrl = 'https://api.open-meteo.com/v1/forecast?latitude=31.23&longitude=121.47&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min&timezone=Asia%2FShanghai&forecast_days=1';
 
 type Weather = { temperature: number; code: number; maximum: number; minimum: number; checkedAt: number };

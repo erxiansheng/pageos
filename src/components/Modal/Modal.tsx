@@ -99,10 +99,10 @@ const ModalDialog: React.FC<{ spec: ModalSpec; onClose: (v: unknown) => void }> 
   };
 
   return (
-    <div className="pageos-modal-overlay" role="dialog" aria-modal="true">
-      <div className="pageos-modal" onMouseDown={(e) => e.stopPropagation()}>
-        {spec.title && <div className="pageos-modal-title">{spec.title}</div>}
-        <div className="pageos-modal-body">{spec.message}</div>
+    <div className="dasbos-modal-overlay" role="dialog" aria-modal="true">
+      <div className="dasbos-modal" onMouseDown={(e) => e.stopPropagation()}>
+        {spec.title && <div className="dasbos-modal-title">{spec.title}</div>}
+        <div className="dasbos-modal-body">{spec.message}</div>
         {spec.kind === 'prompt' && (
           <input
             ref={inputRef}
@@ -111,16 +111,16 @@ const ModalDialog: React.FC<{ spec: ModalSpec; onClose: (v: unknown) => void }> 
             placeholder={spec.placeholder}
             onChange={(e) => setValue(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter') onOk(); }}
-            className="pageos-modal-input"
+            className="dasbos-modal-input"
           />
         )}
-        <div className="pageos-modal-actions">
+        <div className="dasbos-modal-actions">
           {spec.kind !== 'alert' && (
-            <button className="pageos-modal-btn" onClick={onCancel}>
+            <button className="dasbos-modal-btn" onClick={onCancel}>
               {spec.cancelText ?? '取消'}
             </button>
           )}
-          <button className={`pageos-modal-btn primary${spec.danger ? ' danger' : ''}`} onClick={onOk}>
+          <button className={`dasbos-modal-btn primary${spec.danger ? ' danger' : ''}`} onClick={onOk}>
             {spec.okText ?? '确定'}
           </button>
         </div>

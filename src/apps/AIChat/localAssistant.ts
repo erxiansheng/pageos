@@ -3,6 +3,7 @@ import wasmUrl from '@wllama/wllama/esm/wasm/wllama.wasm?url';
 
 const directory = '/assistant-model/';
 const manifestURL = directory + 'manifest.json';
+// Reuse previously downloaded model shards.
 const cacheName = 'pageos-minicpm5-1b-q4-v1';
 const modelSize = 688_065_920;
 const partSize = 10 * 1024 ** 2;

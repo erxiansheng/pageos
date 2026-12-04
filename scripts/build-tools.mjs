@@ -13,6 +13,6 @@ function run(args) {
 
 if (!npm) throw new Error('Run the tools build via npm.');
 if (!existsSync(resolve(cwd, 'node_modules/vite/package.json'))) run([npm, 'ci', '--no-audit', '--no-fund']);
-// This vendored project shares PageOS's Git checkout. Run the portable build
+// This vendored project shares DasbOS's Git checkout. Run the portable build
 // pipeline directly, including its upstream locks, patches and licenses.
 run(['scripts/build-project.mjs']);

@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { resolve } from 'node:path';
 
 const filename = 'MiniCPM5-1B-Q4_K_M.gguf';
-const root = resolve('.pageos-cache/assistant');
+const root = resolve('.dasbos-cache/assistant');
 const file = resolve(root, filename);
 const revision = '5385560dd3e232bcc3577fd9442c332cad2facbd';
 const hash = '81b64d05a23b17b34c475f42b3e72fbde62d4b92cc34541f7a8031d0752deafa';

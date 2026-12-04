@@ -1,3 +1,4 @@
+import { registerAppTools } from '@/lib/assistantAppTools';
 import { useEffect, useEffectEvent, useId, useRef, useState } from 'react';
 import * as monaco from 'monaco-editor';
 import { Code2, FilePlus2, Folder, Download, Play, Square, Terminal, X } from 'lucide-react';
@@ -17,7 +18,8 @@ const isText = (file: FSMeta) => file.mimeType.startsWith('text/') ||
   ['application/json', 'application/javascript', 'application/xml'].includes(file.mimeType) ||
   codeLanguage(file.name) !== 'plaintext' || /\.(txt|log|ini|conf)$/i.test(file.name);
 
-export function CodeEditor({ initialFile, assistantRun, assistantRunSignal, onAssistantRunResult }: AppProps) {
+export function CodeEditor({ windowId, initialFile, assistantRun, assistantRunSignal, onAssistantRunResult }: AppProps) {
+  const assistantEdit = useRef(false);
   const host = useRef<HTMLDivElement>(null);
   const editor = useRef<monaco.editor.IStandaloneCodeEditor>(null);
   const models = useRef(new Map<string, monaco.editor.ITextModel>());
@@ -93,11 +95,12 @@ export function CodeEditor({ initialFile, assistantRun, assistantRunSignal, onAs
     let model = models.current.get(active.uuid);
     if (!model) {
       const uuid = active.uuid;
-      const uri = monaco.Uri.from({ scheme: 'pageos', path: `/${instanceId}/${uuid}/${active.name}` });
+      const uri = monaco.Uri.from({ scheme: 'dasbos', path: `/${instanceId}/${uuid}/${active.name}` });
       model = monaco.editor.createModel(active.content, codeLanguage(active.name), uri);
       model.updateOptions({ tabSize: codeLanguage(active.name) === 'python' ? 4 : 2, insertSpaces: true });
       const fileModel = model;
       model.onDidChangeContent(() => {
+        if (assistantEdit.current) return;
         void fsApi.write(uuid, fileModel.getValue()).then(ok => setStatus(ok ? '已保存到本机' : '文件已移动或删除'))
           .catch(() => setStatus('保存失败，请检查浏览器存储空间'));
       });
@@ -164,7 +167,7 @@ export function CodeEditor({ initialFile, assistantRun, assistantRunSignal, onAs
     setRunning(true);
     setOutput('');
     function onMessage({ data }: MessageEvent) {
-      if (data.type === 'output' || data.type === 'error') {
+      if (data.type === 'output' || data.type === 'error' || data.type === 'unavailable') {
         transcript = (transcript + String(data.text).slice(0, 4_000) + '\n').slice(-4_000);
         setOutput(text => (text ?? '').length > 65_536 ? text : (text ?? '') + String(data.text).slice(0, 65_536) + '\n');
       }
@@ -173,9 +176,9 @@ export function CodeEditor({ initialFile, assistantRun, assistantRunSignal, onAs
         runtime.removeEventListener('error', onError);
         window.clearTimeout(deadline.current);
         setRunning(false);
-        runResult.current?.({ ok: data.type === 'done', output: transcript.trim() });
+        runResult.current?.({ ok: data.type === 'done', output: transcript.trim(), programError: data.type === 'error' });
         runResult.current = undefined;
-        if (data.type === 'error') {
+        if (data.type !== 'done') {
           runtime.terminate();
           worker.current = null;
         }
@@ -187,6 +190,33 @@ export function CodeEditor({ initialFile, assistantRun, assistantRunSignal, onAs
     deadline.current = window.setTimeout(() => stopRun('运行超时，已停止。'), 45_000);
     runtime.postMessage({ language, code });
   }
+
+  const retryCode = useEffectEvent(async (input: unknown, signal: AbortSignal) => {
+    const request = input as { uuid: string; expected: string; code: string };
+    const model = editor.current?.getModel();
+    signal.throwIfAborted();
+    if (!model || active?.uuid !== request.uuid || model.getValue() !== request.expected || running) {
+      throw new Error('代码或当前标签已被改动，已保留你的编辑。');
+    }
+    assistantEdit.current = true;
+    try { model.setValue(request.code); }
+    finally { assistantEdit.current = false; }
+    if (!await fsApi.write(request.uuid, request.code)) throw new Error('代码文件已移动或删除。');
+    signal.throwIfAborted();
+    if (editor.current?.getModel() !== model || model.getValue() !== request.code) {
+      throw new Error('代码或当前标签已被改动，已保留你的编辑。');
+    }
+    setStatus('已保存到本机');
+    return new Promise<CodeRunResult>(resolve => {
+      const abort = () => stopRun('已从 AI 助手停止运行。');
+      signal.addEventListener('abort', abort, { once: true });
+      runFile(result => {
+        signal.removeEventListener('abort', abort);
+        resolve(result);
+      });
+    });
+  });
+  useEffect(() => registerAppTools(windowId, { 'code.retry': (input, signal) => retryCode(input, signal) }), [windowId]);
 
   const runApprovedFile = useEffectEvent(() => {
     const signal = assistantRunSignal;

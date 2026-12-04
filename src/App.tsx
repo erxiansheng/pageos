@@ -74,7 +74,7 @@ function DesktopSession() {
       const label = action === 'restart' ? '重启' : '关机';
       if (useWindowStore.getState().windows.length &&
         !await modal.confirm('打开的应用窗口将关闭。请先保存正在编辑的内容。', {
-          title: label + ' PageOS', okText: label,
+          title: label + ' 大聪明OS', okText: label,
         })) return;
       setTarget(action === 'restart' ? 'starting' : 'off');
       setPhase('stopping');
@@ -90,7 +90,7 @@ function DesktopSession() {
   return (
     <SessionControls.Provider value={{ showGuide: () => setGuide(0), power }}>
       {(phase === 'desktop' || phase === 'stopping') &&
-        <div className="pageos-desktop-session" data-entered inert={phase === 'stopping'}>
+        <div className="dasbos-desktop-session" data-entered inert={phase === 'stopping'}>
           <Desktop />
           <WindowManager />
           {mac ? <MacDesktopControls /> : <Taskbar />}

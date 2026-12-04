@@ -1,3 +1,4 @@
+import { runMindMap, type MindMapAction } from './mindMapWorkflow';
 import { runSheet, type SheetAction, type StepReporter } from './sheetWorkflow';
 import type { CodeRunResult } from '@/types/app.types';
 import { appRegistry } from '@/apps/registry';
@@ -9,9 +10,9 @@ import type { useOpenApp } from '@/hooks/useOpenApp';
 import { useWindowStore } from '@/store/window.store';
 
 type AppAction = { type: 'open' | 'focus' | 'minimize' | 'maximize' | 'close'; app: string };
-type CodeAction = { type: 'code'; name: string; code: string; run: boolean };
+export type CodeAction = { type: 'code'; name: string; code: string; run: boolean; expectOutput?: boolean };
 type RequestUrlAction = { type: 'request-url'; url: string };
-export type AssistantAction = AppAction | CodeAction | SheetAction | RequestUrlAction;
+export type AssistantAction = AppAction | CodeAction | SheetAction | RequestUrlAction | MindMapAction;
 
 const appActions = new Set(['open', 'focus', 'minimize', 'maximize', 'close']);
 
@@ -83,15 +84,20 @@ export function codeRequest(text: string): Omit<CodeAction, 'code'> | undefined 
     !/(?:代码|脚本|程序|文件|python|javascript|code|script)/i.test(text)) return;
   const python = name ? name.toLowerCase().endsWith('.py') : /(?:python|\.py\b)/i.test(text);
   if (!name && !python && !/(?:javascript|\bjs\b|代码|脚本|程序|\bscript\b|\bcode\b)/i.test(text)) return;
-  return { type: 'code', name: name ?? (python ? 'assistant.py' : 'assistant.js'), run: /(?:运行|执行|\brun\b|\bexecute\b)/i.test(text) && !/(?:不要|无需|不用|不必|不需要)\s*(?:自动)?(?:运行|执行)/.test(text) };
+  return { type: 'code', expectOutput: /(?:打印|输出|\bprint\b|console\.log)/i.test(text), name: name ?? (python ? 'assistant.py' : 'assistant.js'), run: /(?:运行|执行|\brun\b|\bexecute\b)/i.test(text) && !/(?:不要|无需|不用|不必|不需要)\s*(?:自动)?(?:运行|执行)/.test(text) };
 }
 
 export function readGeneratedCode(answer: string): string | undefined {
+  const normalize = (source: string) => source.replace(/^\uFEFF/, '').trimEnd()
+    .replace(/^\s*```(?:python|py|javascript|js)?[ \t]*\r?\n/i, '').replace(/\r?\n[ \t]*```$/, '');
+  const json = answer.trim().replace(/^```json\s*|\s*```$/gi, '');
+
   try {
-    const data: unknown = JSON.parse(answer);
-    if (data && typeof data === 'object' && 'code' in data && typeof data.code === 'string') return data.code.trim();
+    const data: unknown = JSON.parse(json);
+    if (data && typeof data === 'object' && 'code' in data && typeof data.code === 'string') return normalize(data.code);
   } catch { /* Some remote providers use code fences. */ }
-  return answer.match(/`{3}(?:python|py|javascript|js)?\s*\n([\s\S]+?)`{3}/i)?.[1].trim();
+  const fenced = answer.match(/`{3}(?:python|py|javascript|js)?\s*\n([\s\S]+?)`{3}/i)?.[1];
+  return fenced === undefined ? undefined : normalize(fenced);
 }
 
 export const actionSchema = {
@@ -107,7 +113,7 @@ export const actionSchema = {
 };
 
 export function assistantPrompt(plan: boolean) {
-  if (!plan) return '你是 PageOS 助手，默认用中文。直接回答用户，不要输出内部指令或声称已操作系统。';
+  if (!plan) return '你是 大聪明OS 助手，默认用中文。直接回答用户，不要输出内部指令或声称已操作系统。';
   const apps = Object.values(appRegistry).map(app => app.id + '=' + app.name).join('，');
   return '根据用户指令选择应用操作。只输出 JSON 对象 {"actions":[{"type":"open","app":"vscode"}]}。' +
     '允许 open、focus、minimize、maximize、close。每次最多六项。无法确定时返回 {"actions":[]}。应用列表：' + apps;
@@ -115,7 +121,7 @@ export function assistantPrompt(plan: boolean) {
 
 export function readActions(answer: string): AssistantAction[] {
   try {
-    const text = answer.trim().replace(/^\x60{3}(?:json|pageos)?\s*|\s*\x60{3}$/gi, '');
+    const text = answer.trim().replace(/^\x60{3}(?:json|dasbos)?\s*|\s*\x60{3}$/gi, '');
     const result: unknown = JSON.parse(text);
     if (!result || typeof result !== 'object' || !('actions' in result) || !Array.isArray(result.actions) || result.actions.length > 6) return [];
     const plan: AppAction[] = [];
@@ -129,18 +135,21 @@ export function readActions(answer: string): AssistantAction[] {
 
 // Hide legacy protocol fragments as well as new model-generated tool internals.
 export function visibleReply(answer: string) {
-  return answer.replace(/<think>[\s\S]*?(?:<\/think>|$)/g, '').replace(/(?:^|\n)\s*(?:\[(?:Open|Close|Focus)\]|<(?:tool_call|function)|\x60{3}(?:pageos|json)|\{\s*"(?:type|actions|app)")[\s\S]*$/i, '').trim();
+  return answer.replace(/<think>[\s\S]*?(?:<\/think>|$)/g, '').replace(/(?:^|\n)\s*(?:\[(?:Open|Close|Focus)\]|<(?:tool_call|function)|\x60{3}(?:dasbos|json)|\{\s*"(?:type|actions|app)")[\s\S]*$/i, '').trim();
 }
 const actionLabels = { open: '打开', focus: '切换到', minimize: '最小化', maximize: '最大化', close: '关闭' };
 
 export function describeAction(action: AssistantAction) {
+  if (action.type === 'mindmap') return '创建思维导图 · ' + action.name;
   if (action.type === 'request-url') return '修改接口调试请求地址';
   if (action.type === 'sheet') return '填写并保存 ' + action.name;
   return action.type === 'code' ? `${action.run ? '创建并运行' : '创建并打开'} ${action.name}` :
     `${actionLabels[action.type]} ${appRegistry[action.app].name}`;
 }
 
-export async function applyAssistantAction(action: AssistantAction, openApp: ReturnType<typeof useOpenApp>, signal: AbortSignal, report: StepReporter) {
+export async function applyAssistantAction(action: AssistantAction, openApp: ReturnType<typeof useOpenApp>, signal: AbortSignal, report: StepReporter,
+  repair: (action: CodeAction, error: string, signal: AbortSignal, attempt: number) => Promise<string | undefined>) {
+  if (action.type === 'mindmap') return runMindMap(action, openApp, signal, report);
   if (action.type === 'sheet') return runSheet(action, openApp, signal, report);
   if (action.type === 'request-url') {
     const state = useWindowStore.getState();
@@ -164,7 +173,8 @@ export async function applyAssistantAction(action: AssistantAction, openApp: Ret
       openApp('vscode', { initialFile });
       return file.name;
     }
-    const result = await new Promise<CodeRunResult>((resolve, reject) => {
+    let windowId: string | undefined;
+    let result = await new Promise<CodeRunResult>((resolve, reject) => {
       const finish = (result: CodeRunResult) => {
         clearTimeout(timeout);
         signal.removeEventListener('abort', abort);
@@ -176,11 +186,38 @@ export async function applyAssistantAction(action: AssistantAction, openApp: Ret
       };
       const timeout = setTimeout(() => finish({ ok: false, output: '等待代码工作台结果超时。' }), 55_000);
       signal.addEventListener('abort', abort, { once: true });
-      if (!openApp('vscode', { initialFile, assistantRun: true, assistantRunSignal: signal, onAssistantRunResult: finish })) {
-        finish({ ok: false, output: '无法打开代码工作台。' });
-      }
+      windowId = openApp('vscode', { initialFile, assistantRun: true, assistantRunSignal: signal, onAssistantRunResult: finish });
+      if (!windowId) finish({ ok: false, output: '无法打开代码工作台。' });
     });
-    return result;
+    const expectOutput = action.expectOutput;
+    function verifyOutput(result: CodeRunResult): CodeRunResult {
+      if (result.ok && expectOutput && !result.output) {
+        return { ok: false, programError: true, output: '程序已结束，但没有打印用户要求的结果。请调用程序的入口并打印结果。' };
+      }
+      return result;
+    }
+    result = verifyOutput(result);
+    let code = action.code;
+    for (let attempt = 1; windowId && !result.ok && result.programError && attempt <= 2; attempt++) {
+      signal.throwIfAborted();
+      const label = `第 ${attempt} 次修复并重跑`;
+      report(label, 'running', result.output.slice(-280));
+      try {
+        const corrected = await repair({ ...action, code }, result.output, signal, attempt);
+        if (!corrected || corrected === code) {
+          report(label, 'error', '模型未生成有效的新版本。');
+          continue;
+        }
+        result = verifyOutput(await appTool(windowId, 'code.retry', { uuid: file.uuid, expected: code, code: corrected }, signal) as CodeRunResult);
+        code = corrected;
+        report(label, result.ok ? 'done' : 'error', result.output.slice(-280));
+      } catch (error) {
+        report(label, 'error', error instanceof Error ? error.message : '无法重跑');
+        signal.throwIfAborted();
+        break;
+      }
+    }
+    return { ...result, fileName: file.name };
   }
   if (action.type === 'open') {
     openApp(action.app);

@@ -1,5 +1,5 @@
 {
-  "name": "pageos",
+  "name": "dasbos",
   "private": true,
   "version": "0.0.0",
   "type": "module",
@@ -7,7 +7,7 @@
     "dev": "npm run build && vite preview --host 127.0.0.1",
     "dev:desktop": "vite",
     "predev:desktop": "node scripts/prepare-code-runtime.mjs",
-    "build": "node scripts/build-pageos.mjs",
+    "build": "node scripts/build-dasbos.mjs",
     "lint": "eslint .",
     "preview": "vite preview",
     "build:app": "tsc -b && vite build",

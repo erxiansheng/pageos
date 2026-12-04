@@ -48,7 +48,7 @@ export function LoginScreen() {
     <div className="sync-login-backdrop" onKeyDown={event => { if (event.key === 'Escape' && !submitting) closeLogin(); }}>
       <form className="sync-login" aria-modal="true" role="dialog" aria-labelledby="sync-login-title" onSubmit={submit}>
         <h2 id="sync-login-title">{firstRun ? '初始化云端同步' : '登录云端同步'}</h2>
-        <p>登录后可同步 PageOS 文件和系统偏好。本机编辑仍会直接保存到浏览器。</p>
+        <p>登录后可同步 大聪明OS 文件和系统偏好。本机编辑仍会直接保存到浏览器。</p>
         {ready && <>
           {firstRun && <label>管理员初始化密钥<input type="password" autoComplete="off" required value={setupKey} onChange={event => setSetupKey(event.target.value)} /></label>}
           <label>同步密码<input autoFocus type="password" autoComplete={firstRun ? 'new-password' : 'current-password'} required

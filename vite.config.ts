@@ -12,7 +12,7 @@ const headers = {
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   resolve: { alias: { '@': path.resolve(__dirname, './src') } },
-  build: { rollupOptions: { input: { main: 'index.html', prototype: 'design/pageos-desktop.html' } } },
+  build: { rollupOptions: { input: { main: 'index.html', prototype: 'design/dasbos-desktop.html' } } },
   optimizeDeps: { entries: ['index.html'] },
   server: { headers },
   preview: { headers },

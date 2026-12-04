@@ -13,16 +13,16 @@ const ManagedWindow = memo(function ManagedWindow({ window, bounds }: {
   const AppComponent = appRegistry[window.appId]?.component;
   if (!AppComponent) return null;
   if (window.appId === 'ai-chat') return (
-    <aside id="pageos-assistant-panel" aria-label="AI 助手" className="pageos-assistant-panel"
+    <aside id="dasbos-assistant-panel" aria-label="AI 助手" className="dasbos-assistant-panel"
       hidden={window.state === 'minimized' || window.isClosing}
       onPointerDown={() => useWindowStore.getState().focusWindow(window.id)}>
-      <Suspense fallback={<div className="pageos-app-loading" role="status">正在打开助手…</div>}>
+      <Suspense fallback={<div className="dasbos-app-loading" role="status">正在打开助手…</div>}>
         <AppComponent windowId={window.id} {...(window.props ?? {})} />
       </Suspense>
     </aside>
   );
   return <WindowFrame window={window} bounds={bounds}>
-    <Suspense fallback={<div className="pageos-app-loading" role="status">正在打开…</div>}>
+    <Suspense fallback={<div className="dasbos-app-loading" role="status">正在打开…</div>}>
       <AppComponent windowId={window.id} {...(window.props ?? {})} />
     </Suspense>
   </WindowFrame>;
@@ -59,9 +59,9 @@ export const WindowManager: React.FC = () => {
   }, []);
 
   return (
-    <div className="pageos-window-area" ref={workspace}>
-      <button type="button" className="pageos-assistant-launcher" aria-label={assistantOpen ? '收起 AI 助手' : '打开 AI 助手'}
-        aria-expanded={assistantOpen} aria-controls={assistant ? 'pageos-assistant-panel' : undefined}
+    <div className="dasbos-window-area" ref={workspace}>
+      <button type="button" className="dasbos-assistant-launcher" aria-label={assistantOpen ? '收起 AI 助手' : '打开 AI 助手'}
+        aria-expanded={assistantOpen} aria-controls={assistant ? 'dasbos-assistant-panel' : undefined}
         onClick={() => {
           if (assistantOpen) useWindowStore.getState().minimizeWindow(assistant.id);
           else openApp('ai-chat');

@@ -53,7 +53,7 @@ export const StartMenu: React.FC<Props> = ({ onClose, mac }) => {
   const sendToDesktop = async (appId: string) => {
     const def = appRegistry[appId];
     if (!def) return;
-    const meta = await fsApi.create('/Desktop', `${def.name}.lnk`, 'file', 'application/x-pageos-shortcut');
+    const meta = await fsApi.create('/Desktop', `${def.name}.lnk`, 'file', 'application/x-dasbos-shortcut');
     if (meta) {
       const ok = await fsApi.write(meta.uuid, JSON.stringify({ appId, name: def.name }));
       if (ok) {
@@ -91,7 +91,7 @@ export const StartMenu: React.FC<Props> = ({ onClose, mac }) => {
     const visibleGroups = groups.filter(group => keyword || category === 'all' || group.id === category);
     return (
       <>
-        <section className="mac-launcher" id="pageos-app-library" role="dialog" aria-label="应用库">
+        <section className="mac-launcher" id="dasbos-app-library" role="dialog" aria-label="应用库">
           <div className="mac-launcher-top">
             <strong>应用库</strong>
             <label className="mac-launcher-search">

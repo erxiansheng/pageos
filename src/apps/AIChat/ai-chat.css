@@ -1,4 +1,4 @@
-.pageos-assistant {
+.dasbos-assistant {
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -67,9 +67,9 @@
   color: var(--win-text);
   padding: 8px;
 }
-.pageos-assistant button:focus-visible, .assistant-compose textarea:focus-visible { outline: 2px solid var(--win-accent); }
+.dasbos-assistant button:focus-visible, .assistant-compose textarea:focus-visible { outline: 2px solid var(--win-accent); }
 
-.pageos-assistant {
+.dasbos-assistant {
   background: radial-gradient(ellipse at 14% 0%, rgb(55 158 168 / .13), transparent 37%),
     radial-gradient(ellipse at 100% 0%, rgb(100 109 222 / .13), transparent 44%), var(--win-control-bg);
 }
@@ -88,7 +88,7 @@
   cursor: pointer;
 }
 .assistant-toolbar button:hover, .assistant-select-trigger:hover, .assistant-tool-list summary:hover { background: var(--win-surface-2); }
-.pageos-assistant button:disabled { opacity: .45; cursor: default; }
+.dasbos-assistant button:disabled { opacity: .45; cursor: default; }
 .assistant-mark {
   flex: none;
   display: grid;
@@ -299,3 +299,20 @@
   background: var(--win-control-bg);
   color: var(--win-text);
 }
+
+.assistant-bubble.user {
+  max-width: 96%;
+  white-space: pre-wrap;
+  line-break: strict;
+  word-break: normal;
+  text-wrap: pretty;
+}
+.assistant-compose button.assistant-send {
+  display: grid;
+  place-items: center;
+  flex: 0 0 34px;
+  padding: 0;
+  border: 0;
+}
+.assistant-send svg { display: block; }
+.assistant-map-preview { margin-top: 6px; padding-inline-start: 18px; list-style: disc; }

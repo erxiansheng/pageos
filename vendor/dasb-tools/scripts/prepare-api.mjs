@@ -22,10 +22,10 @@ const activeRestTab = "const currentTabID = tabs.currentTabID";
 const restSource = source(restPage);
 if (!restSource.includes(activeRestTab)) throw new Error("Missing Hoppscotch REST tab binding");
 writeFileSync(root + "/" + restPage, restSource.replace(activeRestTab, activeRestTab + `
-function handlePageOSRequest(event: MessageEvent) {
+function handle大聪明OSRequest(event: MessageEvent) {
   if (event.source !== window.parent || event.origin !== location.origin) return
   const port = event.ports[0]
-  if (event.data?.type !== "pageos:set-request-url" || !port) return
+  if (event.data?.type !== "dasbos:set-request-url" || !port) return
   try {
     const url = new URL(event.data.url)
     if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) {
@@ -43,10 +43,10 @@ function handlePageOSRequest(event: MessageEvent) {
 }
 onMounted(() => {
   if (window.parent === window) return
-  window.addEventListener("message", handlePageOSRequest)
-  window.parent.postMessage({ type: "pageos:api-ready" }, location.origin)
+  window.addEventListener("message", handle大聪明OSRequest)
+  window.parent.postMessage({ type: "dasbos:api-ready" }, location.origin)
 })
-onBeforeUnmount(() => window.removeEventListener("message", handlePageOSRequest))
+onBeforeUnmount(() => window.removeEventListener("message", handle大聪明OSRequest))
 `));
 const pwa = 'packages/hoppscotch-common/src/modules/pwa.ts';
 writeFileSync(root + '/' + pwa, source(pwa).replace('import { registerSW } from "virtual:pwa-register"', 'const registerSW = (_options: unknown) => async (_reload?: boolean) => {}'));

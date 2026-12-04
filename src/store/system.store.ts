@@ -1,3 +1,4 @@
+import '@/lib/legacyStorage';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 
@@ -87,7 +88,7 @@ export const useSystemStore = create<SystemStore>()(persist((set, get) => ({
   removeNotification: (id) =>
     set((s) => ({ notifications: s.notifications.filter((n) => n.id !== id) })),
 }), {
-  name: 'pageos:system-settings',
+  name: 'dasbos:system-settings',
   partialize: state => ({ settings: state.settings, settingsDirty: state.settingsDirty, lastSyncAt: state.lastSyncAt }),
   merge: (stored, current) => {
     const cached = stored as Partial<SystemStore> | undefined;

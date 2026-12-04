@@ -10,7 +10,7 @@ const models = [
   ]],
   ['Qwen2.5-0.5B-Instruct', '22942cb7d7ba4cc81bb4673549ca4d4614469b5e', [...shared, 'onnx/model_q4.onnx']],
 ];
-const root = resolve('.pageos-cache/models/onnx-community');
+const root = resolve('.dasbos-cache/models/onnx-community');
 
 function download(url, dest) {
   return new Promise((resolve, reject) => {
@@ -30,7 +30,7 @@ for (const [model, revision, files] of models) {
   }));
 }
 
-const ocrRoot = resolve('.pageos-cache/ocr');
+const ocrRoot = resolve('.dasbos-cache/ocr');
 const tessdataCommit = '87416418657359cb625c412a48b6e1d6d41c29bd';
 const tessdata = `https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/${tessdataCommit}/`;
 const ocrLanguages = ['cat', 'chi_sim', 'dan', 'nld', 'eng', 'fin', 'fra', 'deu', 'ell', 'ita', 'pol', 'por', 'ron', 'spa', 'rus', 'ukr', 'swe', 'osd'];

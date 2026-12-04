@@ -2,7 +2,7 @@ import type { PyodideAPI } from 'pyodide';
 
 type RunRequest = { language: 'javascript' | 'python'; code: string };
 
-const send = (type: 'output' | 'done' | 'error', text = '') => self.postMessage({ type, text });
+const send = (type: 'output' | 'done' | 'error' | 'unavailable', text = '') => self.postMessage({ type, text });
 const source = new URL('/code-runtime/', self.location.origin).href;
 let python: Promise<PyodideAPI> | undefined;
 
@@ -27,7 +27,12 @@ self.addEventListener('message', async (event: MessageEvent<RunRequest>) => {
   try {
     if (language === 'python') {
       python ??= loadPython();
-      const py = await python;
+      const py = await python.catch(error => {
+        send('unavailable', 'Python 运行时加载失败：' + String(error));
+        python = undefined;
+        return undefined;
+      });
+      if (!py) return;
       await py.loadPackagesFromImports(code, { messageCallback: () => {} });
       const globals = py.toPy({});
       try {

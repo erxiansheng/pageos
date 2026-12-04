@@ -2,7 +2,7 @@
  * Local-only sync history log. Keeps the most recent 10 sync attempts
  * (success or failure) in `localStorage`. Never sent to the cloud.
  */
-const STORAGE_KEY = 'pageos:sync-history';
+const STORAGE_KEY = 'dasbos:sync-history';
 const MAX_ENTRIES = 10;
 
 export interface SyncHistoryEntry {

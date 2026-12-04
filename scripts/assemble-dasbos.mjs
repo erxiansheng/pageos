@@ -6,7 +6,7 @@ import { dirname, relative, resolve } from 'node:path';
 
 const output = resolve('dist');
 const tools = resolve('vendor/dasb-tools/dist');
-const models = resolve('.pageos-cache/models');
+const models = resolve('.dasbos-cache/models');
 const moveToolAsset = process.argv.includes('--consume-tools') ? renameSync : copyFileSync;
 const partition = 20 * 1024 * 1024;
 const encode = path => '/' + path.split('/').map(encodeURIComponent).join('/');
@@ -22,7 +22,7 @@ function list(directory) {
 }
 
 const desktop = list(output).map(file => pathFrom(output, file))
-  .filter(file => file === 'index.html' || file === 'design/pageos-desktop.html' || file === 'win-logo.svg' ||
+  .filter(file => file === 'index.html' || file === 'design/dasbos-desktop.html' || file === 'win-logo.svg' ||
     file.startsWith('assets/') || file.startsWith('wallpapers/') || file.startsWith('code-runtime/') ||
     /^app-icons\/(?:mac\/)?[^/]+\.(svg|png|ico)$/.test(file));
 
@@ -30,7 +30,7 @@ for (const source of list(tools)) {
   const path = pathFrom(tools, source);
   if (['native-sw.js', 'native-assets.json', 'deployment-report.json', '_headers'].includes(path) || path.split('/').includes('.vite')) continue;
   const dest = resolve(output, path === 'index.html' ? 'dasb-tools.html' : path);
-  if (existsSync(dest)) throw new Error(`Conflicting PageOS and DASB asset: ${path}`);
+  if (existsSync(dest)) throw new Error(`Conflicting DasbOS and DASB asset: ${path}`);
   mkdirSync(dirname(dest), { recursive: true });
   moveToolAsset(source, dest);
 }
@@ -73,8 +73,8 @@ writeFileSync(ocrWorker, ocrCode.replace(/const langPathDownload = [^;]+;/,
   'const langPathDownload = self.location.origin + "/community/ocr/tessdata";'));
 const ocrHtml = resolve(ocr, 'index.html');
 writeFileSync(ocrHtml, readFileSync(ocrHtml, 'utf8').replace(' https://cdn.jsdelivr.net', ''));
-for (const file of list(resolve('.pageos-cache/ocr'))) {
-  const name = pathFrom(resolve('.pageos-cache/ocr'), file);
+for (const file of list(resolve('.dasbos-cache/ocr'))) {
+  const name = pathFrom(resolve('.dasbos-cache/ocr'), file);
   if (name.endsWith('.partial')) throw new Error(`Incomplete OCR resource: ${name}`);
   if (name.endsWith('.traineddata')) writeFileSync(resolve(ocr, 'tessdata', name + '.gz'), gzipSync(readFileSync(file)));
   else copyFileSync(file, resolve(ocr, 'tessdata', name));
@@ -93,11 +93,11 @@ const key = createHash('sha256')
 for (const file of desktop) key.update(readFileSync(resolve(output, file)));
 
 const config = {
-  cacheName: 'pageos-static-' + key.digest('hex').slice(0, 16),
+  cacheName: 'dasbos-static-' + key.digest('hex').slice(0, 16),
   precache: desktop.map(encode),
   assets,
   native,
 };
 writeFileSync(resolve(output, 'native-assets.json'), JSON.stringify(native));
 writeFileSync(resolve(output, 'native-sw.js'), 'const config = ' + JSON.stringify(config) + ';\n' + readFileSync('scripts/offline-worker.js', 'utf8'));
-console.log(`PageOS bundled ${assets.length} same-origin files, ${Math.round(assets.reduce((total, [, bytes]) => total + bytes, 0) / 1024 ** 2)} MiB`);
+console.log(`DasbOS bundled ${assets.length} same-origin files, ${Math.round(assets.reduce((total, [, bytes]) => total + bytes, 0) / 1024 ** 2)} MiB`);

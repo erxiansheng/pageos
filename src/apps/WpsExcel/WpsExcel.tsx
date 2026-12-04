@@ -174,7 +174,7 @@ function isSpreadsheetBinary(name?: string, mimeType?: string, content?: string)
 }
 
 function mimeForName(name: string): string {
-  return /\.wpsxls$/i.test(name) ? 'application/x-pageos-excel' : XLSX_MIME;
+  return /\.wpsxls$/i.test(name) ? 'application/x-dasbos-excel' : XLSX_MIME;
 }
 
 async function loadWorkbookFromFile(content: string | undefined, name?: string, mimeType?: string): Promise<WorkbookData> {

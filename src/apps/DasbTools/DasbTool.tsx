@@ -30,7 +30,7 @@ function isToolLocation(route: string, office: Props['office'], url: URL) {
 
 function lastToolLocation(route: string, office?: Props['office']) {
   try {
-    const saved = localStorage.getItem('pageos:tool:' + route);
+    const saved = localStorage.getItem('dasbos:tool:' + route);
     if (saved && isToolLocation(route, office, new URL(saved, location.origin))) return saved;
   } catch { /* The tool can still start on its default route. */ }
   return null;
@@ -53,13 +53,13 @@ function requestCache(route: string, office: Props['office'], onStatus: (status:
     if (done || error) { close(); onStatus(error || '已缓存，可断网使用'); }
     else if (total) { restartTimeout(); onStatus(`正在缓存 ${Math.floor(100 * loaded / total)}%`); }
   };
-  controller.postMessage({ type: 'pageos:cache-tool', prefixes: cachePaths(route, office), route }, [channel.port2]);
+  controller.postMessage({ type: 'dasbos:cache-tool', prefixes: cachePaths(route, office), route }, [channel.port2]);
   return close;
 }
 
 type Props = AppProps & { title: string; route: string; office?: 'word' | 'sheet' };
 
-export function DasbTool({ title, route, office, initialFile, windowId, assistantFreshSheet }: Props) {
+export function DasbTool({ title, route, office, initialFile, windowId, assistantFreshSheet, assistantFreshMindMap }: Props) {
   const frame = useRef<HTMLIFrameElement>(null);
   const saved = useRef(initialFile && /\.(docx|xlsx)$/i.test(initialFile.name) ? initialFile.uuid : undefined);
   const queue = useRef(Promise.resolve());
@@ -68,7 +68,7 @@ export function DasbTool({ title, route, office, initialFile, windowId, assistan
   const [cacheStatus, setCacheStatus] = useState('');
   const [status, setStatus] = useState('');
   const [officeReady, setOfficeReady] = useState(false);
-  const [lastLocation] = useState(() => initialFile || assistantFreshSheet ? null : lastToolLocation(route, office));
+  const [lastLocation] = useState(() => initialFile || assistantFreshSheet || assistantFreshMindMap ? null : lastToolLocation(route, office));
 
   useEffect(() => {
     if (initialFile || assistantFreshSheet) return;
@@ -78,7 +78,7 @@ export function DasbTool({ title, route, office, initialFile, windowId, assistan
         if (!href) return;
         const url = new URL(href);
         if (isToolLocation(route, office, url)) {
-          localStorage.setItem('pageos:tool:' + route, url.pathname + url.search + url.hash);
+          localStorage.setItem('dasbos:tool:' + route, url.pathname + url.search + url.hash);
         }
       } catch { /* Detached frames or restricted storage do not interrupt editing. */ }
     };
@@ -92,17 +92,17 @@ export function DasbTool({ title, route, office, initialFile, windowId, assistan
     if (!office) return;
     const handleMessage = (event: MessageEvent) => {
       if (event.origin !== location.origin || event.source !== frame.current?.contentWindow) return;
-      if (event.data?.type === 'pageos:office-load' && initialFile) {
+      if (event.data?.type === 'dasbos:office-load' && initialFile) {
         void contentToArrayBuffer(initialFile.content).then(buffer => {
           frame.current?.contentWindow?.postMessage({
-            type: 'pageos:office-open',
+            type: 'dasbos:office-open',
             file: new File([buffer], initialFile.name, { type: initialFile.mimeType }),
           }, location.origin);
         }).catch(() => setStatus('无法读取本机文档'));
       }
-      if (event.data?.type === 'pageos:office-ready') setOfficeReady(true);
-      if (event.data?.type === 'pageos:office-error') setStatus('保存失败，请重试');
-      if (event.data?.type !== 'pageos:office-save' || !(event.data.file instanceof File)) return;
+      if (event.data?.type === 'dasbos:office-ready') setOfficeReady(true);
+      if (event.data?.type === 'dasbos:office-error') setStatus('保存失败，请重试');
+      if (event.data?.type !== 'dasbos:office-save' || !(event.data.file instanceof File)) return;
       const file: File = event.data.file;
       const { documentId, explicit } = event.data;
       queue.current = queue.current.then(async () => {
@@ -118,7 +118,7 @@ export function DasbTool({ title, route, office, initialFile, windowId, assistan
           saved.current = created.uuid;
         }
         fsBus.emit('*');
-        setStatus('已保存到 PageOS');
+        setStatus('已保存到 大聪明OS');
       }).catch(() => setStatus('本机保存失败，请重试'));
     };
     window.addEventListener('message', handleMessage);
@@ -154,7 +154,7 @@ export function DasbTool({ title, route, office, initialFile, windowId, assistan
           else reject(new Error(event.data?.error || '工作表未能完成操作'));
         };
         signal.addEventListener('abort', abort, { once: true });
-        try { target.postMessage({ type: 'pageos:sheet-tool', command, cells: input }, location.origin, [channel.port2]); }
+        try { target.postMessage({ type: 'dasbos:sheet-tool', command, cells: input }, location.origin, [channel.port2]); }
         catch (error) { finish(); reject(error); }
       });
     }
@@ -166,22 +166,23 @@ export function DasbTool({ title, route, office, initialFile, windowId, assistan
       'sheet.bind': async (uuid) => {
         if (typeof uuid !== 'string') throw new Error('无效的文件标识');
         saved.current = uuid;
-        setStatus('已保存到 PageOS');
+        setStatus('已保存到 大聪明OS');
       },
     });
   }, [office, officeReady, windowId]);
 
   useEffect(() => {
-    if (route !== '/tools/api/') return;
+    const api = route === '/tools/api/';
+    if (!api && !assistantFreshMindMap) return;
     let unregister: (() => void) | undefined;
 
     function ready(event: MessageEvent) {
       const target = frame.current?.contentWindow;
       if (!target || event.origin !== location.origin || event.source !== target ||
-        event.data?.type !== 'pageos:api-ready') return;
+        event.data?.type !== (api ? 'dasbos:api-ready' : 'dasbos:mindmap-ready')) return;
       unregister?.();
       unregister = registerAppTools(windowId, {
-        'api.set-request-url': (url, signal) => new Promise((resolve, reject) => {
+        [api ? 'api.set-request-url' : 'mindmap.create']: (input, signal) => new Promise((resolve, reject) => {
           signal.throwIfAborted();
           const channel = new MessageChannel();
           function finish() {
@@ -195,15 +196,16 @@ export function DasbTool({ title, route, office, initialFile, windowId, assistan
           }
           const timeout = setTimeout(() => {
             finish();
-            reject(new Error('接口调试未回复，请切换到 HTTP 请求标签后重试。'));
+            reject(new Error(api ? '接口调试未回复，请切换到 HTTP 请求标签后重试。' : '等待思维导图保存超时。'));
           }, 5000);
           channel.port1.onmessage = ({ data }) => {
             finish();
-            if (data?.ok && typeof data.url === 'string') resolve(data.url);
-            else reject(new Error(data?.error || '无法修改请求地址。'));
+            if (data?.ok) resolve(api ? data.url : data.result);
+            else reject(new Error(data?.error || '应用操作未完成。'));
           };
           signal.addEventListener('abort', abort, { once: true });
-          try { target.postMessage({ type: 'pageos:set-request-url', url }, location.origin, [channel.port2]); }
+          try { target.postMessage(api ? { type: 'dasbos:set-request-url', url: input } :
+            { type: 'dasbos:mindmap-create', input }, location.origin, [channel.port2]); }
           catch (error) { finish(); reject(error); }
         }),
       });
@@ -214,23 +216,23 @@ export function DasbTool({ title, route, office, initialFile, windowId, assistan
       window.removeEventListener('message', ready);
       unregister?.();
     };
-  }, [route, windowId]);
+  }, [route, windowId, assistantFreshMindMap]);
 
   const theme = useSystemStore(state => state.settings.theme);
   const applyTheme = useCallback(() => {
-    // Only PageOS-controlled tool pages consume this attribute.
+    // Only 大聪明OS-controlled tool pages consume this attribute.
     const document = frame.current?.contentDocument;
     if (document?.documentElement && isToolLocation(route, office, new URL(document.URL))) {
-      document.documentElement.setAttribute('data-pageos-theme', theme);
+      document.documentElement.setAttribute('data-dasbos-theme', theme);
     }
   }, [theme, route, office]);
   useEffect(applyTheme, [applyTheme]);
 
-  const src = lastLocation ?? (office ? '/office/dasb-office.html?' + new URLSearchParams({
+  const src = lastLocation ?? (assistantFreshMindMap ? '/editors/mindmap/?dasbosFresh=1' : office ? '/office/dasb-office.html?' + new URLSearchParams({
     dasbKind: office,
     new: office === 'word' ? 'docx' : 'xlsx',
-    pageos: '1',
-    ...(initialFile ? { pageosFile: '1' } : {}),
+    dasbos: '1',
+    ...(initialFile ? { dasbosFile: '1' } : {}),
   }).toString() : route);
 
   return (
@@ -238,8 +240,8 @@ export function DasbTool({ title, route, office, initialFile, windowId, assistan
       <div className="dasb-tool-bar">
         {office && <button className="app-toolbar-btn" type="button" disabled={!officeReady} onClick={() => {
           setStatus('正在保存…');
-          frame.current?.contentWindow?.postMessage({ type: 'pageos:office-export' }, location.origin);
-        }}>保存到 PageOS 文档</button>}
+          frame.current?.contentWindow?.postMessage({ type: 'dasbos:office-export' }, location.origin);
+        }}>保存到 大聪明OS 文档</button>}
         <button className="app-toolbar-btn" type="button" disabled={cacheStatus.startsWith('正在缓存')} onClick={() => {
           cacheCleanup.current();
           cacheCleanup.current = requestCache(route, office, setCacheStatus);

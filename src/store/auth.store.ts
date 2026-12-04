@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 
-const SYNC_CONSENT = 'pageos:sync-consent';
+const SYNC_CONSENT = 'dasbos:sync-consent';
 
 interface AuthState {
   isAuthenticated: boolean;

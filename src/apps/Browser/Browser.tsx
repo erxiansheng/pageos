@@ -9,7 +9,7 @@ interface Bookmark {
   url: string;
 }
 
-const BOOKMARKS_KEY = 'pageos:browser:bookmarks';
+const BOOKMARKS_KEY = 'dasbos:browser:bookmarks';
 const HOME_URL = 'about:blank';
 const DEFAULT_BOOKMARKS: Bookmark[] = [
   { id: 'default:blog', title: 'Blog', url: 'https://blog.dasb.cn/' },
@@ -37,13 +37,13 @@ function makeProxyDoc(html: string, baseUrl: string): string {
 document.addEventListener('click',function(event){
   var link=event.target&&event.target.closest&&event.target.closest('a[href]');
   if(!link||link.target==='_blank'||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
-  event.preventDefault(); parent.postMessage({__pageosBrowserNavigate:link.href},'*');
+  event.preventDefault(); parent.postMessage({__dasbosBrowserNavigate:link.href},'*');
 },true);
 document.addEventListener('submit',function(event){
   var form=event.target; if(!form||!form.action||form.method!=='get')return;
   var destination=new URL(form.action);
   destination.search=new URLSearchParams(new FormData(form,event.submitter)).toString();
-  event.preventDefault(); parent.postMessage({__pageosBrowserNavigate:destination.href},'*');
+  event.preventDefault(); parent.postMessage({__dasbosBrowserNavigate:destination.href},'*');
 },true);
 })();</script>`;
   if (/<head[^>]*>/i.test(html)) return html.replace(/<head([^>]*)>/i, (_, attributes) => `<head${attributes}>${base}${bridge}`);
@@ -132,7 +132,7 @@ export const Browser: React.FC<AppProps> = () => {
 
   useEffect(() => {
     const handler = (event: MessageEvent) => {
-      const target = event.data?.__pageosBrowserNavigate;
+      const target = event.data?.__dasbosBrowserNavigate;
       if (compatMode && event.source === iframeRef.current?.contentWindow &&
         typeof target === 'string' && /^https?:\/\//i.test(target)) navigate(target);
     };
@@ -200,7 +200,7 @@ export const Browser: React.FC<AppProps> = () => {
           <Home size={16} />
         </button>
         <button onClick={() => { setCompatMode(!compatMode); load(url, !compatMode); }}
-          title={compatMode ? '当前为兼容模式：通过 PageOS 代理渲染页面' : '当前为直连模式：使用 iframe 直接访问'}
+          title={compatMode ? '当前为兼容模式：通过 大聪明OS 代理渲染页面' : '当前为直连模式：使用 iframe 直接访问'}
           style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '4px 8px', background: compatMode ? 'rgba(22,163,74,0.14)' : 'transparent', border: '1px solid var(--win-surface-stroke)', cursor: 'pointer', color: 'var(--win-text)', borderRadius: 5, fontSize: 12 }}>
           <ShieldCheck size={13} />{compatMode ? '兼容' : '直连'}
         </button>
@@ -295,7 +295,7 @@ export const Browser: React.FC<AppProps> = () => {
         fontSize: 11, color: 'var(--win-warning-text)', flexShrink: 0,
       }}>
         <AlertTriangle size={12} />
-        {compatMode ? '兼容模式需要登录 PageOS。' : '如果网站限制嵌入，请用右上角的按钮在新标签页打开。'}
+        {compatMode ? '兼容模式需要登录 大聪明OS。' : '如果网站限制嵌入，请用右上角的按钮在新标签页打开。'}
       </div>
 
       {/* Loading indicator */}

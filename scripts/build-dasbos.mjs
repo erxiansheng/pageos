@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { copySources, diskBuildRuntime, diskDirectory, isMemoryFilesystem } from '../vendor/dasb-tools/scripts/pages-build.mjs';
 
 const root = realpathSync(process.cwd());
-const scratch = process.env.PAGEOS_BUILD_TMPDIR;
+const scratch = process.env.DASBOS_BUILD_TMPDIR;
 
 function run(command, args, cwd, env) {
   const child = spawnSync(command, args, { cwd, env, stdio: 'inherit' });
@@ -24,13 +24,13 @@ function build(cwd, executable, env, consumeTools = false) {
     for (const name of ['node_modules', 'output', 'public']) rmSync(join(tools, name), { recursive: true, force: true });
   }
   run(executable, [npm, 'run', 'build:models'], cwd, env);
-  run(executable, ['scripts/assemble-pageos.mjs', ...(consumeTools ? ['--consume-tools'] : [])], cwd, env);
+  run(executable, ['scripts/assemble-dasbos.mjs', ...(consumeTools ? ['--consume-tools'] : [])], cwd, env);
 }
 
 export function stageBuild(workspace, destination, forEdgeOne) {
   const source = join(workspace, 'dist');
   for (const file of ['index.html', 'native-sw.js', 'native-assets.json']) {
-    if (!existsSync(join(source, file))) throw new Error(`Incomplete PageOS build: ${file}`);
+    if (!existsSync(join(source, file))) throw new Error(`Incomplete DasbOS build: ${file}`);
   }
 
   const stagingRoot = forEdgeOne ? join(destination, '.edgeone') : destination;
@@ -52,13 +52,13 @@ export function stageBuild(workspace, destination, forEdgeOne) {
     const { bavail, bsize } = statfsSync(stagingRoot);
     console.log(`[pages] Staging EdgeOne assets with ${(bavail * bsize / 1024 ** 3).toFixed(2)} GiB available`);
   }
-  const staging = mkdtempSync(join(stagingRoot, '.pageos-assets-'));
+  const staging = mkdtempSync(join(stagingRoot, '.dasbos-assets-'));
   try {
     const payload = join(staging, 'payload');
     cpSync(source, payload, {
       recursive: true,
       filter(path) {
-        if (lstatSync(path).isSymbolicLink()) throw new Error(`Unsupported link in PageOS build output: ${path}`);
+        if (lstatSync(path).isSymbolicLink()) throw new Error(`Unsupported link in DasbOS build output: ${path}`);
         return true;
       },
     });
@@ -78,7 +78,7 @@ function main() {
     return;
   }
   const disk = diskDirectory(root, [scratch, '/tmp', '/var/tmp', tmpdir()], statfsSync, 6 * 1024 ** 3);
-  const workspace = mkdtempSync(join(disk, 'pageos-build-'));
+  const workspace = mkdtempSync(join(disk, 'dasbos-build-'));
   const tmp = join(workspace, 'tmp');
   mkdirSync(tmp);
   try {
@@ -88,7 +88,7 @@ function main() {
       ...process.env, CI: 'true', TMPDIR: tmp, DASB_LOW_DISK_BUILD: '1',
       npm_config_cache: join(workspace, 'vendor', 'dasb-tools', 'output', 'npm-cache'),
     });
-    console.log('[pages] Building PageOS on disk. Node version:');
+    console.log('[pages] Building DasbOS on disk. Node version:');
     run(executable, ['--version'], workspace, env);
     run(executable, [env.npm_execpath, 'ci', '--no-audit', '--no-fund'], workspace, env);
     build(workspace, executable, env, true);

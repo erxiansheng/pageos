@@ -4,19 +4,19 @@ import { appCategories, appRegistry } from '@/apps/registry';
 import './startup.css';
 
 export type Phase = 'starting' | 'desktop' | 'stopping' | 'off';
-export const GUIDE_KEY = 'pageos:welcome-seen';
+export const GUIDE_KEY = 'dasbos:welcome-seen';
 
 export function Startup({ phase, onPower }: { phase: Exclude<Phase, 'desktop'>; onPower: () => void }) {
   const button = useRef<HTMLButtonElement>(null);
   useEffect(() => { if (phase === 'off') button.current?.focus(); }, [phase]);
   return (
-    <section className="pageos-power-screen" data-phase={phase} aria-label={phase === 'off' ? 'PageOS 已关机' : 'PageOS 电源状态'}>
+    <section className="dasbos-power-screen" data-phase={phase} aria-label={phase === 'off' ? '大聪明OS 已关机' : '大聪明OS 电源状态'}>
       <div className="power-aura" aria-hidden="true" />
       <div className="power-orbit power-orbit-outer" aria-hidden="true" />
       <div className="power-orbit power-orbit-inner" aria-hidden="true" />
       <div className="power-content">
         <div className="power-emblem" aria-hidden="true"><Box size={48} strokeWidth={1.45} /></div>
-        <strong className="power-wordmark">PageOS</strong>
+        <strong className="power-wordmark">大聪明OS</strong>
         {phase === 'off' ? <button ref={button} type="button" className="power-on-button" onClick={onPower}>
           <Power size={17} />开机
         </button> : <div className="power-status" role="status">
@@ -42,11 +42,11 @@ export function WelcomeGuide({ step, setStep, finish }: {
   }, []);
   useEffect(() => heading.current?.focus(), [step]);
   return (
-    <dialog ref={dialog} className="pageos-welcome" aria-labelledby="pageos-guide-title"
+    <dialog ref={dialog} className="dasbos-welcome" aria-labelledby="dasbos-guide-title"
       onCancel={event => { event.preventDefault(); finish(); }}>
       <header className="welcome-head">
         <span className="welcome-mark"><Box size={22} /></span>
-        <span>欢迎使用 PageOS</span>
+        <span>欢迎使用 大聪明OS</span>
         <button type="button" onClick={finish}>跳过</button>
       </header>
       <nav className="welcome-nav" aria-label="向导步骤">
@@ -54,7 +54,7 @@ export function WelcomeGuide({ step, setStep, finish }: {
           aria-current={step === index ? 'step' : undefined}>{page}</button>)}
       </nav>
       <div className="welcome-body" key={step}>
-        <h1 ref={heading} tabIndex={-1} id="pageos-guide-title">
+        <h1 ref={heading} tabIndex={-1} id="dasbos-guide-title">
           {['你的桌面，数据留在本机', '看看有哪些应用', '开始使用桌面'][step]}
         </h1>
         {step === 0 && <>
@@ -78,7 +78,7 @@ export function WelcomeGuide({ step, setStep, finish }: {
           <div><dt>启动应用</dt><dd>从 Dock 或开始菜单打开应用，或按 Ctrl / ⌘ + K 搜索。</dd></div>
           <div><dt>整理文件</dt><dd>在文件管理器中导入、移动或下载文件。右键空白处可新建文件夹。</dd></div>
           <div><dt>使用 AI 助手</dt><dd>点击桌面右侧的助手图标。下载内置模型后，可离线对话、创建表格和运行代码。</dd></div>
-          <div><dt>外观和电源</dt><dd>在设置里切换桌面风格。在 PageOS 系统菜单或开始菜单可关机、重启或再次查看此向导。</dd></div>
+          <div><dt>外观和电源</dt><dd>在设置里切换桌面风格。在 大聪明OS 系统菜单或开始菜单可关机、重启或再次查看此向导。</dd></div>
         </dl>}
       </div>
       <footer className="welcome-foot">

@@ -6,6 +6,7 @@ interface Env { PAGE_OS_KV?: KVNamespace }
 interface Revision { revision: string; previous?: string }
 interface FileRecord { meta: FSMeta; revision: string; deleted?: true; content?: string }
 
+// Preserve the keys used by already-deployed sync databases.
 const PREFIX = 'pageos_sync_head_';
 const LEGACY = 'fs:meta:';
 const idPattern = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;

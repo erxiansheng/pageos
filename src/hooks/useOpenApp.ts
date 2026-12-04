@@ -20,7 +20,7 @@ export function useOpenApp() {
         return existing.id;
       }
     }
-    const workspace = document.querySelector('.pageos-window-area');
+    const workspace = document.querySelector('.dasbos-window-area');
     const w = workspace?.clientWidth ?? window.innerWidth;
     const h = workspace?.clientHeight ?? window.innerHeight - 48;
 

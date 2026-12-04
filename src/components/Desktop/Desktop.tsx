@@ -29,7 +29,7 @@ const ICON_H = 92;
 const GRID_GAP = 4;
 const TOP_PAD = 16;
 const LEFT_PAD = 16;
-const STORAGE_KEY = 'pageos:desktop:positions';
+const STORAGE_KEY = 'dasbos:desktop:positions';
 const EMPTY_ITEMS: FSMeta[] = [];
 
 type Pos = { x: number; y: number };
@@ -98,7 +98,7 @@ export const Desktop: React.FC = () => {
   }, []);
 
   const builtIns: IconDescriptor[] = useMemo(() => [
-    { key: 'builtin:my-computer', icon: appIcon('my-computer'), label: mac ? '本机磁盘' : '我的电脑', onOpen: () => openApp('file-explorer', { initialPath: 'pageos://computer' }) },
+    { key: 'builtin:my-computer', icon: appIcon('my-computer'), label: mac ? '本机磁盘' : '我的电脑', onOpen: () => openApp('file-explorer', { initialPath: 'dasbos://computer' }) },
     ...(mac ? [
       { key: 'builtin:vscode', icon: appRegistry.vscode.icon, label: appRegistry.vscode.name, onOpen: () => openApp('vscode') },
       { key: 'builtin:documents', icon: appIcon('folder'), label: '文档', onOpen: () => openApp('file-explorer', { initialPath: '/Documents' }) },
@@ -221,20 +221,20 @@ export const Desktop: React.FC = () => {
   }, [layout, pointerPointForEvent]);
 
   const handleDesktopDragOver = useCallback((e: React.DragEvent) => {
-    if (e.dataTransfer.types.includes('application/x-pageos-uuid')) {
+    if (e.dataTransfer.types.includes('application/x-dasbos-uuid')) {
       e.preventDefault();
       e.dataTransfer.dropEffect = 'move';
-      const uuid = e.dataTransfer.getData('application/x-pageos-uuid');
+      const uuid = e.dataTransfer.getData('application/x-dasbos-uuid');
       setDragOverFolderUuid(uuid ? folderAtPointer(e, uuid)?.uuid ?? null : null);
     }
   }, [folderAtPointer]);
 
   const handleDesktopDrop = useCallback(async (e: React.DragEvent) => {
     if (dragConsumed.value) return;
-    const uuid = e.dataTransfer.getData('application/x-pageos-uuid');
+    const uuid = e.dataTransfer.getData('application/x-dasbos-uuid');
     if (!uuid) return;
     e.preventDefault();
-    const sourceParent = e.dataTransfer.getData('application/x-pageos-parent');
+    const sourceParent = e.dataTransfer.getData('application/x-dasbos-parent');
     const targetFolder = folderAtPointer(e, uuid);
     if (targetFolder) {
       dragConsumed.value = true;
@@ -270,7 +270,7 @@ export const Desktop: React.FC = () => {
   return (
     <div
       ref={containerRef}
-      className="pageos-desktop"
+      className="dasbos-desktop"
       style={{ background: bg }}
       onContextMenu={handleDesktopRightClick}
       onDragOver={handleDesktopDragOver}
@@ -321,7 +321,7 @@ function ShortcutIcon({ item }: { item: FSMeta }) {
 }
 
 function getIconFor(item: FSMeta): React.ReactNode {
-  if (item.type === 'file' && (item.mimeType === 'application/x-pageos-shortcut' || item.name.endsWith('.lnk'))) {
+  if (item.type === 'file' && (/^application\/x-(?:dasbos|pageos)-shortcut$/.test(item.mimeType) || item.name.endsWith('.lnk'))) {
     return <ShortcutIcon item={item} />;
   }
   return <FileIcon file={item} />;
@@ -414,7 +414,7 @@ const DesktopDraggableIcon: React.FC<DraggableProps> = ({
       return;
     }
     const mimeType = item.mimeType;
-    if (mimeType === 'application/x-pageos-shortcut' || item.name.endsWith('.lnk')) {
+    if (/^application\/x-(?:dasbos|pageos)-shortcut$/.test(item.mimeType) || item.name.endsWith('.lnk')) {
       const content = await fsApi.read(item.uuid);
       try {
         const sc = JSON.parse(content ?? '{}') as { appId?: string };
@@ -426,10 +426,10 @@ const DesktopDraggableIcon: React.FC<DraggableProps> = ({
         return;
       }
     }
-    if (mimeType === 'application/x-pageos-word' || /\.(docx?|wpsdoc)$/i.test(item.name)) {
+    if (/^application\/x-(?:dasbos|pageos)-word$/.test(mimeType) || /\.(docx?|wpsdoc)$/i.test(item.name)) {
       const content = await fsApi.read(item.uuid);
       openApp('wps-word', { initialFile: { uuid: item.uuid, name: item.name, content: content ?? '', mimeType } });
-    } else if (mimeType === 'application/x-pageos-excel' || /\.(xlsx?|wpsxls)$/i.test(item.name)) {
+    } else if (/^application\/x-(?:dasbos|pageos)-excel$/.test(mimeType) || /\.(xlsx?|wpsxls)$/i.test(item.name)) {
       const content = await fsApi.read(item.uuid);
       openApp('wps-excel', { initialFile: { uuid: item.uuid, name: item.name, content: content ?? '', mimeType } });
     } else if (mimeType.startsWith('image/')) {
@@ -549,11 +549,11 @@ const DesktopDraggableIcon: React.FC<DraggableProps> = ({
     dragOriginRef.current = { dx: e.clientX - rect.left, dy: e.clientY - rect.top };
     lastDragPosRef.current = pos;
     e.dataTransfer.effectAllowed = 'move';
-    e.dataTransfer.setData('application/x-pageos-desktop-key', icon.key);
+    e.dataTransfer.setData('application/x-dasbos-desktop-key', icon.key);
     e.dataTransfer.setData('text/plain', icon.label);
     if (icon.item) {
-      e.dataTransfer.setData('application/x-pageos-uuid', icon.item.uuid);
-      e.dataTransfer.setData('application/x-pageos-parent', icon.item.parent);
+      e.dataTransfer.setData('application/x-dasbos-uuid', icon.item.uuid);
+      e.dataTransfer.setData('application/x-dasbos-parent', icon.item.parent);
     }
     const ghost = document.createElement('div');
     ghost.style.cssText = 'position:absolute;top:-9999px';
@@ -595,12 +595,12 @@ const DesktopDraggableIcon: React.FC<DraggableProps> = ({
 
   const onDropOnSelf = (e: React.DragEvent) => {
     if (!isFolder || !icon.item) return;
-    const uuid = e.dataTransfer.getData('application/x-pageos-uuid');
+    const uuid = e.dataTransfer.getData('application/x-dasbos-uuid');
     if (uuid && uuid !== icon.item.uuid) {
       e.preventDefault();
       e.stopPropagation();
       dragConsumed.value = true;
-      onDropOnFolder(uuid, icon.item, e.dataTransfer.getData('application/x-pageos-parent'));
+      onDropOnFolder(uuid, icon.item, e.dataTransfer.getData('application/x-dasbos-parent'));
     }
     setHoverFolder(null);
   };

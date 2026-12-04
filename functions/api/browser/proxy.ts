@@ -35,7 +35,7 @@ export const onRequestGet: (ctx: EventContext<Env, string, unknown>) => Promise<
       redirect: 'follow',
       headers: {
         'accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-        'user-agent': 'PageOS-Browser/1.0',
+        'user-agent': 'DasbOS-Browser/1.0',
       },
     });
     const contentType = upstream.headers.get('content-type') ?? 'text/html; charset=utf-8';

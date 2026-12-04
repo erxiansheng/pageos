@@ -149,7 +149,7 @@ const AppearanceSection: React.FC<{ settings: SystemSettings; onSave: (s: System
           {isFullscreen ? '退出全屏' : '进入全屏'}
         </button>
         <span style={{ fontSize: 12, color: 'var(--win-text-secondary)' }}>
-          {isFullscreen ? '当前已进入浏览器全屏模式' : '将整个 PageOS 切换到全屏（按 Esc 可退出）'}
+          {isFullscreen ? '当前已进入浏览器全屏模式' : '将整个 大聪明OS 切换到全屏（按 Esc 可退出）'}
         </span>
       </div>
 
@@ -243,7 +243,7 @@ const NetworkSection: React.FC<{ settings: SystemSettings; onSave: (s: SystemSet
       <h2 style={{ marginBottom: 20, fontSize: 18, fontWeight: 600 }}>网络与同步</h2>
 
       <div style={{ marginBottom: 20, padding: 14, borderRadius: 8, background: 'rgba(0,120,212,0.06)', border: '1px solid rgba(0,120,212,0.18)', fontSize: 13, lineHeight: 1.6 }}>
-        文件保存在浏览器的 IndexedDB 中。登录后可在设备之间同步 PageOS 文件和系统偏好。
+        文件保存在浏览器的 IndexedDB 中。登录后可在设备之间同步 大聪明OS 文件和系统偏好。
       </div>
 
       <label style={{ display: 'block', marginBottom: 4, fontSize: 13, fontWeight: 500 }}>
@@ -335,13 +335,13 @@ const AboutSection: React.FC = () => (
     <div style={{ display: 'flex', alignItems: 'center', gap: 16, marginBottom: 24, padding: 20, borderRadius: 12, background: 'linear-gradient(135deg,#1a2a6c,#b21f1f,#fdbb2d)', color: 'white' }}>
       <HardDrive size={40} />
       <div>
-        <div style={{ fontSize: 24, fontWeight: 700 }}>PageOS</div>
+        <div style={{ fontSize: 24, fontWeight: 700 }}>大聪明OS</div>
         <div style={{ fontSize: 13, opacity: 0.9 }}>版本 1.0.0</div>
       </div>
     </div>
 
     {[
-      ['操作系统', 'PageOS 1.0'],
+      ['操作系统', '大聪明OS 1.0'],
       ['内核', 'Edge Runtime'],
       ['存储', 'KV'],
       ['前端框架', 'React 19 + TypeScript'],

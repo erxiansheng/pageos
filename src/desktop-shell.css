@@ -1,11 +1,11 @@
 :root {
-  --pageos-workspace-top: 0px;
-  --pageos-workspace-bottom: 48px;
+  --dasbos-workspace-top: 0px;
+  --dasbos-workspace-bottom: 48px;
 }
-.pageos-desktop { position: fixed; inset: 0 0 var(--pageos-workspace-bottom); overflow: hidden; }
-[data-desktop-style="mac"] .pageos-desktop { bottom: 0; }
-.pageos-window-area {
-  position: fixed; inset: var(--pageos-workspace-top) 0 var(--pageos-workspace-bottom);
+.dasbos-desktop { position: fixed; inset: 0 0 var(--dasbos-workspace-bottom); overflow: hidden; }
+[data-desktop-style="mac"] .dasbos-desktop { bottom: 0; }
+.dasbos-window-area {
+  position: fixed; inset: var(--dasbos-workspace-top) 0 var(--dasbos-workspace-bottom);
   pointer-events: none; z-index: 100;
 }
 .desktop-icon-art { width: 36px; height: 36px; display: flex; align-items: center; justify-content: center; pointer-events: none; }
@@ -19,7 +19,7 @@
 [data-desktop-style="mac"] .context-menu-item.danger { color: #bc353c; }
 .dark-theme[data-desktop-style="mac"] .context-menu-item.danger { color: #ff9eac; }
 [data-desktop-style="mac"] .context-menu-item:hover { background: var(--mac-wash); }
-[data-desktop-style="mac"] .pageos-notification-center { bottom: var(--pageos-workspace-bottom) !important; }
+[data-desktop-style="mac"] .dasbos-notification-center { bottom: var(--dasbos-workspace-bottom) !important; }
 
 @keyframes mac-window-to-dock {
   from { opacity: 1; transform: translate(0) scale(1); }
@@ -41,7 +41,7 @@
 .desktop-style-preview.windows i:first-child { inset: auto 0 0; height: 8px; background: #212b48; }
 .desktop-style-preview.windows i:last-child { bottom: 2px; left: calc(50% - 2px); width: 4px; height: 4px; background: #5daaff; }
 
-.pageos-assistant-launcher {
+.dasbos-assistant-launcher {
   position: absolute;
   z-index: 7999;
   right: 13px;
@@ -58,8 +58,8 @@
   cursor: pointer;
   pointer-events: auto;
 }
-.pageos-assistant-launcher:focus-visible { outline: 2px solid white; outline-offset: 3px; }
-.pageos-assistant-panel {
+.dasbos-assistant-launcher:focus-visible { outline: 2px solid white; outline-offset: 3px; }
+.dasbos-assistant-panel {
   position: absolute;
   z-index: 8000;
   top: 12px;
@@ -75,9 +75,9 @@
   box-shadow: 0 18px 45px rgb(8 26 44 / .32);
   animation: assistant-slide-in .19s ease-out;
 }
-.pageos-assistant-panel[hidden] { display: none; }
+.dasbos-assistant-panel[hidden] { display: none; }
 @keyframes assistant-slide-in {
   from { transform: translateX(15px); opacity: 0; }
   to { transform: translateX(0); opacity: 1; }
 }
-@media (prefers-reduced-motion: reduce) { .pageos-assistant-panel { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .dasbos-assistant-panel { animation: none; } }

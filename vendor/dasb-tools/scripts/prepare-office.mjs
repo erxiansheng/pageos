@@ -5,11 +5,11 @@ const root = resolve("output/upstream-office");
 if (!existsSync(root + "/editor.html")) throw new Error("Run npm run upstream:download first");
 // Patch only the shell. Native SDK/converter/format code is kept intact.
 let entry = execFileSync('git',['show','HEAD:index.ts'],{cwd:root,encoding:'utf8'});
-entry = entry.replace("const savedParam = params['saved'] ?? '';", "const savedParam = params['saved'] ?? '';\nconst dasbManaged = Boolean(params['dasbId'] || params['pageosFile']);");
+entry = entry.replace("const savedParam = params['saved'] ?? '';", "const savedParam = params['saved'] ?? '';\nconst dasbManaged = Boolean(params['dasbId'] || params['dasbosFile']);");
 entry = entry.replace('if (documentUrl || isEmbedded || createNewOnLoad || openLocalOnLoad || savedParam)', 'if (dasbManaged || documentUrl || isEmbedded || createNewOnLoad || openLocalOnLoad || savedParam)');
 entry = entry.replace('void (async () => {', 'void (async () => {\n  if (dasbManaged) return;');
-// PageOS embeds the full local editor, rather than the upstream host API mode.
-entry = entry.replace("initEmbedApi();", "if (new URLSearchParams(location.search).get('pageos') !== '1') initEmbedApi();");
+// 大聪明OS embeds the full local editor, rather than the upstream host API mode.
+entry = entry.replace("initEmbedApi();", "if (new URLSearchParams(location.search).get('dasbos') !== '1') initEmbedApi();");
 entry = entry.replace("initAnalytics();", "// Analytics disabled in DASB.");
 entry = entry.replace("initWebMcp();", "// No automatic AI or model context integration.");
 entry = entry.replace(/if \('serviceWorker' in navigator\)/g, "if (false)");
