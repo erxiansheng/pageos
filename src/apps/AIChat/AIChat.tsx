@@ -8,6 +8,7 @@ import { useSystemStore } from '@/store/system.store';
 import { useOpenApp } from '@/hooks/useOpenApp';
 import { actionSchema, applyAssistantAction, assistantPrompt, codeRequest, describeAction, explicitAppActions, readActions, readGeneratedCode, visibleReply, wantsAppAction, type AssistantAction } from './assistantActions';
 import { localChat, startLocalAssistant, type LocalAssistant } from './localAssistant';
+import { inlineSheet, parseSheet, sheetPrompt, sheetSchema, wantsSheet } from './sheetWorkflow';
 import './ai-chat.css';
 
 const CHAT_KEY = 'pageos:assistant-chat';
@@ -35,6 +36,8 @@ export const AIChat: React.FC<AppProps> = ({ windowId }) => {
   const [streaming, setStreaming] = useState('');
   const [progress, setProgress] = useState<number>();
   const [backend, setBackend] = useState<'GPU' | 'CPU'>();
+  const [steps, setSteps] = useState<{ id: number; label: string; state: 'running' | 'done' | 'error'; detail?: string }[]>([]);
+  const sequence = useRef(0);
   const [actions, setActions] = useState<AssistantAction[]>([]);
   const bottom = useRef<HTMLDivElement>(null);
   const engine = useRef<LocalAssistant>(null);
@@ -44,7 +47,7 @@ export const AIChat: React.FC<AppProps> = ({ windowId }) => {
   useEffect(() => {
     try { localStorage.setItem(CHAT_KEY, JSON.stringify(messages.slice(-100))); } catch { /* browser storage unavailable */ }
   }, [messages]);
-  useEffect(() => { bottom.current?.scrollIntoView({ block: 'end' }); }, [messages, streaming, actions]);
+  useEffect(() => { bottom.current?.scrollIntoView({ block: 'end' }); }, [messages, streaming, actions, steps]);
   useEffect(() => () => {
     task.current?.abort();
     void engine.current?.engine.exit().catch(() => {});
@@ -84,14 +87,26 @@ export const AIChat: React.FC<AppProps> = ({ windowId }) => {
   async function perform(pending: AssistantAction[], signal: AbortSignal) {
     const results: string[] = [];
     for (const action of pending) {
+      const actionId = ++sequence.current;
+      const report = (label: string, state: 'running' | 'done' | 'error', detail?: string) => {
+        setSteps(current => {
+          const step = { id: actionId, label, state, detail };
+          return current.some(item => item.id === actionId && item.label === label)
+            ? current.map(item => item.id === actionId && item.label === label ? step : item) : [...current, step];
+        });
+      };
       signal.throwIfAborted();
       try {
         if (action.type === 'code' && action.run) setStatus('等待代码工作台返回执行结果…');
-        const result = await applyAssistantAction(action, openApp, signal);
-        if (typeof result === 'string') results.push('✓ ' + describeAction(action));
+        if (action.type !== 'sheet') report(describeAction(action), 'running');
+        const result = await applyAssistantAction(action, openApp, signal, report);
+        if (action.type !== 'sheet') report(describeAction(action), typeof result === 'string' || result.ok ? 'done' : 'error',
+          typeof result === 'string' ? result : result.output.slice(0, 240));
+        if (typeof result === 'string') results.push(action.type === 'sheet' ? '✓ 已保存到文档 / ' + result : '✓ ' + describeAction(action));
         else results.push((result.ok ? '✓ 已运行' : '运行失败') + ' · ' + describeAction(action).replace(/^创建并运行 /, '') +
           '\n' + (result.output || '运行完成，暂无输出。'));
       } catch (err) {
+        if (action.type !== 'sheet') report(describeAction(action), 'error', err instanceof Error ? err.message : '操作失败');
         results.push(`${describeAction(action)} · ${err instanceof Error ? err.message : '操作失败'}`);
       }
     }
@@ -103,13 +118,27 @@ export const AIChat: React.FC<AppProps> = ({ windowId }) => {
   async function send(value = input) {
     const text = value.trim();
     if (!text || busy || task.current) return;
-    const direct = explicitAppActions(text);
-    if (!direct.length && !local && !settings.aiApiKey) { setShowConfig(true); return; }
-    if (!direct.length && !local && !isAuthenticated) { openLogin(); return; }
+    const sheet = wantsSheet(text);
+    if (sheet && /(?:当前|现有|这张|原有).{0,6}(?:表格|工作簿|工作表)|打开.{0,30}\.xlsx/iu.test(text)) {
+      setStatus('当前表格工具可新建并填写工作簿。请选择新建工作簿，以免修改已有文件。');
+      return;
+    }
+    let inline;
+    try { inline = sheet ? inlineSheet(text) : undefined; }
+    catch (err) { setStatus(err instanceof Error ? err.message : '表格指令无效'); return; }
+    const direct = sheet ? [] : explicitAppActions(text);
+    if (!inline && !direct.length && !local && !settings.aiApiKey) { setShowConfig(true); return; }
+    if (!inline && !direct.length && !local && !isAuthenticated) { openLogin(); return; }
     const updated: ChatMessage[] = [...messages, { role: 'user', content: text }];
     setMessages(updated);
     setInput('');
     setActions([]);
+    setSteps([]);
+    if (inline) {
+      setActions([inline]);
+      setStatus('');
+      return;
+    }
     if (direct.length) {
       if (direct.every(action => action.type === 'open' || action.type === 'focus')) {
         await work(signal => perform(direct, signal));
@@ -119,10 +148,12 @@ export const AIChat: React.FC<AppProps> = ({ windowId }) => {
       return;
     }
 
-    const code = codeRequest(text);
-    const plan = !code && wantsAppAction(text);
+    const code = !sheet && codeRequest(text);
+    const plan = !sheet && !code && wantsAppAction(text);
     await work(async signal => {
-      const context: ChatMessage[] = code ? [
+      const context: ChatMessage[] = sheet ? [
+        { role: 'system', content: sheetPrompt }, { role: 'user', content: text },
+      ] : code ? [
         { role: 'system', content: `你编写可直接运行的${code.name.toLowerCase().endsWith('.py') ? ' Python ' : ' JavaScript '}程序。根据用户要求输出 JSON 对象，唯一字段 code 保存完整程序字符串。code 只包含程序源代码，不能包含文件名、Markdown、标签或解释。` },
         { role: 'user', content: text.replace(/(?:文件名(?:叫|为|是)?|命名为|保存为|named|filename)\s*[^\s，。！？,;]+/gi, '') },
       ] : [{ role: 'system', content: assistantPrompt(plan) },
@@ -130,9 +161,9 @@ export const AIChat: React.FC<AppProps> = ({ windowId }) => {
           local ? { ...message, content: message.content.slice(0, 950) } : message))];
 
       async function generate(session?: LocalAssistant) {
-        const format = code ? 'code' : plan ? actionSchema : undefined;
+        const format = sheet ? sheetSchema : code ? 'code' : plan ? actionSchema : undefined;
         const stream = session ? localChat(session, context, signal, format) : aiApi.chatStream(context, settings, signal);
-        setStatus(code || plan ? '正在准备工具操作…' : '正在生成回复…');
+        setStatus(sheet || code || plan ? '正在准备工具操作…' : '正在生成回复…');
         let answer = '';
         for await (const piece of stream) {
           answer += piece;
@@ -158,7 +189,7 @@ export const AIChat: React.FC<AppProps> = ({ windowId }) => {
       }
       const content = answer.replace(/<think>[\s\S]*?<\/think>/g, '').trim();
       const program = code && readGeneratedCode(content);
-      const pending: AssistantAction[] = code && program && program.length <= 24_000 ? [{ ...code, code: program }] :
+      const pending: AssistantAction[] = sheet ? [parseSheet(content)] : code && program && program.length <= 24_000 ? [{ ...code, code: program }] :
         plan ? readActions(content) : [];
       const reply = pending.length ? (code ? '代码已生成。检查后可以在代码工作台运行。' : '请确认要执行的应用操作。') :
         code ? '这次没有生成完整程序。请补充语言和预期输出后重试。' :
@@ -182,6 +213,7 @@ export const AIChat: React.FC<AppProps> = ({ windowId }) => {
   const tools = [
     { icon: Code2, label: '打开代码编辑器' },
     { icon: AppWindow, label: '打开表格' },
+    { icon: AppWindow, label: '新建表格，A1=合计，A2=2，A3=3，A4==SUM(A2:A3)' },
     { icon: Code2, label: '写个 Python 程序计算 1 到 100 的和并运行' },
   ];
 
@@ -191,7 +223,7 @@ export const AIChat: React.FC<AppProps> = ({ windowId }) => {
         <span className="assistant-mark"><Sparkles size={17} /></span>
         <div className="assistant-title"><strong>PageOS 助手</strong><small>{modelLabel}</small></div>
         <button type="button" aria-label="新对话" title="新对话" disabled={busy || !messages.length} onClick={() => {
-          setMessages([]); setActions([]); setStatus(''); setInput(''); setShowConfig(false);
+          setMessages([]); setActions([]); setSteps([]); setStatus(''); setInput(''); setShowConfig(false);
         }}><Plus size={18} /></button>
         <button type="button" aria-label="模型设置" title="模型设置" disabled={busy} onClick={() => setShowConfig(value => !value)}><Settings2 size={17} /></button>
         <button type="button" aria-label="收起面板" title="收起面板" onClick={hide}><PanelRightClose size={18} /></button>
@@ -215,9 +247,24 @@ export const AIChat: React.FC<AppProps> = ({ windowId }) => {
         </div>}
         {messages.map((message, index) => <div key={index} className={`assistant-bubble ${message.role}`}>{message.content}</div>)}
         {streaming && <div className="assistant-bubble assistant">{streaming}</div>}
+        {!!steps.length && <ol className="assistant-step-list" aria-label="执行进度" aria-live="polite">
+          {steps.map(step => <li key={step.id + step.label} data-state={step.state}>
+            <strong>{step.label}</strong><span>{step.state === 'running' ? '进行中' : step.state === 'done' ? '完成' : '失败'}</span>
+            {step.detail && <small>{step.detail}</small>}
+          </li>)}
+        </ol>}
         {!!actions.length && <section className="assistant-actions" aria-label="待确认操作">
           {actions.map((action, index) => <div key={index}>
             <strong>{describeAction(action)}</strong>
+            {action.type === 'sheet' && <ul className="assistant-sheet-preview">
+              {action.cells.map(edit => <li key={edit.cell}><label>
+                <b>{edit.cell}</b><input aria-label={edit.cell} value={edit.value} maxLength={500} onChange={event => {
+                  const value = event.currentTarget.value;
+                  setActions(current => current.map((item, position) => position === index && item.type === 'sheet' ?
+                    { ...item, cells: item.cells.map(cell => cell.cell === edit.cell ? { ...cell, value } : cell) } : item));
+                }} />
+              </label></li>)}
+            </ul>}
             {action.type === 'code' && <textarea className="assistant-code-review" aria-label={`审阅 ${action.name}`}
               value={action.code} spellCheck={false} rows={4} onChange={event => {
                 const code = event.target.value;
@@ -249,7 +296,7 @@ export const AIChat: React.FC<AppProps> = ({ windowId }) => {
           <button type="button" className="assistant-model-button" disabled={busy} onClick={() => setShowConfig(true)}>第三方 API</button>
           <details className="assistant-tool-list">
             <summary aria-label="可用工具" title="可用工具"><Wrench size={15} /></summary>
-            <div>可用工具<br />打开及管理应用窗口<br />生成、保存并运行 Python / JavaScript</div>
+            <div>可用工具<br />打开及管理应用窗口<br />填写、校验并保存新工作簿<br />生成、保存并运行 Python / JavaScript</div>
           </details>
           {busy ? <button className="assistant-send" type="button" aria-label="停止" onClick={() => task.current?.abort()}><Square size={16} /></button> :
             <button className="assistant-send" aria-label="发送" disabled={!input.trim()} type="submit"><ArrowUp size={19} /></button>}

@@ -20,6 +20,7 @@ export type CodeRunResult = { ok: boolean; output: string };
 
 export interface AppProps {
   windowId: string;
+  assistantFreshSheet?: boolean;
   assistantRun?: boolean;
   assistantRunSignal?: AbortSignal;
   onAssistantRunResult?: (result: CodeRunResult) => void;

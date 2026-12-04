@@ -1,3 +1,6 @@
+import { requireEditorApi } from "../output/upstream-office/lib/agent-plugin/editor-bridge";
+import { writeExcelCellText, writeExcelCellValue } from "../output/upstream-office/lib/agent-plugin/excel-cell-write";
+import { cellPosition, normalizeFormula, validateCells, type CellResult } from "./assistant-sheet-contract";
 import { db, save, type Doc } from "../src/store";
 import { openLocalFile } from "../output/upstream-office/lib/document";
 import { requestSaveDocument } from "../output/upstream-office/lib/onlyoffice/save-stream";
@@ -72,6 +75,7 @@ async function cache(explicit = false) {
     lastEdit = edit;
     failedEdit = -1;
     pill.textContent = inPageOS ? "已存本机" : "已存本机 · 返回办公站";
+    return file;
   } catch (error) {
     failedEdit = edit;
     pill.textContent = "保存失败，请先从文件菜单下载";
@@ -118,8 +122,82 @@ if (inPageOS) window.addEventListener('message', event => {
     await cache(true);
   })().catch(() => notifyPageOS({ type: 'pageos:office-error' }));
 });
+type NativeRange = {
+  getValue(): string;
+  getNumberValue(): number;
+  getFormula(): string;
+  getValueData(): { value: { type: number } } | undefined;
+};
+type NativeSheet = { getRange3(r1: number, c1: number, r2: number, c2: number): NativeRange };
+
+let assistantBusy = false;
+let assistantSheet: NativeSheet | undefined;
+if (inPageOS && params.get('dasbKind') === 'sheet') window.addEventListener('message', event => {
+  if (event.origin !== location.origin || event.source !== window.parent || event.data?.type !== 'pageos:sheet-tool') return;
+  const port = event.ports[0];
+  if (!port) return;
+  const controller = new AbortController();
+  port.onmessage = message => { if (message.data === 'cancel') controller.abort(); };
+  void (async () => {
+    if (assistantBusy) throw new Error('已有表格操作正在执行');
+    assistantBusy = true;
+    try {
+      await loading;
+      if (!ready || restoring) throw new Error('工作表尚未就绪');
+      const api = requireEditorApi();
+      const workbook = api.wb as { getWorksheet(): { model: NativeSheet } } | undefined;
+      const sheet = workbook?.getWorksheet().model;
+      if (!sheet) throw new Error('当前窗口不是可编辑工作表');
+      const cells = validateCells(event.data.cells);
+      const current = () => {
+        controller.signal.throwIfAborted();
+        if (requireEditorApi() !== api || workbook?.getWorksheet().model !== sheet) throw new Error('工作表已切换');
+      };
+      const inspect = (cell: string): CellResult => {
+        current();
+        const [row, col] = cellPosition(cell);
+        const range = sheet.getRange3(row, col, row, col);
+        const type = range.getValueData()?.value.type;
+        return { cell, value: String(range.getValue() ?? ''), formula: range.getFormula() ?? '',
+          type, ...(type === 0 ? { number: range.getNumberValue() } : {}) };
+      };
+      const command = event.data.command;
+      if (command === 'prepare') {
+        assistantSheet = sheet;
+        return { ready: true };
+      }
+      if (assistantSheet !== sheet) throw new Error('工作表已切换，请重新开始操作');
+      if (command === 'write') {
+        // Check every destination before writing so existing data is never implicitly replaced.
+        const occupied = cells.map(edit => inspect(edit.cell)).find(cell => cell.value || cell.formula);
+        if (occupied) throw new Error(occupied.cell + ' 已有内容，请选择空白区域');
+        for (const edit of cells) {
+          current();
+          if (edit.kind === 'text') await writeExcelCellText(edit.cell, edit.value, controller.signal);
+          else if (edit.kind === 'number') await writeExcelCellValue(edit.cell, edit.value, controller.signal);
+          else await writeExcelCellValue(edit.cell, edit.value, controller.signal, () =>
+            normalizeFormula(inspect(edit.cell).formula) === normalizeFormula(edit.value));
+        }
+        return { written: cells.length };
+      }
+      if (command === 'read') return { cells: cells.map(edit => inspect(edit.cell)) };
+      if (command === 'save') {
+        const deadline = Date.now() + 30_000;
+        while (busy && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 120));
+        current();
+        if (busy) throw new Error('编辑器仍在保存');
+        const file = await cache();
+        if (!file) throw new Error('未能导出 XLSX');
+        return { file };
+      }
+      throw new Error('未知表格操作');
+    } finally { assistantBusy = false; }
+  })().then(value => port.postMessage({ ok: true, ...value }), error => {
+    port.postMessage({ ok: false, error: error instanceof Error ? error.message : '表格操作失败' });
+  }).finally(() => port.close());
+});
 setInterval(() => {
   const edit = getLastEditAt();
-  if (ready && edit !== lastEdit && edit !== failedEdit && Date.now() - edit > 1500) void cache().catch(() => {});
+  if (!assistantBusy && ready && edit !== lastEdit && edit !== failedEdit && Date.now() - edit > 1500) void cache().catch(() => {});
 }, 1500);
 document.addEventListener("visibilitychange", () => { if (document.hidden) void cache().catch(() => {}); });

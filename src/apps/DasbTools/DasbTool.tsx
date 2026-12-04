@@ -3,6 +3,7 @@ import { fsApi } from '@/api/fs.api';
 import { fsBus } from '@/lib/fsBus';
 import { blobToDataUrl, contentToArrayBuffer } from '@/lib/officeFiles';
 import { useSystemStore } from '@/store/system.store';
+import { registerAppTools } from '@/lib/assistantAppTools';
 import type { AppProps } from '@/types/app.types';
 
 const nativePaths: Record<string, string[]> = {
@@ -58,7 +59,7 @@ function requestCache(route: string, office: Props['office'], onStatus: (status:
 
 type Props = AppProps & { title: string; route: string; office?: 'word' | 'sheet' };
 
-export function DasbTool({ title, route, office, initialFile }: Props) {
+export function DasbTool({ title, route, office, initialFile, windowId, assistantFreshSheet }: Props) {
   const frame = useRef<HTMLIFrameElement>(null);
   const saved = useRef(initialFile && /\.(docx|xlsx)$/i.test(initialFile.name) ? initialFile.uuid : undefined);
   const queue = useRef(Promise.resolve());
@@ -67,10 +68,10 @@ export function DasbTool({ title, route, office, initialFile }: Props) {
   const [cacheStatus, setCacheStatus] = useState('');
   const [status, setStatus] = useState('');
   const [officeReady, setOfficeReady] = useState(false);
-  const [lastLocation] = useState(() => initialFile ? null : lastToolLocation(route, office));
+  const [lastLocation] = useState(() => initialFile || assistantFreshSheet ? null : lastToolLocation(route, office));
 
   useEffect(() => {
-    if (initialFile) return;
+    if (initialFile || assistantFreshSheet) return;
     const remember = () => {
       try {
         const href = frame.current?.contentWindow?.location.href;
@@ -83,7 +84,7 @@ export function DasbTool({ title, route, office, initialFile }: Props) {
     };
     const timer = window.setInterval(remember, 1000);
     return () => { remember(); clearInterval(timer); };
-  }, [route, office, initialFile]);
+  }, [route, office, initialFile, assistantFreshSheet]);
 
   useEffect(() => () => cacheCleanup.current(), []);
 
@@ -123,6 +124,52 @@ export function DasbTool({ title, route, office, initialFile }: Props) {
     window.addEventListener('message', handleMessage);
     return () => window.removeEventListener('message', handleMessage);
   }, [office, initialFile]);
+
+  useEffect(() => {
+    if (office !== 'sheet' || !officeReady) return;
+    function request(command: string, input: unknown, signal: AbortSignal) {
+      signal.throwIfAborted();
+      const target = frame.current?.contentWindow;
+      if (!target) return Promise.reject(new Error('工作表窗口已关闭'));
+      return new Promise((resolve, reject) => {
+        const channel = new MessageChannel();
+        const finish = () => {
+          clearTimeout(timeout);
+          signal.removeEventListener('abort', abort);
+          channel.port1.close();
+        };
+        const abort = () => {
+          channel.port1.postMessage('cancel');
+          finish();
+          reject(signal.reason);
+        };
+        const timeout = setTimeout(() => {
+          channel.port1.postMessage('cancel');
+          finish();
+          reject(new Error('等待工作表回复超时'));
+        }, 60_000);
+        channel.port1.onmessage = event => {
+          finish();
+          if (event.data?.ok) resolve(event.data);
+          else reject(new Error(event.data?.error || '工作表未能完成操作'));
+        };
+        signal.addEventListener('abort', abort, { once: true });
+        try { target.postMessage({ type: 'pageos:sheet-tool', command, cells: input }, location.origin, [channel.port2]); }
+        catch (error) { finish(); reject(error); }
+      });
+    }
+    return registerAppTools(windowId, {
+      'sheet.prepare': (input, signal) => request('prepare', input, signal),
+      'sheet.read': (input, signal) => request('read', input, signal),
+      'sheet.write': (input, signal) => request('write', input, signal),
+      'sheet.save': (input, signal) => request('save', input, signal),
+      'sheet.bind': async (uuid) => {
+        if (typeof uuid !== 'string') throw new Error('无效的文件标识');
+        saved.current = uuid;
+        setStatus('已保存到 PageOS');
+      },
+    });
+  }, [office, officeReady, windowId]);
 
   const theme = useSystemStore(state => state.settings.theme);
   const applyTheme = useCallback(() => {

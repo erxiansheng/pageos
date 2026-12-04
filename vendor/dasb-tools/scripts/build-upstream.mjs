@@ -23,6 +23,7 @@ mkdirSync('output/build-state', { recursive: true });
 for (const name of ['office', 'pdf', 'api']) {
   const cwd = resolve('output/upstream-' + name);
   const files = ['upstream.lock.json', 'package-lock.json', 'scripts/build-upstream.mjs', 'scripts/prepare-' + name + '.mjs', 'integrations/' + name + '.ts', 'src/store.ts'];
+  if (name === 'office') files.push('integrations/assistant-sheet-contract.ts');
   if (name !== 'api') files.push('scripts/finalize-' + name + '.mjs');
   if (name === 'pdf') files.push('scripts/download-pdf-fonts.mjs', 'scripts/prepare-ocr.mjs');
   if (name === 'api') files.push('scripts/generate-api-protocol.mjs');

@@ -1,3 +1,4 @@
+import { runSheet, type SheetAction, type StepReporter } from './sheetWorkflow';
 import type { CodeRunResult } from '@/types/app.types';
 import { appRegistry } from '@/apps/registry';
 import { fsApi } from '@/api/fs.api';
@@ -8,7 +9,7 @@ import { useWindowStore } from '@/store/window.store';
 
 type AppAction = { type: 'open' | 'focus' | 'minimize' | 'maximize' | 'close'; app: string };
 type CodeAction = { type: 'code'; name: string; code: string; run: boolean };
-export type AssistantAction = AppAction | CodeAction;
+export type AssistantAction = AppAction | CodeAction | SheetAction;
 
 const appActions = new Set(['open', 'focus', 'minimize', 'maximize', 'close']);
 
@@ -108,11 +109,13 @@ export function visibleReply(answer: string) {
 const actionLabels = { open: '打开', focus: '切换到', minimize: '最小化', maximize: '最大化', close: '关闭' };
 
 export function describeAction(action: AssistantAction) {
+  if (action.type === 'sheet') return '填写并保存 ' + action.name;
   return action.type === 'code' ? `${action.run ? '创建并运行' : '创建并打开'} ${action.name}` :
     `${actionLabels[action.type]} ${appRegistry[action.app].name}`;
 }
 
-export async function applyAssistantAction(action: AssistantAction, openApp: ReturnType<typeof useOpenApp>, signal: AbortSignal) {
+export async function applyAssistantAction(action: AssistantAction, openApp: ReturnType<typeof useOpenApp>, signal: AbortSignal, report: StepReporter) {
+  if (action.type === 'sheet') return runSheet(action, openApp, signal, report);
   if (action.type === 'code') {
     const mimeType = codeLanguage(action.name) === 'python' ? 'text/x-python' : 'text/javascript';
     const file = await fsApi.upload('/Documents', action.name, action.code, mimeType);
