@@ -1,5 +1,4 @@
 import React from 'react';
-import { Crosshair, Gamepad2, Rocket } from 'lucide-react';
 import type { AppDefinition } from '@/types/app.types';
 import { toolCategories, toolDirectory } from '../../vendor/dasb-tools/src/tool-directory';
 import type { AppProps } from '@/types/app.types';
@@ -93,7 +92,7 @@ const toolApps = Object.fromEntries(toolDirectory.filter(tool => tool.id !== 'of
   const component = (props: AppProps) => React.createElement(DasbTool, { ...props, title: tool.name, route: tool.href });
   const def: AppDefinition = {
     id, name: tool.name, icon: appIcon(tool.id), component,
-    defaultWidth: 1120, defaultHeight: 720, category: tool.category, searchTerms: tool.repo,
+    defaultWidth: 1120, defaultHeight: 720, category: tool.category, searchTerms: tool.id === 'image' ? 'PS Photoshop PSD ' + tool.repo : tool.repo,
   };
   return [id, def];
 }));
@@ -181,17 +180,17 @@ export const appRegistry: Record<string, AppDefinition> = {
   },
   'arcade-hall': {
     id: 'arcade-hall', name: '街机游戏厅', category: 'games',
-    icon: React.createElement(Gamepad2, { size: 28, color: '#d28018' }),
+    icon: appIcon('arcade-hall'),
     component: ArcadeHall, defaultWidth: 1120, defaultHeight: 720,
   },
   cs16: {
     id: 'cs16', name: 'CS1.6', category: 'games', searchTerms: 'CS 1.6 Counter-Strike',
-    icon: React.createElement(Crosshair, { size: 28, color: '#31955e' }),
+    icon: appIcon('cs16'),
     component: CS16, defaultWidth: 1120, defaultHeight: 720,
   },
   'star-hunter': {
     id: 'star-hunter', name: '星际猎手', category: 'games',
-    icon: React.createElement(Rocket, { size: 28, color: '#228bca' }),
+    icon: appIcon('star-hunter'),
     component: StarHunter, defaultWidth: 1120, defaultHeight: 720,
   },
   'ai-chat': {
@@ -201,6 +200,7 @@ export const appRegistry: Record<string, AppDefinition> = {
     component: AIChat,
     defaultWidth: 640,
     defaultHeight: 600,
+    singleton: true,
   },
   'terminal': {
     id: 'terminal',

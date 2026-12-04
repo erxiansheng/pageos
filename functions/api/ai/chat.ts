@@ -65,10 +65,14 @@ export const onRequestPost: (ctx: EventContext<Env, string, unknown>) => Promise
         role: m.role === 'user' ? 'user' : 'model',
         parts: [{ text: m.content }],
       }));
-    requestBody = { contents: geminiParts };
+    const system = body.messages.filter(message => message.role === 'system');
+    requestBody = {
+      contents: geminiParts,
+      ...(system.length ? { systemInstruction: { parts: system.map(message => ({ text: message.content })) } } : {}),
+    };
   } else {
     // OpenAI compatible (openai or custom)
-    upstreamUrl = baseUrl ? `${baseUrl}/chat/completions` : 'https://api.openai.com/v1/chat/completions';
+    upstreamUrl = baseUrl ? `${baseUrl.replace(/\/+$/, '')}/chat/completions` : 'https://api.openai.com/v1/chat/completions';
     headers = {
       'Authorization': `Bearer ${apiKey}`,
       'Content-Type': 'application/json',

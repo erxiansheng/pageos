@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useId, useRef, useState } from 'react';
 import * as monaco from 'monaco-editor';
 import { Code2, FilePlus2, Folder, Download, Play, Square, Terminal, X } from 'lucide-react';
 import './monaco';
@@ -17,7 +17,7 @@ const isText = (file: FSMeta) => file.mimeType.startsWith('text/') ||
   ['application/json', 'application/javascript', 'application/xml'].includes(file.mimeType) ||
   codeLanguage(file.name) !== 'plaintext' || /\.(txt|log|ini|conf)$/i.test(file.name);
 
-export function CodeEditor({ initialFile }: AppProps) {
+export function CodeEditor({ initialFile, assistantRun }: AppProps) {
   const host = useRef<HTMLDivElement>(null);
   const editor = useRef<monaco.editor.IStandaloneCodeEditor>(null);
   const models = useRef(new Map<string, monaco.editor.ITextModel>());
@@ -170,6 +170,18 @@ export function CodeEditor({ initialFile }: AppProps) {
     deadline.current = window.setTimeout(() => stopRun('运行超时，已停止。'), 45_000);
     runtime.postMessage({ language, code });
   }
+
+  const runApprovedFile = useEffectEvent(() => runFile());
+  const ranApprovedFile = useRef<string>(undefined);
+  useEffect(() => {
+    if (!assistantRun || !initialFile || active?.uuid !== initialFile.uuid || ranApprovedFile.current === initialFile.uuid) return;
+    const frame = requestAnimationFrame(() => {
+      if (editor.current?.getModel()?.getValue() !== initialFile.content) return;
+      ranApprovedFile.current = initialFile.uuid;
+      runApprovedFile();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [active?.uuid, assistantRun, initialFile]);
 
   return (
     <div className="code-editor">

@@ -72,8 +72,8 @@ const ImageThumb: React.FC<{ meta: FSMeta; size: number }> = ({ meta, size }) =>
     });
     return () => { alive = false; };
   }, [meta.uuid, meta.mimeType, src]);
-  if (!src) return <div style={{ width: size, height: size, background: '#eee', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: size * 0.4 }}>🖼️</div>;
-  return <img src={src} alt={meta.name} style={{ width: size, height: size, objectFit: 'cover', borderRadius: 4, background: '#f5f5f5' }} />;
+  if (!src) return <div style={{ width: size, height: size, background: 'var(--win-surface-2)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: size * 0.4 }}>🖼️</div>;
+  return <img src={src} alt={meta.name} style={{ width: size, height: size, objectFit: 'cover', borderRadius: 4, background: 'var(--win-surface-2)' }} />;
 };
 
 export const FileExplorer: React.FC<AppProps> = ({ initialPath }) => {
@@ -441,33 +441,33 @@ export const FileExplorer: React.FC<AppProps> = ({ initialPath }) => {
     return (
       <div style={{ padding: 18, display: 'flex', flexDirection: 'column', gap: 16 }}>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
-          <div style={{ border: '1px solid #dfe3ea', borderRadius: 8, padding: 14, background: '#fbfcfe' }}>
+          <div style={{ border: '1px solid var(--win-surface-stroke)', borderRadius: 8, padding: 14, background: 'var(--win-control-bg)' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12 }}>
               <HardDrive size={22} color="#0078d4" />
               <div>
                 <div style={{ fontWeight: 700 }}>{isAuthenticated ? 'KV 云盘' : '浏览器存储'}</div>
-                <div style={{ fontSize: 11, color: '#6b7280' }}>最大容量 {formatBytes(limitBytes)}</div>
+                <div style={{ fontSize: 11, color: 'var(--win-text-secondary)' }}>最大容量 {formatBytes(limitBytes)}</div>
               </div>
             </div>
-            <div style={{ height: 8, borderRadius: 999, background: '#e5e7eb', overflow: 'hidden' }}>
+            <div style={{ height: 8, borderRadius: 999, background: 'var(--win-surface-stroke)', overflow: 'hidden' }}>
               <div style={{ width: `${percent}%`, height: '100%', background: percent > 90 ? '#d13438' : '#0078d4' }} />
             </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 8, fontSize: 12, color: '#4b5563' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 8, fontSize: 12, color: 'var(--win-text-secondary)' }}>
               <span>已用 {formatBytes(usedBytes)}</span>
               <span>{percent}%</span>
             </div>
           </div>
-          <div style={{ border: '1px solid #dfe3ea', borderRadius: 8, padding: 14, background: '#fbfcfe' }}>
+          <div style={{ border: '1px solid var(--win-surface-stroke)', borderRadius: 8, padding: 14, background: 'var(--win-control-bg)' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10 }}>
               <Database size={22} color="#16a34a" />
               <div>
                 <div style={{ fontWeight: 700 }}>{isAuthenticated ? 'KV 内容' : '本机模式'}</div>
-                <div style={{ fontSize: 11, color: '#6b7280' }}>{!isAuthenticated ? '文件保存在当前浏览器' : kvLoading ? '正在统计…' : `${kvStats?.keyCount ?? 0} 个键`}</div>
+                <div style={{ fontSize: 11, color: 'var(--win-text-secondary)' }}>{!isAuthenticated ? '文件保存在当前浏览器' : kvLoading ? '正在统计…' : `${kvStats?.keyCount ?? 0} 个键`}</div>
               </div>
             </div>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-              {!isAuthenticated ? <button onClick={openLogin} className="app-toolbar-btn">登录云端同步</button> : groups.length === 0 ? <span style={{ fontSize: 12, color: '#9ca3af' }}>暂无数据</span> : groups.map(([name, group]) => (
-                <span key={name} style={{ border: '1px solid #e5e7eb', borderRadius: 999, padding: '3px 8px', fontSize: 11, color: '#374151', background: 'white' }}>
+              {!isAuthenticated ? <button onClick={openLogin} className="app-toolbar-btn">登录云端同步</button> : groups.length === 0 ? <span style={{ fontSize: 12, color: 'var(--win-text-secondary)' }}>暂无数据</span> : groups.map(([name, group]) => (
+                <span key={name} style={{ border: '1px solid var(--win-surface-stroke)', borderRadius: 999, padding: '3px 8px', fontSize: 11, color: 'var(--win-text)', background: 'var(--win-control-bg)' }}>
                   {name} · {group.count} · {formatBytes(group.size)}
                 </span>
               ))}
@@ -478,14 +478,14 @@ export const FileExplorer: React.FC<AppProps> = ({ initialPath }) => {
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(130px, 1fr))', gap: 10 }}>
           {ROOT_DIRS.filter((dir) => dir.path !== COMPUTER_PATH).map((dir) => (
             <button key={dir.path} onClick={() => navigate(dir.path)}
-              style={{ display: 'flex', alignItems: 'center', gap: 10, border: '1px solid #e5e7eb', borderRadius: 8, background: 'white', padding: 12, cursor: 'pointer', textAlign: 'left', color: '#1f2937' }}>
+              style={{ display: 'flex', alignItems: 'center', gap: 10, border: '1px solid var(--win-surface-stroke)', borderRadius: 8, background: 'var(--win-control-bg)', padding: 12, cursor: 'pointer', textAlign: 'left', color: 'var(--win-text)' }}>
               <span style={{ fontSize: 22 }}>{dir.icon}</span>
               <span style={{ fontWeight: 600 }}>{dir.label}</span>
             </button>
           ))}
         </div>
 
-        {isAuthenticated && <div style={{ border: '1px solid #dfe3ea', borderRadius: 8, background: 'white', overflow: 'hidden' }}>
+        {isAuthenticated && <div style={{ border: '1px solid var(--win-surface-stroke)', borderRadius: 8, background: 'var(--win-control-bg)', overflow: 'hidden' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: 12, borderBottom: '1px solid #edf0f4' }}>
             <Database size={16} color="#0078d4" />
             <strong style={{ fontSize: 13 }}>KV 键管理</strong>
@@ -495,20 +495,20 @@ export const FileExplorer: React.FC<AppProps> = ({ initialPath }) => {
           </div>
           <div style={{ maxHeight: 260, overflow: 'auto' }}>
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
-              <thead style={{ position: 'sticky', top: 0, background: '#f8fafc', zIndex: 1 }}>
-                <tr style={{ color: '#64748b', textAlign: 'left' }}>
+              <thead style={{ position: 'sticky', top: 0, background: 'var(--win-control-bg)', zIndex: 1 }}>
+                <tr style={{ color: 'var(--win-text-secondary)', textAlign: 'left' }}>
                   <th style={{ padding: 8 }}>键</th><th style={{ padding: 8, width: 120 }}>分类</th><th style={{ padding: 8, width: 90 }}>大小</th><th style={{ padding: 8, width: 70 }}></th>
                 </tr>
               </thead>
               <tbody>
-                {keys.length === 0 && <tr><td colSpan={4} style={{ padding: 18, color: '#9ca3af', textAlign: 'center' }}>{kvLoading ? '统计中...' : '没有匹配的 KV 键'}</td></tr>}
+                {keys.length === 0 && <tr><td colSpan={4} style={{ padding: 18, color: 'var(--win-text-secondary)', textAlign: 'center' }}>{kvLoading ? '统计中...' : '没有匹配的 KV 键'}</td></tr>}
                 {keys.map((key) => (
                   <tr key={key.name} style={{ borderTop: '1px solid #f1f5f9' }}>
                     <td style={{ padding: 8, fontFamily: 'Consolas, monospace', wordBreak: 'break-all' }}>{key.name}</td>
-                    <td style={{ padding: 8, color: '#64748b' }}>{key.category}</td>
+                    <td style={{ padding: 8, color: 'var(--win-text-secondary)' }}>{key.category}</td>
                     <td style={{ padding: 8 }}>{formatBytes(key.size)}</td>
                     <td style={{ padding: 8, textAlign: 'right' }}>
-                      <button onClick={() => deleteKvKey(key.name)} title="删除 KV 键" style={{ border: 'none', background: 'transparent', color: '#c42b1c', cursor: 'pointer' }}><Trash2 size={14} /></button>
+                      <button onClick={() => deleteKvKey(key.name)} title="删除 KV 键" style={{ border: 'none', background: 'transparent', color: 'var(--win-danger-text)', cursor: 'pointer' }}><Trash2 size={14} /></button>
                     </td>
                   </tr>
                 ))}
@@ -543,15 +543,15 @@ export const FileExplorer: React.FC<AppProps> = ({ initialPath }) => {
           borderBottom: '1px solid var(--win-surface-stroke)',
         }}>
           <button onClick={goBack} aria-label="返回上一文件夹" disabled={histIdx === 0}
-            style={{ padding: 4, background: 'transparent', border: 'none', cursor: 'pointer', color: '#222', opacity: histIdx === 0 ? 0.3 : 1 }}>
+            style={{ padding: 4, background: 'transparent', border: 'none', cursor: 'pointer', color: 'var(--win-text)', opacity: histIdx === 0 ? 0.3 : 1 }}>
             <ChevronLeft size={16} />
           </button>
           <button onClick={goForward} aria-label="前往下一文件夹" disabled={histIdx >= history.length - 1}
-            style={{ padding: 4, background: 'transparent', border: 'none', cursor: 'pointer', color: '#222', opacity: histIdx >= history.length - 1 ? 0.3 : 1 }}>
+            style={{ padding: 4, background: 'transparent', border: 'none', cursor: 'pointer', color: 'var(--win-text)', opacity: histIdx >= history.length - 1 ? 0.3 : 1 }}>
             <ChevronRight size={16} />
           </button>
           <button onClick={() => navigate(COMPUTER_PATH)} aria-label="打开本机磁盘"
-            style={{ padding: 4, background: 'transparent', border: 'none', cursor: 'pointer', color: '#222' }}>
+            style={{ padding: 4, background: 'transparent', border: 'none', cursor: 'pointer', color: 'var(--win-text)' }}>
             <Home size={16} />
           </button>
           <div style={{ flex: 1, display: 'flex', alignItems: 'center', gap: 4, fontSize: 12, color: 'var(--win-text-secondary)' }}>
@@ -569,7 +569,7 @@ export const FileExplorer: React.FC<AppProps> = ({ initialPath }) => {
           </div>
           {isComputer ? (
             <button onClick={() => loadKvStats(kvPrefix)}
-              style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '4px 10px', borderRadius: 4, border: '1px solid #ccc', background: 'white', cursor: 'pointer', color: '#222', fontSize: 12 }}>
+              style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '4px 10px', borderRadius: 4, border: '1px solid var(--win-surface-stroke)', background: 'var(--win-control-bg)', cursor: 'pointer', color: 'var(--win-text)', fontSize: 12 }}>
               <RefreshCw size={13} />刷新磁盘
             </button>
           ) : inTrash ? (
@@ -579,22 +579,22 @@ export const FileExplorer: React.FC<AppProps> = ({ initialPath }) => {
                 if (!(await modal.confirm(`还原全部 ${items.length} 项到原位置？`, { title: '还原', okText: '还原' }))) return;
                 for (const it of items) await restoreFromTrash(it);
               }} disabled={items.length === 0}
-                style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '4px 10px', borderRadius: 4, border: '1px solid #2da44e', background: items.length ? '#2da44e' : '#eee', color: items.length ? 'white' : '#999', cursor: items.length ? 'pointer' : 'not-allowed', fontSize: 12 }}>
+                style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '4px 10px', borderRadius: 4, border: '1px solid #2da44e', background: items.length ? '#2da44e' : 'var(--win-surface-2)', color: items.length ? 'white' : 'var(--win-text-secondary)', cursor: items.length ? 'pointer' : 'not-allowed', fontSize: 12 }}>
                 <RotateCcw size={13} />还原全部
               </button>
               <button onClick={emptyTrash} disabled={items.length === 0}
-                style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '4px 10px', borderRadius: 4, border: '1px solid #d13438', background: items.length ? '#d13438' : '#eee', color: items.length ? 'white' : '#999', cursor: items.length ? 'pointer' : 'not-allowed', fontSize: 12 }}>
+                style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '4px 10px', borderRadius: 4, border: '1px solid #d13438', background: items.length ? '#d13438' : 'var(--win-surface-2)', color: items.length ? 'white' : 'var(--win-text-secondary)', cursor: items.length ? 'pointer' : 'not-allowed', fontSize: 12 }}>
                 <Trash2 size={13} />清空回收站
               </button>
             </>
           ) : (
             <button onClick={handleUploadClick}
-              style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '4px 10px', borderRadius: 4, border: '1px solid #ccc', background: 'white', cursor: 'pointer', color: '#222', fontSize: 12 }}>
+              style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '4px 10px', borderRadius: 4, border: '1px solid var(--win-surface-stroke)', background: 'var(--win-control-bg)', cursor: 'pointer', color: 'var(--win-text)', fontSize: 12 }}>
               <Upload size={13} />导入文件
             </button>
           )}
           {!isComputer && <button aria-label={viewMode === 'grid' ? '列表视图' : '图标视图'} onClick={() => setViewMode(viewMode === 'grid' ? 'list' : 'grid')}
-            style={{ padding: 4, background: 'transparent', border: 'none', cursor: 'pointer', color: '#222' }}>
+            style={{ padding: 4, background: 'transparent', border: 'none', cursor: 'pointer', color: 'var(--win-text)' }}>
             {viewMode === 'grid' ? <List size={16} /> : <Grid size={16} />}
           </button>}
         </div>
@@ -669,7 +669,7 @@ export const FileExplorer: React.FC<AppProps> = ({ initialPath }) => {
           ) : (
             <div onContextMenu={handleBgRightClick} style={{ minHeight: '100%' }}>
             <table style={{ width: '100%', fontSize: 12, borderCollapse: 'collapse' }}>
-              <thead><tr style={{ borderBottom: '1px solid #eee', textAlign: 'left', color: '#666' }}>
+              <thead><tr style={{ borderBottom: '1px solid var(--win-surface-stroke)', textAlign: 'left', color: 'var(--win-text-secondary)' }}>
                 <th style={{ padding: 6 }}>名称</th><th style={{ padding: 6 }}>大小</th><th style={{ padding: 6 }}>修改时间</th>
               </tr></thead>
               <tbody>
@@ -705,7 +705,7 @@ export const FileExplorer: React.FC<AppProps> = ({ initialPath }) => {
                         <span>{item.name}</span>
                       </td>
                       <td style={{ padding: 6 }}>{item.type === 'file' ? `${(item.size / 1024).toFixed(1)} KB` : '—'}</td>
-                      <td style={{ padding: 6, color: '#888' }}>{new Date(item.modifiedAt).toLocaleString('zh-CN')}</td>
+                      <td style={{ padding: 6, color: 'var(--win-text-secondary)' }}>{new Date(item.modifiedAt).toLocaleString('zh-CN')}</td>
                     </tr>
                   );
                 })}
@@ -717,7 +717,7 @@ export const FileExplorer: React.FC<AppProps> = ({ initialPath }) => {
 
         {/* Trash hint bar */}
         {inTrash && items.length > 0 && (
-          <div style={{ padding: '4px 12px', background: '#fff8e1', borderTop: '1px solid #ffe082', fontSize: 11, color: '#7a5a00', display: 'flex', alignItems: 'center', gap: 6 }}>
+          <div style={{ padding: '4px 12px', background: 'var(--win-warning-bg)', borderTop: '1px solid var(--win-surface-stroke)', fontSize: 11, color: 'var(--win-warning-text)', display: 'flex', alignItems: 'center', gap: 6 }}>
             <RotateCcw size={12} />
             右键单击文件可还原至原位置或永久删除。
           </div>

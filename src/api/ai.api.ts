@@ -10,7 +10,7 @@ export const aiApi = {
    * Streaming chat - returns an async generator of text chunks.
    * The server proxies to the configured AI provider.
    */
-  async *chatStream(messages: ChatMessage[], settings: SystemSettings): AsyncGenerator<string> {
+  async *chatStream(messages: ChatMessage[], settings: SystemSettings, signal?: AbortSignal): AsyncGenerator<string> {
     const res = await fetch('/api/ai/chat', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -24,6 +24,7 @@ export const aiApi = {
         accountId: settings.aiAccountId,
       }),
       credentials: 'include',
+      signal,
     });
 
     if (!res.ok || !res.body) {
@@ -35,27 +36,29 @@ export const aiApi = {
     const decoder = new TextDecoder();
     let buffer = '';
 
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      buffer += decoder.decode(value, { stream: true });
-
-      const lines = buffer.split('\n');
-      buffer = lines.pop() ?? '';
-
-      for (const line of lines) {
-        if (line.startsWith('data: ')) {
-          const data = line.slice(6).trim();
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        buffer += done ? decoder.decode() : decoder.decode(value, { stream: true });
+        const lines = buffer.split('\n');
+        buffer = lines.pop() ?? '';
+        if (done && buffer) lines.push(buffer);
+        for (const line of lines) {
+          if (!line.startsWith('data:')) continue;
+          const data = line.slice(5).trim();
           if (data === '[DONE]') return;
           try {
             const json = JSON.parse(data);
-            const delta = json.choices?.[0]?.delta?.content ?? '';
-            if (delta) yield delta;
-          } catch {
-            // skip malformed SSE lines
-          }
+            const text = json.choices?.[0]?.delta?.content ?? json.response ??
+              json.candidates?.[0]?.content?.parts?.map((part: { text?: string }) => part.text ?? '').join('');
+            if (typeof text === 'string' && text) yield text;
+          } catch { /* skip malformed SSE lines */ }
         }
+        if (done) break;
       }
+    } finally {
+      await reader.cancel().catch(() => {});
+      reader.releaseLock();
     }
   },
 };

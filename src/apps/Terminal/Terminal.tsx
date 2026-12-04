@@ -285,7 +285,7 @@ export const Terminal: React.FC<AppProps> = (_props) => {
   return (
     <div onClick={() => inputRef.current?.focus()}
       style={{
-        height: '100%', background: '#0c0c0c', color: '#cccccc',
+        height: '100%', background: 'var(--win-control-bg)', color: 'var(--win-text)',
         fontFamily: "'Cascadia Code', 'Consolas', monospace", fontSize: 13,
         display: 'flex', flexDirection: 'column', overflowY: 'auto',
         padding: '8px 12px', boxSizing: 'border-box', cursor: 'text',
@@ -293,16 +293,16 @@ export const Terminal: React.FC<AppProps> = (_props) => {
       {lines.map((line, i) => (
         <div key={i} style={{
           lineHeight: '20px', wordBreak: 'break-all', whiteSpace: 'pre-wrap',
-          color: line.type === 'cmd' ? '#7ec8e3' : line.type === 'err' ? '#f47174' : line.type === 'sys' ? '#a8d08d' : '#cccccc',
+          color: line.type === 'cmd' ? 'var(--terminal-command)' : line.type === 'err' ? 'var(--win-danger-text)' : line.type === 'sys' ? 'var(--terminal-status)' : 'var(--win-text)',
         }}>
           {line.text || '\u00A0'}
         </div>
       ))}
       <div style={{ display: 'flex', alignItems: 'center', lineHeight: '20px' }}>
-        <span style={{ color: ssh ? '#ffb900' : '#7ec8e3', marginRight: 6 }}>{prompt}</span>
+        <span style={{ color: ssh ? 'var(--win-warning-text)' : 'var(--terminal-command)', marginRight: 6 }}>{prompt}</span>
         <input ref={inputRef} value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={onKeyDown}
           style={{ flex: 1, background: 'transparent', border: 'none', outline: 'none',
-            color: '#cccccc', fontFamily: 'inherit', fontSize: 13, caretColor: '#cccccc' }}
+            color: 'var(--win-text)', fontFamily: 'inherit', fontSize: 13, caretColor: 'var(--win-text)' }}
           autoComplete="off" spellCheck={false} />
       </div>
       <div ref={endRef} />

@@ -18,6 +18,7 @@ export interface AppDefinition {
 
 export interface AppProps {
   windowId: string;
+  assistantRun?: boolean;
   initialFile?: {
     uuid: string;
     name: string;

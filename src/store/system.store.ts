@@ -8,6 +8,7 @@ export interface SystemSettings {
   windowTransparency: number;
   accentColor: string;
   username: string;
+  aiMode?: 'local' | 'api';
   aiProvider: 'openai' | 'cloudflare' | 'gemini' | 'custom';
   aiApiKey: string;
   aiModel: string;

@@ -72,6 +72,8 @@ self.addEventListener('fetch', event => {
     event.respondWith(streamParts(native[path]));
     return;
   }
+  // Assistant weights persist in their own versioned cache after explicit opt-in.
+  if (path.startsWith('/assistant-model/')) return;
   path = staticURL(path);
   if (known.has(path)) event.respondWith(cacheFile(path));
   else if (path.startsWith('/community/models/')) event.respondWith(new Response(null, { status: 404 }));

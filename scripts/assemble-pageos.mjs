@@ -1,3 +1,4 @@
+import { bundleAssistantModel } from './assistant-model.mjs';
 import { gzipSync } from 'node:zlib';
 import { createHash } from 'node:crypto';
 import { copyFileSync, createReadStream, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, writeFileSync } from 'node:fs';
@@ -78,6 +79,8 @@ for (const file of list(resolve('.pageos-cache/ocr'))) {
   if (name.endsWith('.traineddata')) writeFileSync(resolve(ocr, 'tessdata', name + '.gz'), gzipSync(readFileSync(file)));
   else copyFileSync(file, resolve(ocr, 'tessdata', name));
 }
+
+await bundleAssistantModel(output);
 
 const assets = list(output).filter(file => pathFrom(output, file) !== '_headers').map(file => {
   const path = pathFrom(output, file);

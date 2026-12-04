@@ -17,13 +17,14 @@ const previousExpandedDefaults = [
   'file-explorer', 'terminal', 'browser', 'sticky-notes', 'image-viewer', 'media-player', 'calculator', 'settings',
   'dasb-mindmap', 'wps-word', 'wps-excel', 'vscode', 'dasb-pdf', 'dasb-api', 'ai-chat', 'dasb-qrcode',
 ];
-const defaultPins = [...previousExpandedDefaults, 'notepad', 'dasb-excalidraw', 'dasb-archive', 'arcade-hall'];
+const previousDockPins = [...previousExpandedDefaults, 'notepad', 'dasb-excalidraw', 'dasb-archive', 'arcade-hall'];
+const defaultPins = [...previousDockPins.slice(0, 4), 'dasb-image', ...previousDockPins.slice(4)];
 const pinsKey = 'pageos:dock:pins';
 
 function loadPins(): string[] {
   try {
     const stored: unknown = JSON.parse(localStorage.getItem(pinsKey) ?? 'null');
-    if (Array.isArray(stored) && ![previousDefaults, prototypeDefaults, previousExpandedDefaults].some(defaults =>
+    if (Array.isArray(stored) && ![previousDefaults, prototypeDefaults, previousExpandedDefaults, previousDockPins].some(defaults =>
       defaults.length === stored.length && defaults.every((id, index) => id === stored[index]))) {
       return [...new Set(stored.filter(id => typeof id === 'string' && Object.hasOwn(appRegistry, id)))];
     }

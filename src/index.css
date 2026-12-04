@@ -4,6 +4,13 @@
 
 @layer base {
   :root {
+    color-scheme: light;
+    --win-danger-text: #a32a21;
+    --win-warning-text: #704600;
+    --win-warning-bg: rgb(240 179 22 / .15);
+    --win-control-bg: #ffffff;
+    --terminal-command: #145e80;
+    --terminal-status: #35602a;
     --win-accent: #0078d4;
     --win-accent-light: #429ce3;
     --win-accent-dark: #005a9e;
@@ -21,6 +28,13 @@
   }
 
   .dark-theme {
+    color-scheme: dark;
+    --win-danger-text: #ffa39a;
+    --win-warning-text: #f6d183;
+    --win-warning-bg: rgb(240 179 22 / .11);
+    --win-control-bg: #202b36;
+    --terminal-command: #94dbf3;
+    --terminal-status: #b6de9c;
     --win-surface-rgb: 32 32 32;
     --win-surface: rgb(var(--win-surface-rgb) / .85);
     --win-surface-2: rgba(48, 48, 48, 0.7);
@@ -442,8 +456,8 @@ textarea:focus {
 .sync-login-actions { display: flex; justify-content: flex-end; gap: 8px; }
 
 .dasb-tool { display: flex; flex-direction: column; height: 100%; min-height: 0; }
-.dasb-tool iframe { flex: 1; min-height: 0; width: 100%; border: 0; background: white; }
-.dasb-tool-bar { display: flex; align-items: center; gap: 10px; padding: 6px 10px; font-size: 13px; }
+.dasb-tool iframe { flex: 1; min-height: 0; width: 100%; border: 0; background: var(--win-control-bg); }
+.dasb-tool-bar { color: var(--win-text); display: flex; align-items: center; gap: 10px; padding: 6px 10px; font-size: 13px; }
 
 
 .pageos-app-logo { display: block; width: 100%; height: 100%; max-width: 40px; max-height: 40px; object-fit: contain; }

@@ -220,18 +220,18 @@ export const WpsWord: React.FC<AppProps> = ({ initialFile }) => {
   );
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', background: '#f3f3f3' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', background: 'var(--win-surface)', color: 'var(--win-text)' }}>
       <input ref={importInputRef} type="file" accept=".docx,.html,.htm,.txt,.md" style={{ display: 'none' }} onChange={handleImport} />
-      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 4, padding: '6px 10px', background: 'white', borderBottom: '1px solid #e5e5e5' }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 4, padding: '6px 10px', background: 'var(--win-control-bg)', borderBottom: '1px solid var(--win-surface-stroke)' }}>
         <ToolBtn onClick={createDoc} title="新建"><FilePlus size={14} /></ToolBtn>
         <ToolBtn onClick={save} title="保存到云文档 (Ctrl+S)"><Save size={14} /></ToolBtn>
         <ToolBtn onClick={() => importInputRef.current?.click()} title="导入 docx / html / txt"><Upload size={14} /></ToolBtn>
         <ToolBtn onClick={exportDocx} title="导出 docx"><Download size={14} /></ToolBtn>
         <ToolBtn onClick={printDoc} title="打印"><Printer size={14} /></ToolBtn>
-        <div style={{ width: 1, alignSelf: 'stretch', background: '#e5e5e5', margin: '0 4px' }} />
+        <div style={{ width: 1, alignSelf: 'stretch', background: 'var(--win-surface-stroke)', margin: '0 4px' }} />
         <ToolBtn onClick={() => exec('undo')} title="撤销"><Undo2 size={14} /></ToolBtn>
         <ToolBtn onClick={() => exec('redo')} title="重做"><Redo2 size={14} /></ToolBtn>
-        <div style={{ width: 1, alignSelf: 'stretch', background: '#e5e5e5', margin: '0 4px' }} />
+        <div style={{ width: 1, alignSelf: 'stretch', background: 'var(--win-surface-stroke)', margin: '0 4px' }} />
         <select value={fontFamily} onChange={(event) => { setFontFamily(event.target.value); exec('fontName', event.target.value === '默认' ? 'sans-serif' : event.target.value); }}
           style={{ height: 26, padding: '0 6px', border: '1px solid #e5e5e5', borderRadius: 4, fontSize: 12 }}>
           {FONT_FAMILIES.map((family) => <option key={family} value={family}>{family}</option>)}
@@ -242,12 +242,12 @@ export const WpsWord: React.FC<AppProps> = ({ initialFile }) => {
         </select>
         <input type="color" value={color} onChange={(event) => { setColor(event.target.value); exec('foreColor', event.target.value); }}
           title="文字颜色" style={{ width: 26, height: 26, border: '1px solid #e5e5e5', borderRadius: 4, padding: 2, cursor: 'pointer' }} />
-        <div style={{ width: 1, alignSelf: 'stretch', background: '#e5e5e5', margin: '0 4px' }} />
+        <div style={{ width: 1, alignSelf: 'stretch', background: 'var(--win-surface-stroke)', margin: '0 4px' }} />
         <ToolBtn onClick={() => exec('bold')} title="粗体"><Bold size={14} /></ToolBtn>
         <ToolBtn onClick={() => exec('italic')} title="斜体"><Italic size={14} /></ToolBtn>
         <ToolBtn onClick={() => exec('underline')} title="下划线"><Underline size={14} /></ToolBtn>
         <ToolBtn onClick={() => exec('strikeThrough')} title="删除线"><Strikethrough size={14} /></ToolBtn>
-        <div style={{ width: 1, alignSelf: 'stretch', background: '#e5e5e5', margin: '0 4px' }} />
+        <div style={{ width: 1, alignSelf: 'stretch', background: 'var(--win-surface-stroke)', margin: '0 4px' }} />
         <ToolBtn onClick={() => exec('justifyLeft')} title="左对齐"><AlignLeft size={14} /></ToolBtn>
         <ToolBtn onClick={() => exec('justifyCenter')} title="居中"><AlignCenter size={14} /></ToolBtn>
         <ToolBtn onClick={() => exec('justifyRight')} title="右对齐"><AlignRight size={14} /></ToolBtn>
@@ -255,7 +255,7 @@ export const WpsWord: React.FC<AppProps> = ({ initialFile }) => {
         <ToolBtn onClick={() => exec('insertOrderedList')} title="有序列表"><ListOrdered size={14} /></ToolBtn>
         <ToolBtn onClick={() => exec('formatBlock', 'h2')} title="标题"><Type size={14} /></ToolBtn>
         <div style={{ flex: 1 }} />
-        <span style={{ fontSize: 12, color: '#666' }}>{loading ? '载入中...' : fileMeta?.name ?? '未命名文档'}{modified ? ' •' : ''}</span>
+        <span style={{ fontSize: 12, color: 'var(--win-text-secondary)' }}>{loading ? '载入中...' : fileMeta?.name ?? '未命名文档'}{modified ? ' •' : ''}</span>
       </div>
 
       <div style={{ flex: 1, overflow: 'auto', padding: '24px', display: 'flex', justifyContent: 'center' }}>
@@ -265,7 +265,7 @@ export const WpsWord: React.FC<AppProps> = ({ initialFile }) => {
           suppressContentEditableWarning
           onInput={() => setModified(true)}
           style={{
-            width: 'min(800px, 100%)', minHeight: 'calc(100% - 0px)', background: 'white', padding: '48px 64px',
+            width: 'min(800px, 100%)', minHeight: 'calc(100% - 0px)', background: 'white', colorScheme: 'light', padding: '48px 64px',
             boxShadow: '0 2px 12px rgba(0,0,0,0.08)', outline: 'none', fontSize: 14, lineHeight: 1.7, color: '#222',
             fontFamily: fontFamily === '默认' ? 'inherit' : fontFamily,
           }}

@@ -1,0 +1,70 @@
+.pageos-assistant {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  color: var(--win-text);
+}
+.assistant-toolbar, .assistant-compose, .assistant-status, .assistant-action-buttons {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.assistant-toolbar, .assistant-compose { padding: 10px 12px; background: var(--win-surface-2); }
+.assistant-toolbar { border-bottom: 1px solid var(--win-surface-stroke); }
+.assistant-compose { border-top: 1px solid var(--win-surface-stroke); }
+.assistant-toolbar button, .assistant-compose button:not(.btn-accent), .assistant-action-buttons button:not(.btn-accent) {
+  border: 1px solid var(--win-surface-stroke);
+  border-radius: 7px;
+  padding: 5px 10px;
+  color: var(--win-text);
+}
+.assistant-toolbar button[aria-pressed="true"] { border-color: var(--win-accent); background: var(--win-surface); }
+.assistant-status { padding: 6px 12px; color: var(--win-text-secondary); font-size: 12px; flex-wrap: wrap; }
+.assistant-status progress { width: min(150px, 35%); accent-color: var(--win-accent); }
+.assistant-messages {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overflow-anchor: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+}
+.assistant-intro { margin: auto; max-width: 32em; line-height: 1.65; color: var(--win-text-secondary); }
+.assistant-bubble, .assistant-actions {
+  border-radius: 10px;
+  padding: 9px 12px;
+  background: var(--win-surface-2);
+  border: 1px solid var(--win-surface-stroke);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.assistant-bubble { max-width: 88%; align-self: flex-start; }
+.assistant-bubble.user { align-self: flex-end; border-color: var(--win-accent); }
+.assistant-actions { display: grid; gap: 10px; }
+.assistant-code-review {
+  margin-top: 6px;
+  width: 100%;
+  resize: vertical;
+  color: var(--win-text);
+  border: 1px solid var(--win-surface-stroke);
+  font-family: ui-monospace, monospace;
+  overflow: auto;
+  padding: 8px;
+  background: var(--win-surface);
+  border-radius: 6px;
+  user-select: text;
+  white-space: pre;
+}
+.assistant-compose textarea {
+  min-width: 0;
+  flex: 1;
+  resize: vertical;
+  border: 1px solid var(--win-surface-stroke);
+  border-radius: 8px;
+  background: var(--win-surface);
+  color: var(--win-text);
+  padding: 8px;
+}
+.pageos-assistant button:focus-visible, .assistant-compose textarea:focus-visible { outline: 2px solid var(--win-accent); }

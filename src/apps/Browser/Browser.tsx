@@ -280,7 +280,7 @@ export const Browser: React.FC<AppProps> = () => {
               <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: 'var(--win-text)' }}>
                 {b.title} <span style={{ color: 'var(--win-text-secondary)' }}>— {b.url}</span>
               </span>
-              <button onClick={() => removeBookmark(b.id)} title="删除" style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: '#c42b1c' }}>
+              <button onClick={() => removeBookmark(b.id)} title="删除" style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: 'var(--win-danger-text)' }}>
                 <X size={12} />
               </button>
             </div>
@@ -291,8 +291,8 @@ export const Browser: React.FC<AppProps> = () => {
       {/* Warning banner */}
       <div style={{
         display: 'flex', alignItems: 'center', gap: 8, padding: '6px 12px',
-        background: 'rgba(247,168,0,0.1)', borderBottom: '1px solid rgba(247,168,0,0.3)',
-        fontSize: 11, color: '#b37a00', flexShrink: 0,
+        background: 'var(--win-warning-bg)', borderBottom: '1px solid rgba(247,168,0,0.3)',
+        fontSize: 11, color: 'var(--win-warning-text)', flexShrink: 0,
       }}>
         <AlertTriangle size={12} />
         {compatMode ? '兼容模式需要登录 PageOS。' : '如果网站限制嵌入，请用右上角的按钮在新标签页打开。'}

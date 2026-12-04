@@ -19,8 +19,8 @@ interface PlaylistItem {
 type Section = 'discover' | 'fav' | 'local';
 
 const ACCENT = '#ff3b68';
-const PANEL_BG = '#101014';
-const SIDEBAR_BG = '#17171d';
+const PANEL_BG = 'var(--win-control-bg)';
+const SIDEBAR_BG = 'var(--win-surface-2)';
 
 export const MediaPlayer: React.FC<AppProps> = ({ initialFile }) => {
   const audioRef = useRef<HTMLAudioElement>(null);
@@ -164,7 +164,7 @@ export const MediaPlayer: React.FC<AppProps> = ({ initialFile }) => {
   }, [section, musicLib, favorites, playlist, search]);
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', background: PANEL_BG, color: '#e5e7eb', fontSize: 13 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', background: PANEL_BG, color: 'var(--win-text)', fontSize: 13 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 14px', background: 'linear-gradient(90deg, #111827 0%, #1f2937 58%, #2b1722 100%)', color: 'white', borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
         <Music size={18} />
         <span style={{ fontWeight: 600, fontSize: 14 }}>云音乐</span>
@@ -180,28 +180,28 @@ export const MediaPlayer: React.FC<AppProps> = ({ initialFile }) => {
 
       <div style={{ flex: 1, display: 'flex', overflow: 'hidden' }}>
         <div style={{ width: 190, background: SIDEBAR_BG, padding: 10, display: 'flex', flexDirection: 'column', gap: 3, borderRight: '1px solid rgba(255,255,255,0.06)' }}>
-          <div style={{ fontSize: 10, color: '#888', padding: '6px 10px 4px' }}>推荐</div>
+          <div style={{ fontSize: 10, color: 'var(--win-text-secondary)', padding: '6px 10px 4px' }}>推荐</div>
           <SideItem label="发现音乐" icon={<Music size={14} />} active={section === 'discover'} onClick={() => setSection('discover')} />
-          <div style={{ fontSize: 10, color: '#888', padding: '12px 10px 4px' }}>我的音乐</div>
+          <div style={{ fontSize: 10, color: 'var(--win-text-secondary)', padding: '12px 10px 4px' }}>我的音乐</div>
           <SideItem label={`本地音乐 (${musicLib.length})`} icon={<ListMusic size={14} />} active={section === 'local'} onClick={() => setSection('local')} />
           <SideItem label={`我喜欢 (${favorites.size})`} icon={<Heart size={14} />} active={section === 'fav'} onClick={() => setSection('fav')} />
-          <div style={{ fontSize: 10, color: '#888', padding: '12px 10px 4px' }}>当前播放</div>
+          <div style={{ fontSize: 10, color: 'var(--win-text-secondary)', padding: '12px 10px 4px' }}>当前播放</div>
           <SideItem label={`播放队列 (${playlist.length})`} icon={<ListMusic size={14} />} active={false} onClick={() => {}} />
         </div>
 
-        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', background: '#121218' }}>
-          <div style={{ padding: '16px 22px 12px', borderBottom: '1px solid rgba(255,255,255,0.06)', background: 'linear-gradient(180deg, #171821 0%, #121218 100%)' }}>
+        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', background: 'var(--win-control-bg)' }}>
+          <div style={{ padding: '16px 22px 12px', borderBottom: '1px solid rgba(255,255,255,0.06)', background: 'var(--win-surface-2)' }}>
             <div style={{ fontSize: 18, fontWeight: 600, color: 'white' }}>
               {section === 'discover' ? '发现音乐' : section === 'fav' ? '我喜欢的音乐' : '本地音乐'}
             </div>
-            <div style={{ fontSize: 11, color: '#777', marginTop: 4 }}>
+            <div style={{ fontSize: 11, color: 'var(--win-text-secondary)', marginTop: 4 }}>
               {section === 'discover' ? '请在文件管理器上传歌曲到 /Music 文件夹，然后从「本地音乐」播放' : `共 ${filtered.length} 首`}
             </div>
           </div>
           <div style={{ flex: 1, overflowY: 'auto' }}>
-            {libLoading && section !== 'discover' && (<div style={{ textAlign: 'center', padding: 24, color: '#666' }}>加载中…</div>)}
+            {libLoading && section !== 'discover' && (<div style={{ textAlign: 'center', padding: 24, color: 'var(--win-text-secondary)' }}>加载中…</div>)}
             {!libLoading && filtered.length === 0 && (
-              <div style={{ textAlign: 'center', padding: 40, color: '#666' }}>{section === 'discover' ? '暂无推荐内容' : '列表为空'}</div>
+              <div style={{ textAlign: 'center', padding: 40, color: 'var(--win-text-secondary)' }}>{section === 'discover' ? '暂无推荐内容' : '列表为空'}</div>
             )}
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
               <tbody>
@@ -218,15 +218,15 @@ export const MediaPlayer: React.FC<AppProps> = ({ initialFile }) => {
                         }
                       }}
                       style={{ cursor: 'pointer', background: isCurrent ? 'rgba(255,59,104,0.16)' : (idx % 2 ? 'rgba(255,255,255,0.025)' : 'transparent'), transition: 'background 0.12s ease' }}>
-                      <td style={{ padding: '6px 10px', width: 32, color: '#888', textAlign: 'center' }}>{(idx + 1).toString().padStart(2, '0')}</td>
+                      <td style={{ padding: '6px 10px', width: 32, color: 'var(--win-text-secondary)', textAlign: 'center' }}>{(idx + 1).toString().padStart(2, '0')}</td>
                       <td style={{ padding: '6px 4px', width: 24 }}>
                         <Heart size={12}
                           fill={favorites.has(row.id) ? ACCENT : 'none'}
-                          color={favorites.has(row.id) ? ACCENT : '#666'}
+                          color={favorites.has(row.id) ? ACCENT : 'var(--win-text-secondary)'}
                           onClick={(e) => { e.stopPropagation(); toggleFav(row.id); }}
                           style={{ cursor: 'pointer' }} />
                       </td>
-                      <td style={{ padding: '7px 10px', color: isCurrent ? '#ff8aa4' : '#ddd' }}>{row.name}</td>
+                      <td style={{ padding: '7px 10px', color: isCurrent ? 'var(--win-danger-text)' : 'var(--win-text)' }}>{row.name}</td>
                     </tr>
                   );
                 })}
@@ -244,7 +244,7 @@ export const MediaPlayer: React.FC<AppProps> = ({ initialFile }) => {
           onEnded={() => { if (!current?.isVideo) onEnded(); }} />
 
         {current && (
-          <div style={{ width: 252, background: '#15151b', padding: 18, borderLeft: '1px solid rgba(255,255,255,0.06)',
+          <div style={{ width: 252, background: 'var(--win-control-bg)', padding: 18, borderLeft: '1px solid rgba(255,255,255,0.06)',
             display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}>
             {isVideo ? (
               <video ref={videoRef} style={{ width: '100%', borderRadius: 6 }}
@@ -265,30 +265,30 @@ export const MediaPlayer: React.FC<AppProps> = ({ initialFile }) => {
             )}
             <div style={{ textAlign: 'center', width: '100%' }}>
               <div style={{ fontSize: 13, color: 'white', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{current.name}</div>
-              <div style={{ fontSize: 10, color: '#888', marginTop: 4 }}>本地媒体</div>
+              <div style={{ fontSize: 10, color: 'var(--win-text-secondary)', marginTop: 4 }}>本地媒体</div>
             </div>
           </div>
         )}
       </div>
 
-      <div style={{ padding: '10px 16px', background: '#0d0f13', borderTop: '1px solid rgba(255,255,255,0.08)', boxShadow: '0 -8px 24px rgba(0,0,0,0.22)' }}>
+      <div style={{ padding: '10px 16px', background: 'var(--win-control-bg)', borderTop: '1px solid rgba(255,255,255,0.08)', boxShadow: '0 -8px 24px rgba(0,0,0,0.22)' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
-          <span style={{ fontSize: 10, color: '#888', minWidth: 40, textAlign: 'right' }}>{fmt(currentTime)}</span>
+          <span style={{ fontSize: 10, color: 'var(--win-text-secondary)', minWidth: 40, textAlign: 'right' }}>{fmt(currentTime)}</span>
           <input type="range" min={0} max={duration || 100} value={currentTime} step={0.1}
             onChange={(e) => { const t = parseFloat(e.target.value); setCurrentTime(t); const el = mediaEl(); if (el) el.currentTime = t; }}
             style={{ flex: 1, accentColor: ACCENT }} disabled={!current} />
-          <span style={{ fontSize: 10, color: '#888', minWidth: 40 }}>{fmt(duration)}</span>
+          <span style={{ fontSize: 10, color: 'var(--win-text-secondary)', minWidth: 40 }}>{fmt(duration)}</span>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
-          <div style={{ width: 200, fontSize: 12, color: '#bbb', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+          <div style={{ width: 200, fontSize: 12, color: 'var(--win-text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
             {current?.name ?? '尚未选择歌曲'}
           </div>
           <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 18 }}>
             <button onClick={() => setShuffle(s => !s)} title="随机播放" className="app-icon-btn"
-              style={{ color: shuffle ? ACCENT : '#999' }}>
+              style={{ color: shuffle ? ACCENT : 'var(--win-text-secondary)' }}>
               <Shuffle size={16} />
             </button>
-            <button onClick={playPrev} disabled={!current} className="app-icon-btn" style={{ color: '#ddd' }}>
+            <button onClick={playPrev} disabled={!current} className="app-icon-btn" style={{ color: 'var(--win-text)' }}>
               <SkipBack size={20} />
             </button>
             <button onClick={togglePlay} disabled={!current} style={{
@@ -301,16 +301,16 @@ export const MediaPlayer: React.FC<AppProps> = ({ initialFile }) => {
             onMouseLeave={(e) => { (e.currentTarget as HTMLButtonElement).style.filter = ''; }}>
               {playing ? <Pause size={16} /> : <Play size={16} style={{ marginLeft: 1 }} />}
             </button>
-            <button onClick={playNext} disabled={!current} className="app-icon-btn" style={{ color: '#ddd' }}>
+            <button onClick={playNext} disabled={!current} className="app-icon-btn" style={{ color: 'var(--win-text)' }}>
               <SkipForward size={20} />
             </button>
             <button onClick={cycleRepeat} title={`重复：${repeat}`} className="app-icon-btn"
-              style={{ color: repeat !== 'none' ? ACCENT : '#999' }}>
+              style={{ color: repeat !== 'none' ? ACCENT : 'var(--win-text-secondary)' }}>
               {repeat === 'one' ? <Repeat1 size={16} /> : <Repeat size={16} />}
             </button>
           </div>
           <div style={{ width: 200, display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 8 }}>
-            <button onClick={() => setMuted(m => !m)} className="app-icon-btn" style={{ color: '#999' }}>
+            <button onClick={() => setMuted(m => !m)} className="app-icon-btn" style={{ color: 'var(--win-text-secondary)' }}>
               {muted || volume === 0 ? <VolumeX size={16} /> : <Volume2 size={16} />}
             </button>
             <input type="range" min={0} max={1} step={0.01} value={muted ? 0 : volume}
@@ -326,7 +326,7 @@ export const MediaPlayer: React.FC<AppProps> = ({ initialFile }) => {
 const SideItem: React.FC<{ label: string; icon: React.ReactNode; active: boolean; onClick: () => void }> = ({ label, icon, active, onClick }) => (
   <button onClick={onClick} style={{
     display: 'flex', alignItems: 'center', gap: 8, padding: '7px 10px', borderRadius: 6,
-    background: active ? 'rgba(255,59,104,0.18)' : 'transparent', color: active ? '#fff' : '#bbb',
+    background: active ? 'rgba(255,59,104,0.18)' : 'transparent', color: 'var(--win-text)',
     border: 'none', cursor: 'pointer', fontSize: 12, textAlign: 'left',
     transition: 'background 0.12s, color 0.12s',
   }}

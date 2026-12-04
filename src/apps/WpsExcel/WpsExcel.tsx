@@ -769,30 +769,30 @@ export const WpsExcel: React.FC<AppProps> = ({ initialFile }) => {
   if (!sheet) return null;
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', background: '#f3f3f3', fontFamily: "'Segoe UI', system-ui" }}>
+    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', background: 'var(--win-surface)', color: 'var(--win-text)', fontFamily: "'Segoe UI', system-ui" }}>
       <input ref={fileInputRef} type="file" accept=".xlsx,.xls,.csv" style={{ display: 'none' }} onChange={handleImportFile} />
-      <div style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '6px 10px', background: 'white', borderBottom: '1px solid #e5e5e5', flexWrap: 'wrap' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '6px 10px', background: 'var(--win-control-bg)', borderBottom: '1px solid var(--win-surface-stroke)', flexWrap: 'wrap' }}>
         <button className="app-toolbar-btn" onClick={createWorkbook} title="新建"><FilePlus size={14} /></button>
         <button className="app-toolbar-btn" onClick={save} title="保存为 xlsx / wpsxls (Ctrl+S)"><Save size={14} /></button>
         <button className="app-toolbar-btn" onClick={() => fileInputRef.current?.click()} title="导入 xlsx / xls / csv"><Upload size={14} /></button>
         <button className="app-toolbar-btn" onClick={exportXlsx} title="导出 xlsx"><Download size={14} /></button>
-        <div style={{ width: 1, alignSelf: 'stretch', background: '#e5e5e5', margin: '0 4px' }} />
+        <div style={{ width: 1, alignSelf: 'stretch', background: 'var(--win-surface-stroke)', margin: '0 4px' }} />
         <button className="app-toolbar-btn" onClick={() => updateActiveSheet((current) => ({ ...current, rows: current.rows + 5 }))} title="添加 5 行"><Plus size={12} /> 行</button>
         <button className="app-toolbar-btn" onClick={() => updateActiveSheet((current) => ({ ...current, rows: Math.max(5, current.rows - 5) }))} title="删除 5 行"><Minus size={12} /> 行</button>
         <button className="app-toolbar-btn" onClick={() => updateActiveSheet((current) => ({ ...current, cols: current.cols + 2 }))} title="添加 2 列"><Plus size={12} /> 列</button>
         <button className="app-toolbar-btn" onClick={() => updateActiveSheet((current) => ({ ...current, cols: Math.max(2, current.cols - 2) }))} title="删除 2 列"><Minus size={12} /> 列</button>
-        <div style={{ width: 1, alignSelf: 'stretch', background: '#e5e5e5', margin: '0 4px' }} />
+        <div style={{ width: 1, alignSelf: 'stretch', background: 'var(--win-surface-stroke)', margin: '0 4px' }} />
         <button className="app-toolbar-btn" onClick={() => copyActiveCell(false)} title="复制单元格 (Ctrl+C)"><Copy size={12} /></button>
         <button className="app-toolbar-btn" onClick={() => copyActiveCell(true)} title="剪切单元格 (Ctrl+X)"><Scissors size={12} /></button>
         <button className="app-toolbar-btn" onClick={() => pasteToActive()} title="粘贴到当前单元格 (Ctrl+V)"><ClipboardPaste size={12} /></button>
-        <div style={{ width: 1, alignSelf: 'stretch', background: '#e5e5e5', margin: '0 4px' }} />
+        <div style={{ width: 1, alignSelf: 'stretch', background: 'var(--win-surface-stroke)', margin: '0 4px' }} />
         <button className="app-toolbar-btn" onClick={addSheet} title="新建工作表"><Plus size={12} /> 工作表</button>
         <button className="app-toolbar-btn" onClick={removeSheet} disabled={workbook.sheets.length <= 1} title="删除当前工作表"><Trash2 size={12} /></button>
         <div style={{ flex: 1 }} />
-        <span style={{ fontSize: 12, color: '#666' }}>{loading ? '载入中...' : fileMeta?.name ?? '未命名表格'}{modified ? ' •' : ''}</span>
+        <span style={{ fontSize: 12, color: 'var(--win-text-secondary)' }}>{loading ? '载入中...' : fileMeta?.name ?? '未命名表格'}{modified ? ' •' : ''}</span>
       </div>
 
-      <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '6px 8px', background: '#fbfbfb', borderBottom: '1px solid #e5e5e5', flexWrap: 'wrap' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '6px 8px', background: 'var(--win-control-bg)', borderBottom: '1px solid var(--win-surface-stroke)', flexWrap: 'wrap' }}>
         <Type size={14} color="#666" />
         <select value={activeStyle.fontFamily ?? 'Segoe UI'} onChange={(event) => applyActiveStyle({ fontFamily: event.target.value })}
           style={{ height: 26, border: '1px solid #ddd', borderRadius: 4, background: 'white', fontSize: 12 }}>
@@ -818,7 +818,7 @@ export const WpsExcel: React.FC<AppProps> = ({ initialFile }) => {
         <button className="app-toolbar-btn" onClick={() => applyActiveStyle({ align: 'right' })} title="右对齐" style={{ background: activeStyle.align === 'right' ? 'rgba(0,120,212,0.16)' : undefined }}><AlignRight size={13} /></button>
       </div>
 
-      <div style={{ display: 'flex', gap: 2, padding: '5px 8px 0', background: '#f7f7f7', borderBottom: '1px solid #e5e5e5', overflowX: 'auto' }}>
+      <div style={{ display: 'flex', gap: 2, padding: '5px 8px 0', background: 'var(--win-control-bg)', borderBottom: '1px solid var(--win-surface-stroke)', overflowX: 'auto' }}>
         {workbook.sheets.map((item) => (
           <button
             key={item.id}
@@ -826,8 +826,8 @@ export const WpsExcel: React.FC<AppProps> = ({ initialFile }) => {
             style={{
               border: '1px solid #d0d0d0',
               borderBottom: item.id === workbook.activeSheetId ? '1px solid white' : '1px solid #d0d0d0',
-              background: item.id === workbook.activeSheetId ? 'white' : '#ededed',
-              padding: '4px 12px', borderRadius: '4px 4px 0 0', cursor: 'pointer', fontSize: 12, color: '#333', flexShrink: 0,
+              background: item.id === workbook.activeSheetId ? 'var(--win-control-bg)' : 'var(--win-surface-2)',
+              padding: '4px 12px', borderRadius: '4px 4px 0 0', cursor: 'pointer', fontSize: 12, color: 'var(--win-text)', flexShrink: 0,
             }}
           >
             {item.name}
@@ -835,8 +835,8 @@ export const WpsExcel: React.FC<AppProps> = ({ initialFile }) => {
         ))}
       </div>
 
-      <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '4px 8px', background: '#fafafa', borderBottom: '1px solid #e5e5e5' }}>
-        <span style={{ fontWeight: 600, fontSize: 13, width: 58, textAlign: 'center', background: 'white', border: '1px solid #ddd', borderRadius: 3, padding: '2px 4px' }}>{active}</span>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '4px 8px', background: 'var(--win-control-bg)', borderBottom: '1px solid var(--win-surface-stroke)' }}>
+        <span style={{ fontWeight: 600, fontSize: 13, width: 58, textAlign: 'center', background: 'var(--win-control-bg)', border: '1px solid var(--win-surface-stroke)', borderRadius: 3, padding: '2px 4px' }}>{active}</span>
         <Calculator size={14} color="#666" />
         <input ref={inputRef} value={editingValue} onChange={(event) => setEditingValue(event.target.value)}
           onKeyDown={handleCellKey} onBlur={() => {
@@ -848,7 +848,7 @@ export const WpsExcel: React.FC<AppProps> = ({ initialFile }) => {
           style={{ flex: 1, padding: '4px 8px', border: '1px solid #ddd', borderRadius: 3, fontSize: 13, fontFamily: 'Consolas, monospace' }} />
       </div>
 
-      <div tabIndex={0} onKeyDown={handleGridKey} onMouseUp={() => { selectionDragRef.current = null; }} onMouseLeave={() => { selectionDragRef.current = null; }} style={{ flex: 1, overflow: 'auto', background: 'white', outline: 'none' }}>
+      <div tabIndex={0} onKeyDown={handleGridKey} onMouseUp={() => { selectionDragRef.current = null; }} onMouseLeave={() => { selectionDragRef.current = null; }} style={{ flex: 1, overflow: 'auto', background: 'white', color: '#222', colorScheme: 'light', outline: 'none' }}>
         <table style={{ borderCollapse: 'collapse', fontSize: 12 }}>
           <thead>
             <tr>

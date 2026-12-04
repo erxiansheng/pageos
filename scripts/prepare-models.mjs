@@ -1,3 +1,4 @@
+import { prepareAssistantModel } from './assistant-model.mjs';
 import { mkdir, rename, stat } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { spawn } from 'node:child_process';
@@ -40,3 +41,5 @@ await Promise.all([...ocrLanguages.map(lang => lang + '.traineddata'), 'LICENSE'
   await download(tessdata + file, dest + '.partial');
   await rename(dest + '.partial', dest);
 }));
+
+await prepareAssistantModel();

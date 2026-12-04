@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { fsApi } from '@/api/fs.api';
 import { fsBus } from '@/lib/fsBus';
 import { blobToDataUrl, contentToArrayBuffer } from '@/lib/officeFiles';
+import { useSystemStore } from '@/store/system.store';
 import type { AppProps } from '@/types/app.types';
 
 const nativePaths: Record<string, string[]> = {
@@ -123,6 +124,16 @@ export function DasbTool({ title, route, office, initialFile }: Props) {
     return () => window.removeEventListener('message', handleMessage);
   }, [office, initialFile]);
 
+  const theme = useSystemStore(state => state.settings.theme);
+  const applyTheme = useCallback(() => {
+    // Only PageOS-controlled tool pages consume this attribute.
+    const document = frame.current?.contentDocument;
+    if (document?.documentElement && isToolLocation(route, office, new URL(document.URL))) {
+      document.documentElement.setAttribute('data-pageos-theme', theme);
+    }
+  }, [theme, route, office]);
+  useEffect(applyTheme, [applyTheme]);
+
   const src = lastLocation ?? (office ? '/office/dasb-office.html?' + new URLSearchParams({
     dasbKind: office,
     new: office === 'word' ? 'docx' : 'xlsx',
@@ -144,7 +155,7 @@ export function DasbTool({ title, route, office, initialFile }: Props) {
         <span role="status">{status}</span>
         <span role="status">{cacheStatus}</span>
       </div>
-      <iframe ref={frame} title={title} src={src} allow="fullscreen; clipboard-write"
+      <iframe ref={frame} title={title} src={src} onLoad={applyTheme} allow="fullscreen; clipboard-write"
         sandbox="allow-scripts allow-same-origin allow-downloads allow-forms allow-popups allow-modals" />
     </div>
   );

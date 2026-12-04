@@ -1,0 +1,6 @@
+MiniCPM5-1B-Q4_K_M is published by OpenBMB under Apache License 2.0.
+https://huggingface.co/openbmb/MiniCPM5-1B-GGUF/tree/5385560dd3e232bcc3577fd9442c332cad2facbd
+
+Browser inference uses wllama by Xuan Son Nguyen, including llama.cpp.
+https://github.com/ngxson/wllama
+https://github.com/ggml-org/llama.cpp

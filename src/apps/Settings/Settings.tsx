@@ -320,7 +320,7 @@ const SecuritySection: React.FC = () => {
       <input type="password" value={confirm} onChange={e => setConfirm(e.target.value)}
         style={{ display: 'block', width: '100%', marginBottom: 16 }} />
 
-      {msg && <div style={{ color: '#f47174', marginBottom: 12, fontSize: 13 }}>{msg}</div>}
+      {msg && <div style={{ color: 'var(--win-danger-text)', marginBottom: 12, fontSize: 13 }}>{msg}</div>}
 
       <button className="btn-accent" onClick={changePassword}>更改密码</button>
       </>}

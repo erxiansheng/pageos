@@ -23,7 +23,8 @@ npm run preview -- --host 127.0.0.1
 - 代码工作台使用 VS Code 同源的 Monaco 编辑核心，支持本机文件夹、多标签、补全和语法高亮。JavaScript、TypeScript、HTML、CSS 和 JSON 的语言服务随站点部署，JavaScript 和 Python 文件可在浏览器内直接运行。Python 使用站内打包的 Pyodide，可离线使用随附标准库以及 NumPy、pandas、SQLite 和 LZMA。
 - 在 Office 中点击「保存到 PageOS 文档」可把当前文件放入 PageOS 的「文档」目录。其它工具可以使用各自的项目保存和导出功能，导出的文件可从文件管理器导入 PageOS。
 - 应用图标与原始来源见 [应用图标及许可](public/app-icons/README.md)。Office、PDF 和其余第三方组件的许可及对应源码入口随构建发布在 `/source.html`。
-- 原桌面的在线游戏入口保存在浏览器收藏夹。浏览器、接口调试、远程终端和在线 AI 根据用户操作主动联网。
+- 星际猎手、街机游戏厅和 CS1.6 在桌面及应用库中保留在线入口。浏览器、接口调试、远程终端和第三方 AI 根据用户操作联网。
+- AI 助手可使用现有第三方 API，也可点击「使用内置」按需下载 MiniCPM5-1B。浏览器缓存 66 个分片（每片最多 10 MiB，共约 656 MiB），下载完可在支持 WebAssembly JSPI 的浏览器离线推理。助手可管理已注册应用的窗口，生成 Python 或 JavaScript 文件，并在确认后通过代码工作台运行。
 
 ## 离线与同步
 

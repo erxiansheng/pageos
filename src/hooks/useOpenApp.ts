@@ -1,3 +1,4 @@
+import { useCallback } from 'react';
 import { useWindowStore } from '@/store/window.store';
 import { appRegistry } from '@/apps/registry';
 import type { AppDefinition } from '@/types/app.types';
@@ -5,7 +6,7 @@ import type { AppDefinition } from '@/types/app.types';
 export function useOpenApp() {
   const openWindow = useWindowStore((s) => s.openWindow);
 
-  return function openApp(appId: string, props?: Record<string, unknown>) {
+  return useCallback(function openApp(appId: string, props?: Record<string, unknown>) {
     const def: AppDefinition | undefined = appRegistry[appId];
     if (!def) return;
     const file = props?.initialFile as { uuid?: string } | undefined;
@@ -16,7 +17,7 @@ export function useOpenApp() {
       if (existing) {
         if (existing.state === 'minimized' || existing.isMinimizing) store.restoreWindow(existing.id);
         else store.focusWindow(existing.id);
-        return;
+        return existing.id;
       }
     }
     const workspace = document.querySelector('.pageos-window-area');
@@ -28,6 +29,6 @@ export function useOpenApp() {
     const x = Math.floor((w - width) / 2);
     const y = Math.floor((h - height) / 2);
 
-    openWindow(appId, def.name, def.icon, { x, y, width, height }, props, def.singleton);
-  };
+    return openWindow(appId, def.name, def.icon, { x, y, width, height }, props, def.singleton);
+  }, [openWindow]);
 }
